@@ -7,14 +7,26 @@ example="$root/examples/structural_mechanics/partitioned_mesh_displacement"
 vehicle="$root/vehicle_partition"
 assets="$vehicle/assets"
 manifest="$vehicle/manifest.json"
-output=${OUTPUT_DIR:-"$root/runs"}
 python=${PYTHON:-python}
 workers=${GPUS:-8}
 phase=${1:-all}
+output=${OUTPUT_DIR:-"$root/runs"}
+frame_sampling=(--focus-window-ms 110 150 --focus-frame-fraction 0.5)
+if [[ $phase == reference ]]; then
+    output=${OUTPUT_DIR:-"$root/runs/reference"}
+    # The reference trajectory draws four unique positive-time frames uniformly.
+    frame_sampling=()
+    for artifact in spatial latent_statistics.pt trajectory; do
+        if [[ -e "$output/$artifact" ]]; then
+            echo "From-scratch training requires a new output location. Set OUTPUT_DIR to a fresh run directory." >&2
+            exit 2
+        fi
+    done
+fi
 runner=("$python" -m torch.distributed.run --standalone --nnodes=1 "--nproc-per-node=$workers")
 inputs=(--manifest "$manifest" --wheel-groups "$assets/wheel_training_groups.npz")
 temporal=("${inputs[@]}" --device cuda --steps-per-epoch 256 --seed 42
-    --frames-per-step 4 --focus-window-ms 110 150 --focus-frame-fraction 0.5
+    --frames-per-step 4 "${frame_sampling[@]}"
     --patches-per-batch 2 --eval-patches-per-batch 8 --val-max-cases 12 --val-max-frames 5
     --precision bf16 --matmul-precision highest --fused-adamw
     --max-graph-nodes 1000000 --max-graph-edges 8000000 --cpu-threads 4 --open-cases 128
@@ -51,7 +63,8 @@ joint() {
         --contact-batch-fraction 0.15 --penetration-weight 0.01
 }
 case "$phase" in
+    reference) spatial; statistics; trajectory ;;
     all) spatial; statistics; trajectory; joint ;;
     spatial|statistics|trajectory|joint) "$phase" ;;
-    *) echo "Usage: bash train_vehicle.sh [all|spatial|statistics|trajectory|joint]" >&2; exit 2 ;;
+    *) echo "Usage: bash train_vehicle.sh [all|spatial|statistics|trajectory|joint|reference]" >&2; exit 2 ;;
 esac

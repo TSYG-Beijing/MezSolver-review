@@ -2,6 +2,8 @@
 
 ## Vehicle dynamics training and spatial partition
 
+Start with the [from-scratch vehicle trajectory example](examples/vehicle_dynamics/README.md) to reproduce spatial training and the reference temporal training schedule.
+
 The [mesh dynamics recipe](dynamics/README.md) provides three-stage training with late-time frame sampling and a mesh-edge Dynamics Correction Network in joint refinement. The [vehicle partition](dynamics/vehicle_partition/README.md) includes the exact training mesh, six concentric rings per wheel, seam and fixed-wall contact catalogs, a visual guide and checksum verification.
 
 This repository stages a proposed PhysicsNeMo contribution for internal review. The release contains a partitioned-mesh spatial autoencoder, a two-observation one-step predictor, and a selective state-space predictor for U1, U2 and U3. The example covers three training stages, component-level evaluation and model export.
