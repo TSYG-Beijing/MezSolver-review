@@ -1,5 +1,9 @@
 # MezSolver contribution review
 
+## Vehicle dynamics training and spatial partition
+
+The [mesh dynamics recipe](dynamics/README.md) provides three-stage training with late-time frame sampling and a mesh-edge Dynamics Correction Network in joint refinement. The [vehicle partition](dynamics/vehicle_partition/README.md) includes the exact training mesh, six concentric rings per wheel, seam and fixed-wall contact catalogs, a visual guide and checksum verification.
+
 This repository stages a proposed PhysicsNeMo contribution for internal review. The release contains a partitioned-mesh spatial autoencoder, a two-observation one-step predictor, and a selective state-space predictor for U1, U2 and U3. The example covers three training stages, component-level evaluation and model export.
 
 - [Reviewed source package](MezSolver_public.zip) contains the patch, changed files, checksum manifest, license and notices. Browse the [model sources](changes/physicsnemo/experimental/models/partitioned_mesh) and [example](changes/examples/structural_mechanics/partitioned_mesh_displacement/README.md) directly. Follow [APPLY.md](APPLY.md) to apply the patch and run the synthetic example.

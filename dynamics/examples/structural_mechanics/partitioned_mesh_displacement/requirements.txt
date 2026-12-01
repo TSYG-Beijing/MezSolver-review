@@ -1,0 +1,5 @@
+# Install PhysicsNeMo and its matching PyTorch build from the repository first.
+h5py>=3.16.0
+GitPython>=3.1  # PhysicsNeMo checkpoint metadata during .mdlus export
+jaxtyping>=0.3.11
+numpy>=2.2.6

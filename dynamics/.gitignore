@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+training_hdf5
+demo_data/
+runs/
+exports/
