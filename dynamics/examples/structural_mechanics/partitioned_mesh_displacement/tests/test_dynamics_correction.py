@@ -21,14 +21,14 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
+from physicsnemo.experimental.models.partitioned_mesh import DynamicsCorrectionNetwork
+
 from displacement.data import PartitionedDisplacementDataset
 from displacement.dynamics_correction import (
     CorrectionTopology,
     apply_dynamics_correction,
 )
 from make_synthetic_data import generate
-
-from physicsnemo.experimental.models.partitioned_mesh import DynamicsCorrectionNetwork
 
 
 def line_mesh():
@@ -141,6 +141,22 @@ def test_synthetic_contact_asset_identity_and_validation(tmp_path):
         topology = CorrectionTopology.load(None, data)
         assert len(topology.contact_pairs) == 2
         assert np.any(topology.edge_types == 3)
+        # R08 deployments use the original manifest key for this physical asset.
+        asset_key = "circular_assembly_groups"
+        if asset_key not in data.manifest:
+            asset_key = "wheel_groups"
+        alternate_key = (
+            "wheel_groups"
+            if asset_key == "circular_assembly_groups"
+            else "circular_assembly_groups"
+        )
+        for suffix in ("", "_sha256"):
+            data.manifest[alternate_key + suffix] = data.manifest.pop(
+                asset_key + suffix
+            )
+        alternate = CorrectionTopology.load(None, data)
+        np.testing.assert_array_equal(alternate.edge_types, topology.edge_types)
+        np.testing.assert_array_equal(alternate.edges, topology.edges)
         state = topology.to_state()
         state["normals"] *= 2
         with pytest.raises(ValueError, match="unit normal"):

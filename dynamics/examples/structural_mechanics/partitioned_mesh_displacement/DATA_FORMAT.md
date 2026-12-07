@@ -13,7 +13,7 @@ Relative paths below are resolved against the manifest's directory.
 
 | Key | Contents |
 | --- | --- |
-| `dataset_dir` | Directory containing `cases/`, `training_masks.h5` and, for wheel supervision, `element_activity.h5`. |
+| `dataset_dir` | Directory containing `cases/`, `training_masks.h5` and, for circular-assembly supervision, `element_activity.h5`. |
 | `mesh_cache`, `mesh_sha256` | NumPy NPZ with the ordered mesh arrays below and the SHA-256 of its complete file. |
 | `sdf_cache`, `sdf_sha256` | PyTorch tensor dictionary and its SHA-256. |
 | `case_ids`, `speed_kmh`, `times` | Case names, impact speed in km/h and an increasing time grid in seconds per case, all in the same order. Each grid starts at zero. The dense time grid has at least three frames per case for one-step supervision. |
@@ -84,7 +84,7 @@ initial displacements can serve as observations at frame zero. Training
 supervises positive-time frames. One-step forecasting reads two consecutive
 observations and the known time intervals to forecast the next frame.
 
-## Material priorities and wheel groups
+## Material priorities and circular-assembly supervision
 
 Material JSON uses `format: "mesh_material_weights_v1"`, `mesh_sha256`,
 a unique `material_types` array, a zero-based `region_type_index` for
@@ -94,7 +94,8 @@ each topology region, positive `type_weights` keyed by material name and
 If the file contains `calibration.fit_cases`, use training cases for fitting.
 The original material-table format identifier is supported.
 
-For wheel-aware runs, pass a wheel NPZ to `--wheel-groups`. Set
+For circular-assembly supervision, pass the vehicle wheel catalog NPZ to
+`--circular-assembly-groups`. The vehicle schema uses
 `format: "wheel_shell_groups_v1"`, `mesh_sha256` and `node_ids_sha256`
 (the SHA-256 of the contiguous solver ID array in its original dtype).
 The loader accepts an optional string vector `wheel_names`. Its defaults
@@ -113,10 +114,10 @@ provides the arrays below, prefixed with its name and an underscore.
   compact patch boundary. The validation attachment metric uses attachment
   edges only.
 - `tire_triangles[F,3]` and `tire_elements[F]` identify the reference
-  triangles and their source shell element rows. The wheel validation score
+  triangles and their source shell element rows. The circular-assembly validation score
   uses active triangles and valid tire nodes.
 
-Wheel runs also require `element_activity.h5` with
+Circular-assembly runs also require `element_activity.h5` with
 `cases/<case>/shell/deleted_indptr` (length `T+1`) and
 `cases/<case>/shell/deleted_element_rows`. Each time slice gives the
 shell element rows deleted at that frame. These row IDs use the same ordering
@@ -141,8 +142,11 @@ is also needed when enabling seam supervision alone.
 ## Dynamics correction topology
 
 The optional correction layer uses reference geometry, the decoded field and
-the observed initial node mask. Set `wheel_groups` and `seam_edges` to the
-verified shell catalogs above, or enable the corresponding recipe assets.
+the observed initial node mask. Set the manifest's `circular_assembly_groups` and
+`seam_edges` to the verified shell catalogs above, or enable the corresponding
+recipe assets. Record the assembly asset SHA-256 in
+`circular_assembly_groups_sha256`. Existing manifests can retain
+`wheel_groups` and `wheel_groups_sha256`.
 An edge present in both catalogs contributes one message with both type bits.
 The correction graph is static during forecasting. Frame-specific future
 deletions and target masks are used only by the separate supervised losses.

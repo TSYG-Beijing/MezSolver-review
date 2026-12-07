@@ -29,3 +29,22 @@ The default uses eight GPUs and writes to `dynamics/runs/reference/`. Set `OUTPU
 | 3 | Freeze the spatial model and train the temporal predictor from epoch one for 900 epochs, 256 updates per epoch. | `trajectory/best.pt`, `trajectory/last.pt`, `trajectory/history.jsonl` |
 
 Each trajectory update samples four different future frames uniformly from the 30 available times. The latent loss retains variance normalization and late-frame weighting. The temporal model uses hidden width 192, state dimension 32, four state-space blocks, two spatial exchange layers and a same-time region update between blocks. The validation panel contains 222 regions. The selected epoch and final errors can vary between full training runs.
+
+## R08 whole-part training
+
+R08 uses a separate 5,055-region partition and an eight-rank schedule of
+spatial training, latent statistics, trajectory training and joint refinement.
+Use the R08 partition directory containing its original manifest, assets and
+mounted response dataset. The repository's 5,663-region partition supports
+the reference example above. The training code uses the R08 hybrid node
+loss and circular-assembly sampling and edge supervision.
+
+After installing the models from `dynamics/physicsnemo` as described in the
+[installation instructions](../../dynamics/README.md#install-and-run), start
+a fresh run from the repository root:
+
+```bash
+VEHICLE_PARTITION=/path/to/R08/source/dynamics/vehicle_partition \
+OUTPUT_DIR=/path/to/new/runs PYTHON=/path/to/python \
+bash examples/vehicle_dynamics/r08/launch.sh
+```

@@ -191,11 +191,11 @@ def test_three_stage_checkpoint_handoff_and_gradients(tmp_path, monkeypatch):
     temporal = [
         "--frames-per-step",
         "2",
-        "--wheel-groups",
+        "--circular-assembly-groups",
         str(manifest.parent / "wheels.npz"),
-        "--wheel-edge-weight",
+        "--circular-assembly-edge-weight",
         "0.2",
-        "--wheel-interface-weight",
+        "--circular-assembly-interface-weight",
         "0.1",
         "--channel-weights",
         "3",
@@ -311,8 +311,8 @@ def test_three_stage_checkpoint_handoff_and_gradients(tmp_path, monkeypatch):
                 and history["prediction_seam_gradient_mse"] > 0
             )
             assert (
-                history["prediction_wheel_edge_mse"] > 0
-                and history["prediction_wheel_interface_mse"] > 0
+                history["prediction_circular_assembly_edge_mse"] > 0
+                and history["prediction_circular_assembly_interface_mse"] > 0
             )
             assert (history["reconstruction"] > 0) == (stage == 3)
         stage3.output = tmp_path / "bad_parent"

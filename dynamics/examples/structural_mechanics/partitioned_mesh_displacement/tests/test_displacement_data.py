@@ -14,13 +14,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Test displacement masks, material weighting and wheel edge losses."""
+"""Test displacement masks, material weighting and circular assembly edge losses."""
 
 import numpy as np
 import pytest
 import torch
+
 from displacement.data import PartitionedDisplacementDataset
-from displacement.losses import displacement_mses, wheel_edge_mses
+from displacement.losses import (
+    circular_assembly_edge_displacement_mses,
+    displacement_mses,
+)
 from make_synthetic_data import generate
 
 
@@ -28,11 +32,16 @@ def test_masked_materials_and_annular_edges(tmp_path):
     """Check split isolation, mixed-material weights and invariance to translation."""
     manifest = generate(tmp_path / "annuli")
     with PartitionedDisplacementDataset(manifest, "val") as dataset:
-        assemblies = dataset.enable_wheels(manifest.parent / "wheels.npz")
+        assemblies = dataset.enable_circular_assemblies(
+            dataset.manifest.get("circular_assembly_groups")
+            or dataset.manifest["wheel_groups"]
+        )
+        assert dataset.circular_assemblies is assemblies
         assert len(assemblies) == 4
-        assert all(len(wheel.patches) == 6 for wheel in assemblies.values())
+        assert all(len(group.patches) == 6 for group in assemblies.values())
         graph = dataset.graph_batch("val_mid", assemblies["rear_right"].patches)
         frame = dataset.attach("val_mid", 4, graph)
+        assert "wheel_edge_index" not in frame
         assert np.isfinite(frame["target"]).all()
         assert (~frame["valid"]).sum() == 3
         rows = graph["output_nodes"]
@@ -63,9 +72,10 @@ def test_masked_materials_and_annular_edges(tmp_path):
         shifted = target + torch.tensor([4.0, -1.0, 2.0])
         for edge_type in (False, True):
             assert (
-                batch["wheel_edge_valid"] & (batch["wheel_edge_interface"] == edge_type)
+                batch["circular_assembly_edge_valid"]
+                & (batch["circular_assembly_interface_mask"] == edge_type)
             ).any()
-        interior, interface = wheel_edge_mses(shifted, batch)
+        interior, interface = circular_assembly_edge_displacement_mses(shifted, batch)
         assert interior.item() == 0.0 and interface.item() == 0.0
         weighted, ordinary = displacement_mses(
             shifted, batch, region_power=1.0, material_power=1.0

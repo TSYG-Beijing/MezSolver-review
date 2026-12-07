@@ -14,15 +14,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Score reconstruction on fixed nodes and optionally score full wheel assemblies."""
+"""Score reconstruction on fixed nodes and optionally score complete circular assemblies."""
 
 import numpy as np
 import torch
 import torch.distributed as dist
 
+from .circular_assembly_validation import (
+    CircularAssemblyFields,
+    CircularAssemblyValidation,
+)
 from .data import file_hash
 from .objective import precision_context, tensor_batch
-from .wheel_validation import WheelFields, WheelValidation
 
 
 def _prepare_evaluation(
@@ -80,18 +83,22 @@ def _prepare_evaluation(
         )
         scoring_rows = np.zeros(data.node_count, dtype=bool)
         scoring_rows[row_ids] = True
-    wheel = WheelValidation(data) if getattr(data, "wheels", None) else None
+    assembly = (
+        CircularAssemblyValidation(data)
+        if getattr(data, "circular_assemblies", None)
+        else None
+    )
     groups = [
         (True, patches[start : start + patches_per_batch])
         for start in range(0, len(patches), patches_per_batch)
     ]
-    if wheel is not None:
-        missing = np.setdiff1d(wheel.patches, patches)
+    if assembly is not None:
+        missing = np.setdiff1d(assembly.patches, patches)
         groups.extend(
             (False, missing[start : start + patches_per_batch])
             for start in range(0, len(missing), patches_per_batch)
         )
-    return cases, patches, scoring_rows, wheel, groups
+    return cases, patches, scoring_rows, assembly, groups
 
 
 def _score_cases(
@@ -103,7 +110,7 @@ def _score_cases(
     max_frames,
     patches,
     scoring_rows,
-    wheel,
+    assembly,
     groups,
     precision,
     dynamics,
@@ -126,7 +133,9 @@ def _score_cases(
         error, energy, counts = np.zeros(3), np.zeros(3), np.zeros(3, np.int64)
         contact_sse, contact_count = 0.0, 0
         fields = (
-            WheelFields(len(frames), len(wheel.nodes)) if wheel is not None else None
+            CircularAssemblyFields(len(frames), len(assembly.nodes))
+            if assembly is not None
+            else None
         )
         for general, selected in groups:
             graph = data.graph_batch(case, selected)
@@ -137,9 +146,9 @@ def _score_cases(
                 if general and scoring_rows is not None
                 else None
             )
-            if wheel is not None:
+            if assembly is not None:
                 slots, model_rows = fields.select(
-                    wheel.lookup[graph["output_nodes"]], device
+                    assembly.lookup[graph["output_nodes"]], device
                 )
             if dynamics is not None:
                 contact = {}
@@ -165,7 +174,7 @@ def _score_cases(
                         ae(target)["prediction"] if dynamics is None else predictions[j]
                     )
                 valid = target["valid"]
-                if wheel is not None:
+                if assembly is not None:
                     fields.add(j, slots, model_rows, pred, target["target"], valid)
                 if not general:
                     continue
@@ -188,8 +197,8 @@ def _score_cases(
             raise ValueError(
                 f"{case}: evaluation scope contains no valid displacement labels"
             )
-        if wheel is not None:
-            wheel.finish_case(case, frames, fields)
+        if assembly is not None:
+            assembly.finish_case(case, frames, fields)
         relative = [
             float(np.sqrt(e / d)) if d > 0 else None for e, d in zip(error, energy)
         ]
@@ -224,9 +233,9 @@ def _build_report(
     cases,
     patches,
     scoring_rows,
-    wheel,
+    assembly,
     dynamics,
-    wheel_selection_weight,
+    circular_assembly_selection_weight,
 ):
     """Assemble the archived report from complete per-case records."""
 
@@ -265,27 +274,51 @@ def _build_report(
         "test_set_used": data.split == "test",
         "manifest_signature": data.signature,
     }
-    if wheel is not None:
-        metrics = wheel.report()
+    if assembly is not None:
+        metrics = assembly.report()
         report.update(
-            wheel_validation=metrics,
+            circular_assembly_validation=metrics,
             global_selection_score=report["selection_score"],
-            wheel_selection_weight=float(wheel_selection_weight),
+            circular_assembly_selection_weight=float(
+                circular_assembly_selection_weight
+            ),
         )
-        if wheel_selection_weight:
-            node = metrics["equal_wheel_node_normalized_mse"]
-            edge = metrics["equal_wheel_interface_normalized_mse"]
+        if circular_assembly_selection_weight:
+            node = metrics["equal_circular_assembly_node_normalized_mse"]
+            edge = metrics["equal_circular_assembly_interface_normalized_mse"]
             if node is None or edge is None:
                 raise ValueError(
-                    "Each wheel must have valid node and attachment-edge labels for weighted selection"
+                    "Each assembly must have valid node and attachment-edge labels for weighted selection"
                 )
-            report["selection_score"] += wheel_selection_weight * (node + edge)
+            report["selection_score"] += circular_assembly_selection_weight * (
+                node + edge
+            )
     if "contact_pair_frames" in rows[0]:
         count = sum(row["contact_pair_frames"] for row in rows)
         total = sum(row["penetration_squared_sum_mm2"] for row in rows)
         report["contact_pair_frames"] = count
         report["penetration_rmse_mm"] = float(np.sqrt(total / count)) if count else None
     return report
+
+
+def _selection_weight(data, weight, legacy_weight):
+    if legacy_weight is not None:
+        if weight is not None and weight != legacy_weight:
+            raise ValueError("Conflicting circular assembly selection weights")
+        weight = legacy_weight
+    if weight is None:
+        weight = 0.0
+    if not np.isfinite(weight) or weight < 0:
+        raise ValueError(
+            "Circular assembly selection weight must be finite and nonnegative"
+        )
+    if weight and (
+        data.split != "val" or not getattr(data, "circular_assemblies", None)
+    ):
+        raise ValueError(
+            "Assembly-weighted checkpoint selection requires validation data with assembly groups"
+        )
+    return weight
 
 
 @torch.no_grad()
@@ -300,20 +333,16 @@ def evaluate(
     patch_ids=None,
     patches_per_batch=1,
     precision="fp32",
-    wheel_selection_weight=0.0,
+    circular_assembly_selection_weight=None,
+    wheel_selection_weight=None,
     dynamics=None,
     correction=None,
 ):
     """Score reconstruction or an initial-condition trajectory for checkpoint selection."""
-    if not np.isfinite(wheel_selection_weight) or wheel_selection_weight < 0:
-        raise ValueError("Wheel selection weight must be finite and nonnegative")
-    if wheel_selection_weight and (
-        data.split != "val" or not getattr(data, "wheels", None)
-    ):
-        raise ValueError(
-            "Wheel-weighted checkpoint selection requires validation data with wheel groups"
-        )
-    cases, patches, scoring_rows, wheel, groups = _prepare_evaluation(
+    circular_assembly_selection_weight = _selection_weight(
+        data, circular_assembly_selection_weight, wheel_selection_weight
+    )
+    cases, patches, scoring_rows, assembly, groups = _prepare_evaluation(
         ae,
         data,
         device,
@@ -331,7 +360,7 @@ def evaluate(
         max_frames=max_frames,
         patches=patches,
         scoring_rows=scoring_rows,
-        wheel=wheel,
+        assembly=assembly,
         groups=groups,
         precision=precision,
         dynamics=dynamics,
@@ -343,9 +372,9 @@ def evaluate(
         cases,
         patches,
         scoring_rows,
-        wheel,
+        assembly,
         dynamics,
-        wheel_selection_weight,
+        circular_assembly_selection_weight,
     )
 
 
@@ -363,7 +392,8 @@ def evaluate_parallel(
     patch_ids=None,
     patches_per_batch=1,
     precision="fp32",
-    wheel_selection_weight=0.0,
+    circular_assembly_selection_weight=None,
+    wheel_selection_weight=None,
     dynamics=None,
     correction=None,
 ):
@@ -373,6 +403,9 @@ def evaluate_parallel(
     case list does not change any sum: the report builder receives the same
     per-case records in the same order as the single-process path.
     """
+    circular_assembly_selection_weight = _selection_weight(
+        data, circular_assembly_selection_weight, wheel_selection_weight
+    )
     if world == 1:
         return evaluate(
             ae,
@@ -384,11 +417,11 @@ def evaluate_parallel(
             patch_ids=patch_ids,
             patches_per_batch=patches_per_batch,
             precision=precision,
-            wheel_selection_weight=wheel_selection_weight,
+            circular_assembly_selection_weight=circular_assembly_selection_weight,
             dynamics=dynamics,
             correction=correction,
         )
-    cases, patches, scoring_rows, wheel, groups = _prepare_evaluation(
+    cases, patches, scoring_rows, assembly, groups = _prepare_evaluation(
         ae,
         data,
         device,
@@ -408,31 +441,31 @@ def evaluate_parallel(
         max_frames=max_frames,
         patches=patches,
         scoring_rows=scoring_rows,
-        wheel=wheel,
+        assembly=assembly,
         groups=groups,
         precision=precision,
         dynamics=dynamics,
         correction=correction,
     )
-    wheel_records = [] if wheel is None else wheel.records
+    assembly_records = [] if assembly is None else assembly.records
     gathered = [None] * world
-    dist.all_gather_object(gathered, {"rows": rows, "wheel": wheel_records})
+    dist.all_gather_object(gathered, {"rows": rows, "assembly": assembly_records})
     rows = [row for payload in gathered for row in payload["rows"]]
     order = {case: index for index, case in enumerate(cases)}
     rows.sort(key=lambda row: order[row["case"]])
     if len(rows) != len(cases):
         raise ValueError("Parallel evaluation returned an incomplete case set")
-    if wheel is not None:
-        records = [rec for payload in gathered for rec in payload["wheel"]]
+    if assembly is not None:
+        records = [rec for payload in gathered for rec in payload["assembly"]]
         records.sort(key=lambda rec: order[rec["case"]])
-        wheel.records = records
+        assembly.records = records
     return _build_report(
         data,
         rows,
         cases,
         patches,
         scoring_rows,
-        wheel,
+        assembly,
         dynamics,
-        wheel_selection_weight,
+        circular_assembly_selection_weight,
     )

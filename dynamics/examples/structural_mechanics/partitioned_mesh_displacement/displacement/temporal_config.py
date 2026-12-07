@@ -22,6 +22,8 @@ from pathlib import Path
 
 import torch
 
+from .config import add_circular_assembly_arguments, normalize_assembly_namespace
+
 
 def parser(stage):
     """Build the argument parser for the frozen or jointly trained trajectory model."""
@@ -146,11 +148,7 @@ def parser(stage):
     )
     cli.add_argument("--region-balance-power", type=float, default=0.0)
     cli.add_argument("--material-weight-power", type=float, default=0.0)
-    cli.add_argument("--wheel-groups", type=Path)
-    cli.add_argument("--wheel-batch-fraction", type=float, default=0.0)
-    cli.add_argument("--wheel-edge-weight", type=float, default=0.0)
-    cli.add_argument("--wheel-interface-weight", type=float, default=0.0)
-    cli.add_argument("--wheel-selection-weight", type=float, default=0.0)
+    add_circular_assembly_arguments(cli)
     cli.add_argument(
         "--seam-edges",
         type=Path,
@@ -183,6 +181,7 @@ def parser(stage):
 
 def validate(args, device):
     """Validate objective weights, independent sampling fractions and resource limits."""
+    normalize_assembly_namespace(args)
     if not 0 <= args.focus_frame_fraction < 1:
         raise ValueError("Focus frame fraction must be finite and in [0, 1)")
     if args.focus_window_ms is not None:
@@ -207,12 +206,12 @@ def validate(args, device):
             raise ValueError("Contact sampling fraction must be in [0,1]")
         if (
             args.contact_batch_fraction
-            + args.wheel_batch_fraction
+            + args.circular_assembly_sampling_prob
             + args.seam_batch_fraction
             > 1
         ):
             raise ValueError(
-                "Contact, seam and wheel sampling fractions must sum to at most one"
+                "Contact, seam and circular assembly sampling fractions must sum to at most one"
             )
         if not args.dynamics_correction and (
             args.contact_pairs or args.penetration_weight or args.contact_batch_fraction
@@ -220,8 +219,10 @@ def validate(args, device):
             raise ValueError("Contact supervision requires --dynamics-correction")
         if args.contact_pairs:
             args.contact_pairs = args.contact_pairs.expanduser().resolve()
-    if args.wheel_groups is not None:
-        args.wheel_groups = args.wheel_groups.expanduser().resolve()
+    if args.circular_assembly_groups is not None:
+        args.circular_assembly_groups = (
+            args.circular_assembly_groups.expanduser().resolve()
+        )
     if args.seam_edges is not None:
         args.seam_edges = args.seam_edges.expanduser().resolve()
     if (
@@ -257,9 +258,9 @@ def validate(args, device):
     weights = (
         args.latent_weight,
         args.reconstruction_weight,
-        args.wheel_selection_weight,
-        args.wheel_edge_weight,
-        args.wheel_interface_weight,
+        args.circular_assembly_selection_weight,
+        args.circular_assembly_edge_weight,
+        args.circular_assembly_interface_weight,
         args.seam_weight,
         args.seam_gradient_weight,
         args.min_learning_rate,
@@ -289,12 +290,12 @@ def validate(args, device):
             "Region balance must be in [0,1] and material weighting in [0,2]"
         )
     if (
-        not 0 <= args.wheel_batch_fraction <= 1
+        not 0 <= args.circular_assembly_sampling_prob <= 1
         or not 0 <= args.seam_batch_fraction <= 1
-        or args.wheel_batch_fraction + args.seam_batch_fraction > 1
+        or args.circular_assembly_sampling_prob + args.seam_batch_fraction > 1
     ):
         raise ValueError(
-            "Wheel and seam sampling fractions must be nonnegative and sum to at most one"
+            "Circular assembly and seam sampling fractions must be nonnegative and sum to at most one"
         )
     if not math.isfinite(args.latent_var_floor) or args.latent_var_floor <= 0:
         raise ValueError("latent_var_floor must be finite and positive")
@@ -306,15 +307,17 @@ def validate(args, device):
         raise ValueError("--latent-var-normalize requires --latent-stats")
     if not math.isfinite(args.latent_late_power) or args.latent_late_power < 0:
         raise ValueError("latent_late_power must be finite and nonnegative")
-    if not args.wheel_groups and any(
+    if not args.circular_assembly_groups and any(
         (
-            args.wheel_batch_fraction,
-            args.wheel_edge_weight,
-            args.wheel_interface_weight,
-            args.wheel_selection_weight,
+            args.circular_assembly_sampling_prob,
+            args.circular_assembly_edge_weight,
+            args.circular_assembly_interface_weight,
+            args.circular_assembly_selection_weight,
         )
     ):
-        raise ValueError("Wheel supervision or reporting requires --wheel-groups")
+        raise ValueError(
+            "Circular assembly supervision or reporting requires --circular-assembly-groups"
+        )
     if args.precision == "bf16" and (
         device.type != "cuda" or not torch.cuda.is_bf16_supported()
     ):

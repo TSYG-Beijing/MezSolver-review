@@ -18,13 +18,12 @@
 
 import numpy as np
 import torch
-
 from physicsnemo.experimental.models.partitioned_mesh.correction import contact_gap_mm
 
+from .circular_assemblies import CircularAssemblyGroups
 from .data import file_hash, resolve_path
 from .graph import csr_take
 from .temporal_seams import SeamEdges
-from .wheels import WheelGroups
 
 CONTACT_FORMAT = "oriented_node_contacts_v1"
 
@@ -86,7 +85,7 @@ class CorrectionTopology:
             or edge_types.dtype.kind not in "iu"
             or np.any((edge_types < 1) | (edge_types > 3))
         ):
-            raise ValueError("Expected one wheel/seam bit mask per physical edge")
+            raise ValueError("Expected one assembly/seam bit mask per physical edge")
         _check_pairs(contact_pairs, count, "contact pairs")
         c = len(contact_pairs)
         if len(np.unique(np.sort(contact_pairs, axis=1), axis=0)) != c:
@@ -137,12 +136,14 @@ class CorrectionTopology:
     @classmethod
     def load(cls, path, data):
         """Load existing shell assets and optional contact NPZ, without opening trajectory labels."""
-        wheels = data.wheels
-        if wheels is None:
-            wheel_path = _asset(data, "wheel_groups")
-            if wheel_path:
-                wheels = WheelGroups.load(
-                    wheel_path, data.mesh, data.manifest["mesh_sha256"]
+        assemblies = data.circular_assemblies
+        if assemblies is None:
+            assembly_path = _asset(data, "circular_assembly_groups") or _asset(
+                data, "wheel_groups"
+            )
+            if assembly_path:
+                assemblies = CircularAssemblyGroups.load(
+                    assembly_path, data.mesh, data.manifest["mesh_sha256"]
                 )
         seams = data.seams
         if seams is None:
@@ -150,7 +151,7 @@ class CorrectionTopology:
             if seam_path:
                 seams = SeamEdges(data, seam_path)
         pieces, types = [], []
-        for group in (wheels or {}).values():
+        for group in (assemblies or {}).values():
             pieces.append(group.edges)
             types.append(1 + 2 * group.interface.astype(np.int64))
         if seams is not None:

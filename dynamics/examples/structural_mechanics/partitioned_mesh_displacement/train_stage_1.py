@@ -48,7 +48,7 @@ from displacement.training_runtime import (
     save_history,
     write_json,
 )
-from displacement.validation import evaluate
+from displacement.validation import evaluate_parallel
 from torch.nn.parallel import DistributedDataParallel
 
 from physicsnemo.experimental.models import partitioned_mesh
@@ -89,9 +89,15 @@ def check_resume(previous, config, source, world):
         raise ValueError(
             "Resume requires the same distributed world size, source and Stage 1 checkpoint"
         )
-    # Locations may change. The manifest signature, wheel asset digest and
+    # Locations may change. The manifest signature, circular assembly asset digest and
     # parsed validation IDs bind the content of those inputs independently.
-    paths = {"output", "resume", "manifest", "wheel_groups", "val_patch_ids_file"}
+    paths = {
+        "output",
+        "resume",
+        "manifest",
+        "circular_assembly_groups",
+        "val_patch_ids_file",
+    }
     differences = [
         k for k in config if k not in paths and config[k] != previous["config"].get(k)
     ]
@@ -108,9 +114,9 @@ def metric_names(args):
     if args.latent_weight or args.dynamics_field_weight:
         keys += ["latent", "one_step_field"]
         fields.append("one_step_field")
-    if args.wheel_edge_weight or args.wheel_interface_weight:
+    if args.circular_assembly_edge_weight or args.circular_assembly_interface_weight:
         keys += [
-            f"{field}_wheel_{kind}_mse"
+            f"{field}_circular_assembly_{kind}_mse"
             for field in fields
             for kind in ("edge", "interface")
         ]
@@ -147,8 +153,8 @@ def run_distributed(args, rank, world, device, stack):
     )
     if args.material_weight_power and data.material_weight_by_patch is None:
         raise ValueError("Material weighting requires a verified material table")
-    if args.wheel_groups:
-        data.enable_wheels(args.wheel_groups)
+    if args.circular_assembly_groups:
+        data.enable_circular_assemblies(args.circular_assembly_groups)
     explicit_ids = (
         read_validation_patches(args.val_patch_ids_file, data.patch_count)
         if args.val_patch_ids_file
@@ -156,8 +162,11 @@ def run_distributed(args, rank, world, device, stack):
     )
     config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     config.update(
+        node_loss=data.node_loss.metadata,
         val_patch_ids=explicit_ids,
-        wheel_groups_sha256=file_hash(args.wheel_groups) if args.wheel_groups else None,
+        circular_assembly_groups_sha256=file_hash(args.circular_assembly_groups)
+        if args.circular_assembly_groups
+        else None,
         ddp_world_size=world,
         ddp_backend=(dist.get_backend() if world > 1 else "single"),
     )
@@ -190,17 +199,17 @@ def run_distributed(args, rank, world, device, stack):
             restore_outputs(out, args.resume, previous)
         write_json(out / "source_manifest.json", sources)
         write_json(out / "config.json", config)
-        validation = stack.enter_context(
-            PartitionedDisplacementDataset(
-                args.manifest,
-                "val",
-                verify_hashes=False,
-                response_cache_mb=args.validation_cache_mb,
-                **data_options,
-            )
+    validation = stack.enter_context(
+        PartitionedDisplacementDataset(
+            args.manifest,
+            "val",
+            verify_hashes=False,
+            response_cache_mb=args.validation_cache_mb,
+            **data_options,
         )
-        if args.wheel_groups:
-            validation.enable_wheels(args.wheel_groups)
+    )
+    if args.circular_assembly_groups:
+        validation.enable_circular_assemblies(args.circular_assembly_groups)
     objective = Stage1Objective(ae, one, args, data, candidates, device, rng)
     # The objective constructs its graph tensors directly on this rank's
     # device. Input scattering expects a positional input, while forward()
@@ -313,19 +322,19 @@ def run_distributed(args, rank, world, device, stack):
             dist.reduce(totals, dst=0)
         training_seconds = time.monotonic() - begin
         report = None
-        if rank == 0 and (
-            epoch == 0 or (epoch + 1) % args.val_every == 0 or epoch + 1 == args.epochs
-        ):
-            report = evaluate(
+        if epoch == 0 or (epoch + 1) % args.val_every == 0 or epoch + 1 == args.epochs:
+            report = evaluate_parallel(
                 ae,
                 validation,
                 device,
+                rank,
+                world,
                 patch_ids=explicit_ids or args.patch_ids,
                 max_cases=args.val_max_cases,
                 max_frames=args.val_max_frames,
                 max_patches=args.val_max_patches,
                 patches_per_batch=args.eval_patches_per_batch or args.patches_per_batch,
-                wheel_selection_weight=args.wheel_selection_weight,
+                circular_assembly_selection_weight=args.circular_assembly_selection_weight,
             )
         states = gather_objects(rng_state(rng, device), world)
         if rank == 0:
@@ -346,17 +355,17 @@ def run_distributed(args, rank, world, device, stack):
                 validation=report["selection_score"] if report else None,
                 **mean_metrics(totals, keys),
             )
-            if report and args.wheel_groups:
+            if report and args.circular_assembly_groups:
                 row["global_validation"] = report["global_selection_score"]
                 row.update(
                     {
-                        k: report["wheel_validation"][k]
+                        k: report["circular_assembly_validation"][k]
                         for k in (
-                            "mean_wheel_node_vector_rmse_mm",
-                            "mean_wheel_interface_vector_rmse_mm",
-                            "mean_wheel_rotation_error_deg",
-                            "equal_wheel_node_normalized_mse",
-                            "equal_wheel_interface_normalized_mse",
+                            "mean_circular_assembly_node_vector_rmse_mm",
+                            "mean_circular_assembly_interface_vector_rmse_mm",
+                            "mean_circular_assembly_rotation_error_deg",
+                            "equal_circular_assembly_node_normalized_mse",
+                            "equal_circular_assembly_interface_normalized_mse",
                         )
                     }
                 )

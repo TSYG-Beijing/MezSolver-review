@@ -37,7 +37,7 @@ dataset with four annular meshes, independent case splits, and irregular time
 steps. It requires an empty destination directory.
 
 ```bash
-cd examples/structural_mechanics/partitioned_mesh_displacement
+cd dynamics/examples/structural_mechanics/partitioned_mesh_displacement
 python -m pip install -r requirements.txt
 python make_synthetic_data.py --output demo_data
 python train_stage_1.py --manifest demo_data/manifest.json --output runs/stage1 \
@@ -45,22 +45,22 @@ python train_stage_1.py --manifest demo_data/manifest.json --output runs/stage1 
     --hidden-dim 32 --coarse-dim 16 --fine-dim 8 --decoder-hidden-dim 32 \
     --region-attention-heads 4 --region-attention-width 32 \
     --region-balance-power 1 --material-weight-power 1 \
-    --wheel-groups demo_data/wheels.npz --wheel-batch-fraction 1 \
-    --wheel-edge-weight 0.2 --wheel-interface-weight 0.1 \
+    --circular-assembly-groups demo_data/wheels.npz --circular-assembly-sampling-prob 1 \
+    --circular-assembly-edge-weight 0.2 --circular-assembly-interface-weight 0.1 \
     --val-patch-ids-file demo_data/patches.json
 python train_stage_2.py --manifest demo_data/manifest.json \
     --initial-checkpoint runs/stage1/best.pt --output runs/stage2 \
     --device cpu --epochs 1 --steps-per-epoch 2 --patches-per-batch 6 \
     --frames-per-step 2 --hidden-dim 16 --state-dim 4 \
     --region-attention-heads 2 --region-attention-width 16 --dynamic-region-exchange \
-    --wheel-groups demo_data/wheels.npz --wheel-batch-fraction 0.4 \
-    --wheel-edge-weight 0.2 --wheel-interface-weight 0.1
+    --circular-assembly-groups demo_data/wheels.npz --circular-assembly-sampling-prob 0.4 \
+    --circular-assembly-edge-weight 0.2 --circular-assembly-interface-weight 0.1
 python train_stage_3.py --manifest demo_data/manifest.json \
     --initial-checkpoint runs/stage2/best.pt --output runs/stage3 \
     --device cpu --epochs 1 --steps-per-epoch 2 --patches-per-batch 6 \
     --frames-per-step 2 --unfreeze decoder \
-    --wheel-groups demo_data/wheels.npz --wheel-batch-fraction 0.4 \
-    --wheel-edge-weight 0.2 --wheel-interface-weight 0.1 \
+    --circular-assembly-groups demo_data/wheels.npz --circular-assembly-sampling-prob 0.4 \
+    --circular-assembly-edge-weight 0.2 --circular-assembly-interface-weight 0.1 \
     --seam-edges demo_data/seams.npz --seam-batch-fraction 0.4 \
     --seam-gradient-weight 0.005 --dynamics-correction \
     --contact-pairs demo_data/contacts.npz --contact-batch-fraction 0.2 \
@@ -133,28 +133,37 @@ from its own directory.
 
 ```bash
 export MANIFEST=/path/to/data/manifest.json
-export WHEELS=/path/to/data/wheel_training_groups.npz
+export ASSEMBLY_GROUPS=/path/to/data/wheel_training_groups.npz
 export PANEL=/path/to/data/validation_patches.json
 export OUTPUT=/path/to/run
-torchrun --standalone --nproc-per-node=4 train_stage_1.py --preset wheel-supervised \
-    --manifest "$MANIFEST" --wheel-groups "$WHEELS" \
+torchrun --standalone --nproc-per-node=4 train_stage_1.py --preset circular-assembly-supervised \
+    --manifest "$MANIFEST" --circular-assembly-groups "$ASSEMBLY_GROUPS" \
     --val-patch-ids-file "$PANEL" --output "$OUTPUT"
 ```
 
-For an interrupted run, use the same command, configuration and process
-count, adding `--resume "$OUTPUT/last.pt"` for a checkpoint from this recipe.
-The `wheel-supervised` preset uses 500 epochs, 256 optimizer steps per epoch, 16 requested
+Resume a run with its original source revision, configuration and process count,
+adding `--resume "$OUTPUT/last.pt"` to the command. The trainer checks a source
+signature, so use a fresh output directory when switching to this revision.
+The `circular-assembly-supervised` preset uses 500 epochs, 256 optimizer steps per epoch, 16 requested
 regions per rank, BF16 training and a starting learning rate of 0.0003.
 The spatial model uses three mesh message-passing layers, one four-head
 region exchange layer and four decoder residual blocks. The training loss
 includes reconstructed fields, a next-latent term weighted by 0.1 and a
 decoded one-step term weighted by 0.02. Node-count and material weighting use
-exponent 1. Wheel batches are sampled with probability 0.4. Interior and
-interface wheel-edge displacement differences carry weights 0.2 and 0.1.
+exponent 1. With probability 0.4 a training draw requests all available patches
+of one eligible circular assembly. Interior and interface edges carry weights
+0.2 and 0.1 for the error in the displacement difference between their endpoints.
+Deformation present in the target is part of the supervision.
+The vehicle catalog defines each assembly from its tire and rim shells.
 The two models are initialized together at the start of Stage 1.
 
+Existing commands can still use the `wheel-supervised` preset and the
+`--wheel-groups`, `--wheel-batch-fraction`, `--wheel-edge-weight`,
+`--wheel-interface-weight` and `--wheel-selection-weight` aliases. Existing
+`wheel_shell_groups_v1` NPZ files retain their tire/rim fields.
+
 The training-time scalar used for checkpoint selection combines normalized
-reconstruction error and the optional wheel metric. Use
+reconstruction error and the optional circular-assembly metric. Use
 `evaluate_components.py` to measure one-step prediction accuracy directly.
 
 Run Stage 2 and Stage 3 in sequence after the preceding stage has produced
@@ -167,20 +176,20 @@ torchrun --standalone --nproc-per-node=4 train_stage_2.py \
     --manifest "$MANIFEST" --initial-checkpoint "$OUTPUT/best.pt" \
     --output runs/stage2 --device cuda --epochs 900 --spatial-layers 2 \
     --temporal-layers 2 --region-attention-heads 4 --region-attention-width 64 \
-    --dynamic-region-exchange --wheel-groups "$WHEELS" \
-    --wheel-batch-fraction 0.4 --wheel-edge-weight 0.2 --wheel-interface-weight 0.1
+    --dynamic-region-exchange --circular-assembly-groups "$ASSEMBLY_GROUPS" \
+    --circular-assembly-sampling-prob 0.4 --circular-assembly-edge-weight 0.2 --circular-assembly-interface-weight 0.1
 torchrun --standalone --nproc-per-node=4 train_stage_3.py \
     --manifest "$MANIFEST" --initial-checkpoint runs/stage2/best.pt \
     --output runs/stage3 --device cuda --epochs 200 --unfreeze decoder \
-    --wheel-groups "$WHEELS" --wheel-batch-fraction 0.4 \
-    --wheel-edge-weight 0.2 --wheel-interface-weight 0.1
+    --circular-assembly-groups "$ASSEMBLY_GROUPS" --circular-assembly-sampling-prob 0.4 \
+    --circular-assembly-edge-weight 0.2 --circular-assembly-interface-weight 0.1
 ```
 
 Optional seam supervision matches the predicted displacement difference
 across a physical edge to the simulated difference. Gradient supervision
 accounts for the reference edge length. Use `--seam-weight` for the
 displacement difference and `--seam-gradient-weight` for the gradient,
-and supply separate wheel and seam sampling fractions. The loss applies to
+and supply separate circular-assembly and seam sampling probabilities. The loss applies to
 active shell edges crossing partitions within the same physical shell region.
 For a different mesh, build its own catalog before passing `--seam-edges`.
 
@@ -205,5 +214,5 @@ python wheel_rings.py --input wheel_reference.npz \
 The output contains one-based ring labels within that wheel. During mesh
 preparation, assign each wheel unique geometric IDs, combine them with the
 other vehicle regions, and compact node IDs for use as training patches.
-The recipe consumes the resulting prepared mesh and wheel edge groups. The
+The recipe consumes the resulting prepared mesh and circular-assembly edge groups. The
 synthetic generator provides a complete working example of the input files.

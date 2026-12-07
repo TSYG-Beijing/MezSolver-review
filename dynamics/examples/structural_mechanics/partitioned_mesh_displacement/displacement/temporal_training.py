@@ -174,7 +174,7 @@ def source_manifest():
 
 
 def prepare_split(args, split, stack, verify):
-    """Open the requested split, enabling wheel data and train-only seam sampling."""
+    """Open the requested split, enabling circular assembly data and train-only seam sampling."""
     data = stack.enter_context(
         PartitionedDisplacementDataset(
             args.manifest,
@@ -201,8 +201,8 @@ def prepare_split(args, split, stack, verify):
         raise ValueError(
             "No training case has a positive-time frame in --focus-window-ms"
         )
-    if args.wheel_groups:
-        data.enable_wheels(args.wheel_groups)
+    if args.circular_assembly_groups:
+        data.enable_circular_assemblies(args.circular_assembly_groups)
     if (
         split == "train"
         and args.material_weight_power
@@ -235,7 +235,7 @@ def validate_resume(state, config, source, world):
         "output",
         "resume",
         "initial_checkpoint",
-        "wheel_groups",
+        "circular_assembly_groups",
         "val_patch_ids_file",
         "seam_edges",
         "contact_pairs",
@@ -332,7 +332,9 @@ def run(args, rank, world, device, stack):
         if not len(data.correction_topology.edges) and not len(
             data.correction_topology.contact_pairs
         ):
-            raise ValueError("Dynamics correction needs wheel, seam or contact edges")
+            raise ValueError(
+                "Dynamics correction needs circular assembly, seam or contact edges"
+            )
         correction_topology_state = data.correction_topology.to_state()
     candidates = np.asarray(
         args.patch_ids if args.patch_ids else np.arange(data.patch_count),
@@ -351,8 +353,11 @@ def run(args, rank, world, device, stack):
     )
     config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     config.update(
+        node_loss=data.node_loss.metadata,
         val_patch_ids=val_ids,
-        wheel_groups_sha256=file_hash(args.wheel_groups) if args.wheel_groups else None,
+        circular_assembly_groups_sha256=file_hash(args.circular_assembly_groups)
+        if args.circular_assembly_groups
+        else None,
         seam_edges_sha256=file_hash(args.seam_edges) if args.seam_edges else None,
     )
     if correction is not None:
@@ -470,7 +475,7 @@ def run(args, rank, world, device, stack):
                 max_patches=args.val_max_patches,
                 patch_ids=val_ids or args.patch_ids,
                 patches_per_batch=args.eval_patches_per_batch or args.patches_per_batch,
-                wheel_selection_weight=args.wheel_selection_weight,
+                circular_assembly_selection_weight=args.circular_assembly_selection_weight,
             )
             if rank != 0:
                 report = None

@@ -4,7 +4,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")" && pwd)
 example="$root/examples/structural_mechanics/partitioned_mesh_displacement"
-vehicle="$root/vehicle_partition"
+vehicle=${VEHICLE_PARTITION:-"$root/vehicle_partition"}
 assets="$vehicle/assets"
 manifest="$vehicle/manifest.json"
 python=${PYTHON:-python}
@@ -24,7 +24,7 @@ if [[ $phase == reference ]]; then
     done
 fi
 runner=("$python" -m torch.distributed.run --standalone --nnodes=1 "--nproc-per-node=$workers")
-inputs=(--manifest "$manifest" --wheel-groups "$assets/wheel_training_groups.npz")
+inputs=(--manifest "$manifest" --circular-assembly-groups "$assets/wheel_training_groups.npz")
 temporal=("${inputs[@]}" --device cuda --steps-per-epoch 256 --seed 42
     --frames-per-step 4 "${frame_sampling[@]}"
     --patches-per-batch 2 --eval-patches-per-batch 8 --val-max-cases 12 --val-max-frames 5
@@ -32,14 +32,14 @@ temporal=("${inputs[@]}" --device cuda --steps-per-epoch 256 --seed 42
     --max-graph-nodes 1000000 --max-graph-edges 8000000 --cpu-threads 4 --open-cases 128
     --response-cache-mb 16384 --validation-cache-mb 8192
     --region-balance-power 1 --material-weight-power 1 --channel-weights 1 1 1
-    --wheel-batch-fraction 0.4 --wheel-edge-weight 0.2 --wheel-interface-weight 0.1
-    --wheel-selection-weight 0.1 --seam-edges "$assets/seam_pairs.npz"
+    --circular-assembly-sampling-prob 0.4 --circular-assembly-edge-weight 0.2 --circular-assembly-interface-weight 0.1
+    --circular-assembly-selection-weight 0.1 --seam-edges "$assets/seam_pairs.npz"
     --seam-batch-fraction 0.3 --seam-gradient-weight 0.005
     --latent-weight 0.05 --latent-var-normalize --latent-stats "$output/latent_statistics.pt"
     --latent-var-floor 0.02 --latent-late-power 1)
 
 spatial() {
-    "${runner[@]}" "$example/train_stage_1.py" --preset wheel-supervised "${inputs[@]}" \
+    "${runner[@]}" "$example/train_stage_1.py" --preset circular-assembly-supervised "${inputs[@]}" \
         --val-patch-ids-file "$assets/validation_patches.json" --output "$output/spatial"
 }
 statistics() {

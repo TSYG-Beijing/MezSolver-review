@@ -20,7 +20,7 @@ import numpy as np
 import torch
 
 from .frame_sampling import focus_frame_mask, sample_future_frames
-from .losses import NoValidTarget, displacement_mses, wheel_edge_mses
+from .losses import NoValidTarget, circular_assembly_edge_displacement_mses
 from .objective import masked_latent_mse, precision_context, tensor_batch
 
 DEFAULT_LATENT_VAR_FLOOR = 0.02
@@ -52,6 +52,7 @@ def predict_trajectory(
     *,
     correction=None,
     diagnostics=None,
+    static_tensors=None,
 ):
     """Read only frame zero, evolve the entire time grid and decode the requested frames in order."""
     scoring_graph = graph
@@ -61,7 +62,23 @@ def predict_trajectory(
         expanded = topology.expand_patches(selected, data)
         if not np.array_equal(expanded, selected):
             graph = data.graph_batch(case, expanded)
-    initial = tensor_batch(data.attach(case, 0, graph), device)
+
+    def initial_batch(active_graph):
+        attached = data.attach(case, 0, active_graph)
+        batch = tensor_batch(attached, device)
+        if static_tensors is not None and active_graph is scoring_graph:
+            # The correction network may expand the prediction graph. Only the
+            # original scoring graph shares its node order with the target frames.
+            static_tensors.update(
+                {
+                    key: batch[key]
+                    for key, value in active_graph.items()
+                    if isinstance(value, np.ndarray) and attached.get(key) is value
+                }
+            )
+        return batch
+
+    initial = initial_batch(graph)
     times = torch.as_tensor(
         data.times[data.case_index[case]], dtype=torch.float64, device=device
     )
@@ -122,7 +139,7 @@ def predict_trajectory(
             latents = latents.index_select(
                 1, torch.as_tensor(region_rows, device=device)
             )
-            initial = tensor_batch(data.attach(case, 0, scoring_graph), device)
+            initial = initial_batch(scoring_graph)
     return predictions, latents, initial
 
 
@@ -153,6 +170,7 @@ def training_loss(
     if require_seam and (bound is None or not len(bound[0])):
         raise NoValidTarget("Seam draw contains no fully decoded shell perimeter edge")
     contact = {}
+    static_tensors = {}
     predictions, latents, initial = predict_trajectory(
         ae,
         dynamics,
@@ -163,6 +181,7 @@ def training_loss(
         frames,
         correction=correction,
         diagnostics=contact,
+        static_tensors=static_tensors,
     )
     if require_contact and (not contact or not int(contact["contact_count"])):
         raise NoValidTarget(
@@ -179,30 +198,43 @@ def training_loss(
     )
 
     def field_loss(prediction, target, name):
-        """Apply channel, region and material weights and optional wheel edge penalties."""
-        weighted, ordinary = displacement_mses(
+        """Apply channel, region and material weights and optional circular assembly edge penalties."""
+        weighted, ordinary = data.node_loss(
             prediction,
             target,
             args.region_balance_power,
             args.material_weight_power,
             args.channel_weights,
         )
-        if args.wheel_edge_weight or args.wheel_interface_weight:
-            edge, interface = wheel_edge_mses(prediction, target)
+        if (
+            args.circular_assembly_edge_weight
+            or args.circular_assembly_interface_weight
+        ):
+            edge, interface = circular_assembly_edge_displacement_mses(
+                prediction, target
+            )
             weighted = (
                 weighted
-                + args.wheel_edge_weight * edge
-                + args.wheel_interface_weight * interface
+                + args.circular_assembly_edge_weight * edge
+                + args.circular_assembly_interface_weight * interface
             )
-            records.setdefault(f"{name}_wheel_edge_mse", []).append(edge.detach())
-            records.setdefault(f"{name}_wheel_interface_mse", []).append(
+            records.setdefault(f"{name}_circular_assembly_edge_mse", []).append(
+                edge.detach()
+            )
+            records.setdefault(f"{name}_circular_assembly_interface_mse", []).append(
                 interface.detach()
             )
         return weighted, ordinary
 
     valid_focus_frames = 0
     for frame, prediction in zip(frames, predictions, strict=True):
-        target = tensor_batch(data.attach(case, int(frame), graph), device)
+        attached = data.attach(case, int(frame), graph)
+        changed = {
+            key: value
+            for key, value in attached.items()
+            if key not in static_tensors or value is not graph[key]
+        }
+        target = {**static_tensors, **tensor_batch(changed, device)}
         if not bool(target["valid"].any()):
             continue
         if focus_mask is not None:
@@ -240,7 +272,10 @@ def training_loss(
                 rec_losses.append(field_loss(rec, target, "reconstruction")[0])
         if bound is not None:
             summed, count = data.seams.residual_sums(
-                bound, data.deleted_wheel_shells(case, int(frame)), prediction, target
+                bound,
+                data.deleted_assembly_shells(case, int(frame)),
+                prediction,
+                target,
             )
             seam_sums.append(summed)
             seam_counts.append(count)
@@ -310,16 +345,19 @@ def training_loss(
 def sampled_training_loss(
     args, ae, dynamics, data, candidates, device, rng, latent_var=None, correction=None
 ):
-    """Sample a uniformly chosen case and random patches, a full wheel or physical seam pairs."""
+    """Sample a uniformly chosen case and random patches, a full circular assembly or physical seam pairs."""
     draw = rng.random()
-    wheel = draw < args.wheel_batch_fraction
-    seam = not wheel and draw < args.wheel_batch_fraction + args.seam_batch_fraction
+    assembly = draw < args.circular_assembly_sampling_prob
+    seam = (
+        not assembly
+        and draw < args.circular_assembly_sampling_prob + args.seam_batch_fraction
+    )
     contact = (
-        not wheel
+        not assembly
         and not seam
         and draw
         < (
-            args.wheel_batch_fraction
+            args.circular_assembly_sampling_prob
             + args.seam_batch_fraction
             + getattr(args, "contact_batch_fraction", 0.0)
         )
@@ -329,8 +367,10 @@ def sampled_training_loss(
         available = np.intersect1d(candidates, data.training_patches(case))
         if not len(available):
             continue
-        if wheel:
-            patches = data.wheels.sample_patches(rng, available, args.patches_per_batch)
+        if assembly:
+            patches = data.circular_assemblies.sample_patches(
+                rng, available, args.patches_per_batch
+            )
         elif seam:
             patches = data.seams.sample_patches(
                 rng,

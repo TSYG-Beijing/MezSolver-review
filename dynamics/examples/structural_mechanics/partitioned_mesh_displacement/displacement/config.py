@@ -42,7 +42,8 @@ def read_validation_patches(path, patch_count):
 
 
 def validate_training_args(args, device):
-    """Validate the optimizer schedule, loss weights, wheel inputs and device precision."""
+    """Validate the optimizer schedule, loss weights, circular assembly inputs and device precision."""
+    normalize_assembly_namespace(args)
     if args.epochs < 1 or args.steps_per_epoch < 1 or args.patches_per_batch < 1:
         raise ValueError("Invalid training schedule")
     if (
@@ -54,24 +55,28 @@ def validate_training_args(args, device):
         )
     if args.region_attention_heads < 0 or args.region_attention_width < 0:
         raise ValueError("Region attention width and head count must be nonnegative")
-    wheel_weights = (
-        args.wheel_edge_weight,
-        args.wheel_interface_weight,
-        args.wheel_selection_weight,
+    circular_assembly_weights = (
+        args.circular_assembly_edge_weight,
+        args.circular_assembly_interface_weight,
+        args.circular_assembly_selection_weight,
     )
     if (
-        any(not math.isfinite(w) or w < 0 for w in wheel_weights)
-        or not 0 <= args.wheel_batch_fraction <= 1
+        any(not math.isfinite(w) or w < 0 for w in circular_assembly_weights)
+        or not 0 <= args.circular_assembly_sampling_prob <= 1
     ):
         raise ValueError(
-            "Wheel weights must be finite and nonnegative and the batch fraction in [0,1]"
+            "Circular assembly weights must be finite and nonnegative and the sampling probability in [0,1]"
         )
-    if not args.wheel_groups and (any(wheel_weights) or args.wheel_batch_fraction):
+    if not args.circular_assembly_groups and (
+        any(circular_assembly_weights) or args.circular_assembly_sampling_prob
+    ):
         raise ValueError(
-            "Wheel objectives, validation scoring and sampling require --wheel-groups"
+            "Circular assembly objectives, validation scoring and sampling require --circular-assembly-groups"
         )
-    if args.wheel_groups:
-        args.wheel_groups = args.wheel_groups.expanduser().resolve()
+    if args.circular_assembly_groups:
+        args.circular_assembly_groups = (
+            args.circular_assembly_groups.expanduser().resolve()
+        )
     if (
         min(
             args.learning_rate,
@@ -104,12 +109,115 @@ def epoch_learning_rate(args, epoch):
     ) * (1 + math.cos(math.pi * fraction))
 
 
+_CIRCULAR_ASSEMBLY_PRESET = {
+    "device": "cuda",
+    "epochs": 500,
+    "steps_per_epoch": 256,
+    "patches_per_batch": 16,
+    "eval_patches_per_batch": 16,
+    "learning_rate": 3e-4,
+    "region_balance_power": 1.0,
+    "material_weight_power": 1.0,
+    "circular_assembly_sampling_prob": 0.4,
+    "circular_assembly_edge_weight": 0.2,
+    "circular_assembly_interface_weight": 0.1,
+    "circular_assembly_selection_weight": 0.1,
+    "independent_reconstruction_frames": True,
+    "region_attention_heads": 4,
+    "region_attention_width": 64,
+    "latent_weight": 0.1,
+    "dynamics_field_weight": 0.02,
+    "precision": "bf16",
+    "fused_adamw": True,
+    "max_graph_nodes": 1000000,
+    "max_graph_edges": 8000000,
+    "response_cache_mb": 65536,
+    "validation_cache_mb": 8192,
+    "open_cases": 128,
+    "val_max_cases": 12,
+    "val_max_frames": 5,
+}
+
+
+def add_circular_assembly_arguments(p):
+    """Register assembly supervision and its historical CLI spellings for all stages."""
+    p.add_argument(
+        "--circular-assembly-groups",
+        "--wheel-groups",
+        type=Path,
+        help="Mesh-matched circular assembly topology NPZ",
+    )
+    p.add_argument(
+        "--circular-assembly-sampling-prob",
+        "--wheel-batch-fraction",
+        type=float,
+        default=0.0,
+        help="Probability of sampling one complete circular assembly and filling remaining batch slots",
+    )
+    p.add_argument(
+        "--circular-assembly-edge-weight",
+        "--wheel-edge-weight",
+        type=float,
+        default=0.0,
+        help="Training loss weight for circular assembly interior relative-displacement error",
+    )
+    p.add_argument(
+        "--circular-assembly-interface-weight",
+        "--wheel-interface-weight",
+        type=float,
+        default=0.0,
+        help="Training loss weight for circular assembly interface relative-displacement error",
+    )
+    p.add_argument(
+        "--circular-assembly-selection-weight",
+        "--wheel-selection-weight",
+        type=float,
+        default=0.0,
+        help="Validation checkpoint score weight for circular assembly node and attachment errors",
+    )
+
+
+def normalize_assembly_namespace(args):
+    """Accept namespaces built by older callers and store only canonical config keys."""
+    for old, new in (
+        ("wheel_groups", "circular_assembly_groups"),
+        ("wheel_batch_fraction", "circular_assembly_sampling_prob"),
+        ("wheel_edge_weight", "circular_assembly_edge_weight"),
+        ("wheel_interface_weight", "circular_assembly_interface_weight"),
+        ("wheel_selection_weight", "circular_assembly_selection_weight"),
+    ):
+        if hasattr(args, old):
+            if not hasattr(args, new):
+                setattr(args, new, getattr(args, old))
+            delattr(args, old)
+    if getattr(args, "preset", None) == "wheel-supervised":
+        args.preset = "circular-assembly-supervised"
+
+
+class _Stage1Parser(argparse.ArgumentParser):
+    """Apply preset defaults before parsing explicit overrides from the same argv."""
+
+    def parse_known_args(self, args=None, namespace=None):
+        selector = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+        selector.add_argument("--preset")
+        selected, _ = selector.parse_known_args(args)
+        if selected.preset in ("circular-assembly-supervised", "wheel-supervised"):
+            if namespace is None:
+                namespace = argparse.Namespace()
+            for key, value in _CIRCULAR_ASSEMBLY_PRESET.items():
+                if not hasattr(namespace, key):
+                    setattr(namespace, key, value)
+        parsed, remaining = super().parse_known_args(args, namespace)
+        normalize_assembly_namespace(parsed)
+        return parsed, remaining
+
+
 def parser():
-    """Build the Stage 1 command-line parser with the selected preset defaults."""
-    preset_parser = argparse.ArgumentParser(add_help=False)
-    preset_parser.add_argument("--preset", choices=["wheel-supervised"])
-    selected, _ = preset_parser.parse_known_args()
-    p = argparse.ArgumentParser(description=__doc__, parents=[preset_parser])
+    """Build the Stage 1 command-line parser."""
+    p = _Stage1Parser(description=__doc__)
+    p.add_argument(
+        "--preset", choices=("circular-assembly-supervised", "wheel-supervised")
+    )
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--stage", type=int, choices=(1,), default=1)
     p.add_argument("--output", type=Path, required=True)
@@ -162,33 +270,7 @@ def parser():
         default=0.0,
         help="Exponent of the material deformation factor mapped to each region; 0 disables material weighting",
     )
-    p.add_argument(
-        "--wheel-groups", type=Path, help="Mesh-matched tyre and rim topology NPZ"
-    )
-    p.add_argument(
-        "--wheel-batch-fraction",
-        type=float,
-        default=0.0,
-        help="Probability of sampling one complete wheel assembly and filling remaining batch slots",
-    )
-    p.add_argument(
-        "--wheel-edge-weight",
-        type=float,
-        default=0.0,
-        help="Training loss weight for wheel interior relative-displacement error",
-    )
-    p.add_argument(
-        "--wheel-interface-weight",
-        type=float,
-        default=0.0,
-        help="Training loss weight for wheel interface relative-displacement error",
-    )
-    p.add_argument(
-        "--wheel-selection-weight",
-        type=float,
-        default=0.0,
-        help="Validation checkpoint score weight for wheel node and attachment errors",
-    )
+    add_circular_assembly_arguments(p)
     p.add_argument(
         "--independent-reconstruction-frames",
         action="store_true",
@@ -214,33 +296,4 @@ def parser():
     p.add_argument("--val-every", type=int, default=1)
     p.add_argument("--warmup-epochs", type=int, default=0)
     p.add_argument("--seed", type=int, default=42)
-    if selected.preset == "wheel-supervised":
-        p.set_defaults(
-            device="cuda",
-            epochs=500,
-            steps_per_epoch=256,
-            patches_per_batch=16,
-            eval_patches_per_batch=16,
-            learning_rate=3e-4,
-            region_balance_power=1.0,
-            material_weight_power=1.0,
-            wheel_batch_fraction=0.4,
-            wheel_edge_weight=0.2,
-            wheel_interface_weight=0.1,
-            wheel_selection_weight=0.1,
-            independent_reconstruction_frames=True,
-            region_attention_heads=4,
-            region_attention_width=64,
-            latent_weight=0.1,
-            dynamics_field_weight=0.02,
-            precision="bf16",
-            fused_adamw=True,
-            max_graph_nodes=1000000,
-            max_graph_edges=8000000,
-            response_cache_mb=65536,
-            validation_cache_mb=8192,
-            open_cases=128,
-            val_max_cases=12,
-            val_max_frames=5,
-        )
     return p

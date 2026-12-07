@@ -23,11 +23,56 @@ import numpy as np
 import torch
 from displacement.config import parser
 from displacement.data import PartitionedDisplacementDataset
+from displacement.temporal_config import parser as temporal_parser
 from evaluate_components import evaluate
 from make_synthetic_data import generate
 from train_stage_1 import train
 
 from physicsnemo.experimental.models.partitioned_mesh import OneStepPredictor
+
+
+def test_circular_assembly_cli_aliases():
+    """The same recipe is serialized for canonical and historical launch commands."""
+    base = ["--manifest", "manifest.json", "--output", "out"]
+    canonical = [
+        "--circular-assembly-groups",
+        "groups.npz",
+        "--circular-assembly-sampling-prob",
+        "0.25",
+        "--circular-assembly-edge-weight",
+        "0.3",
+        "--circular-assembly-interface-weight",
+        "0.4",
+        "--circular-assembly-selection-weight",
+        "0.5",
+    ]
+    historical = [
+        "--wheel-groups",
+        "groups.npz",
+        "--wheel-batch-fraction",
+        "0.25",
+        "--wheel-edge-weight",
+        "0.3",
+        "--wheel-interface-weight",
+        "0.4",
+        "--wheel-selection-weight",
+        "0.5",
+    ]
+    cli = parser()
+    current = cli.parse_args(
+        base + ["--preset", "circular-assembly-supervised"] + canonical
+    )
+    legacy = cli.parse_args(base + ["--preset", "wheel-supervised"] + historical)
+    assert current == legacy
+    assert current.preset == "circular-assembly-supervised"
+    assert current.epochs == 500 and current.circular_assembly_sampling_prob == 0.25
+    assert cli.parse_args(base).circular_assembly_sampling_prob == 0.0
+    for stage in (2, 3):
+        cli = temporal_parser(stage)
+        required = base + ["--initial-checkpoint", "best.pt"]
+        assert cli.parse_args(required + canonical) == cli.parse_args(
+            required + historical
+        )
 
 
 def test_stage1_optimizer_checkpoint_and_held_out_forecast(tmp_path, monkeypatch):
@@ -64,15 +109,15 @@ def test_stage1_optimizer_checkpoint_and_held_out_forecast(tmp_path, monkeypatch
             "2",
             "--region-attention-width",
             "8",
-            "--wheel-groups",
+            "--circular-assembly-groups",
             str(manifest.parent / "wheels.npz"),
-            "--wheel-batch-fraction",
+            "--circular-assembly-sampling-prob",
             "1",
-            "--wheel-edge-weight",
+            "--circular-assembly-edge-weight",
             "0.2",
-            "--wheel-interface-weight",
+            "--circular-assembly-interface-weight",
             "0.1",
-            "--wheel-selection-weight",
+            "--circular-assembly-selection-weight",
             "0.1",
             "--region-balance-power",
             "1",

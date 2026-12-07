@@ -26,9 +26,10 @@ import h5py
 import numpy as np
 import torch
 
+from .circular_assemblies import CircularAssemblyGroups
 from .graph import PartitionGraph
+from .hybrid_node_loss import HybridNodeLoss
 from .materials import patch_material_weights
-from .wheels import WheelGroups
 
 FORMAT = "partitioned_mesh_displacement_v1"
 
@@ -134,6 +135,7 @@ class PartitionedDisplacementDataset(PartitionGraph):
             or np.any(self.std <= 0)
         ):
             raise ValueError("Invalid displacement moments")
+        self.node_loss = HybridNodeLoss(self.mean, self.std)
         self.ids = m["case_ids"]
         if set(self.ids) != set().union(*map(set, lists)) or len(set(self.ids)) != len(
             self.ids
@@ -228,11 +230,12 @@ class PartitionedDisplacementDataset(PartitionGraph):
                 "Expected finite case speeds and a positive training speed scale"
             )
         self.activity = h5py.File(self.root / "training_masks.h5", "r")
-        self.wheels = None
+        self.circular_assemblies = None
+        self._legacy_assembly_batch_keys = False
         self.seams = None
         self._shell_activity = None
         self._deleted_cache = OrderedDict()
-        self._initial_wheel_masks = OrderedDict()
+        self._initial_assembly_masks = OrderedDict()
 
     def trajectory_time_scale(self, case):
         """Return the shared physical reference time, or the legacy case duration."""
@@ -249,23 +252,35 @@ class PartitionedDisplacementDataset(PartitionGraph):
                 "Checkpoint and manifest disagree on temporal_reference_time"
             )
 
-    def enable_wheels(self, asset_path):
-        """Enable shell supervision and complete-wheel batches using a fixed reference asset."""
-        groups = WheelGroups.load(
+    def enable_circular_assemblies(self, asset_path):
+        """Enable shell supervision and whole-assembly batches using a fixed reference asset."""
+        groups = CircularAssemblyGroups.load(
             resolve_path(asset_path, self.path.parent),
             self.mesh,
             self.manifest["mesh_sha256"],
         )
         self.enable_shell_activity()
-        self.wheels = groups
+        self._legacy_assembly_batch_keys = False
+        self.circular_assemblies = groups
+        return groups
+
+    @property
+    def wheels(self):
+        """Compatibility view for consumers using the original wheel API."""
+        return self.circular_assemblies
+
+    def enable_wheels(self, asset_path):
+        """Load the wheel asset and also expose the original edge batch fields."""
+        groups = self.enable_circular_assemblies(asset_path)
+        self._legacy_assembly_batch_keys = True
         return groups
 
     def enable_shell_activity(self):
-        """Open the case-specific deletion table shared by wheel and seam supervision."""
+        """Open the case-specific deletion table shared by assembly and seam supervision."""
         if self._shell_activity is None:
             self._shell_activity = h5py.File(self.root / "element_activity.h5", "r")
 
-    def deleted_wheel_shells(self, case, frame):
+    def deleted_assembly_shells(self, case, frame):
         """Read the deleted shell element rows for a case and frame."""
         if self._shell_activity is None:
             raise RuntimeError(
@@ -276,7 +291,7 @@ class PartitionedDisplacementDataset(PartitionGraph):
             or frame < 0
             or frame >= len(self.times[self.case_index[case]])
         ):
-            raise ValueError("Wheel activity outside the opened split or time grid")
+            raise ValueError("Assembly activity outside the opened split or time grid")
         key = (case, int(frame))
         if key not in self._deleted_cache:
             group = self._shell_activity[f"cases/{case}/shell"]
@@ -286,6 +301,8 @@ class PartitionedDisplacementDataset(PartitionGraph):
                 self._deleted_cache.popitem(last=False)
         self._deleted_cache.move_to_end(key)
         return self._deleted_cache[key]
+
+    deleted_wheel_shells = deleted_assembly_shells
 
     def handle(self, case):
         """Return a read-only case file from the bounded cache of HDF5 handles."""
@@ -397,12 +414,15 @@ class PartitionedDisplacementDataset(PartitionGraph):
         b["node_patch"][b["core_index"]] = b["core_patch"]
         b["core_mask"] = np.zeros(len(b["node_ids"]), bool)
         b["core_mask"][b["core_index"]] = True
-        if self.wheels is not None:
-            self.wheels.add_edges(b, selected)
+        if self.circular_assemblies is not None:
+            self.circular_assemblies.add_edges(b, selected)
+            if self._legacy_assembly_batch_keys:
+                b["wheel_edge_index"] = b["circular_assembly_edge_index"]
+                b["wheel_edge_interface"] = b["circular_assembly_interface_mask"]
         return b
 
     def attach(self, case, frame, graph):
-        """Attach normalized displacements, component masks and wheel activity for one frame."""
+        """Attach normalized displacements, component masks and assembly activity for one frame."""
         q, mask = self.frame(case, frame, graph["node_ids"])
         batch = dict(
             graph,
@@ -411,23 +431,29 @@ class PartitionedDisplacementDataset(PartitionGraph):
             target=q[graph["decode_index"]],
             valid=mask[graph["decode_index"]],
         )
-        if self.wheels is not None:
-            batch["wheel_edge_valid"] = np.empty(0, bool)
-            if graph["_wheel_edge_selection"]:
+        if self.circular_assemblies is not None:
+            batch["circular_assembly_edge_valid"] = np.empty(0, bool)
+            if graph["_circular_assembly_edge_selection"]:
                 supervised = batch["valid"].all(1)
                 if frame == 0:
                     # Finite initial positions can be model inputs even when not supervised.
-                    if case not in self._initial_wheel_masks:
-                        self._initial_wheel_masks[case] = self.activity[
+                    if case not in self._initial_assembly_masks:
+                        self._initial_assembly_masks[case] = self.activity[
                             f"cases/{case}/valid_displacement_training"
                         ][0]
-                        if len(self._initial_wheel_masks) > self.open_cases:
-                            self._initial_wheel_masks.popitem(last=False)
-                    self._initial_wheel_masks.move_to_end(case)
-                    supervised &= self._initial_wheel_masks[case][graph["output_nodes"]]
-                batch["wheel_edge_valid"] = self.wheels.edge_valid(
-                    graph, supervised, self.deleted_wheel_shells(case, frame)
+                        if len(self._initial_assembly_masks) > self.open_cases:
+                            self._initial_assembly_masks.popitem(last=False)
+                    self._initial_assembly_masks.move_to_end(case)
+                    supervised &= self._initial_assembly_masks[case][
+                        graph["output_nodes"]
+                    ]
+                batch["circular_assembly_edge_valid"] = (
+                    self.circular_assemblies.edge_valid(
+                        graph, supervised, self.deleted_assembly_shells(case, frame)
+                    )
                 )
+            if self._legacy_assembly_batch_keys:
+                batch["wheel_edge_valid"] = batch["circular_assembly_edge_valid"]
         return batch
 
     def model_kwargs(self, **overrides):

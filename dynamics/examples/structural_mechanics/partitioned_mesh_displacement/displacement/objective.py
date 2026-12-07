@@ -26,7 +26,7 @@ from physicsnemo.experimental.models.partitioned_mesh import (
     PartitionAutoencoder,
 )
 
-from .losses import NoValidTarget, displacement_mses, wheel_edge_mses
+from .losses import NoValidTarget, circular_assembly_edge_displacement_mses
 
 VERSION = "partitioned_mesh_displacement_training_v1"
 
@@ -125,15 +125,17 @@ def training_loss(args, ae, one, data, case, graph, device, rng):
         getattr(args, "region_balance_power", 0.0),
         getattr(args, "material_weight_power", 0.0),
     )
-    edge_weight = getattr(args, "wheel_edge_weight", 0.0)
-    interface_weight = getattr(args, "wheel_interface_weight", 0.0)
+    edge_weight = getattr(args, "circular_assembly_edge_weight", 0.0)
+    interface_weight = getattr(args, "circular_assembly_interface_weight", 0.0)
     edge_stats = {}
 
     def field_objective(prediction, target, name):
-        """Combine supervised nodal errors with optional wheel displacement-difference errors."""
-        field, ordinary = displacement_mses(prediction, target, *powers)
+        """Combine supervised nodal errors with optional circular assembly displacement-difference errors."""
+        field, ordinary = data.node_loss(prediction, target, *powers)
         if edge_weight or interface_weight:
-            inner, interface = wheel_edge_mses(prediction, target)
+            inner, interface = circular_assembly_edge_displacement_mses(
+                prediction, target
+            )
             edge_stats.setdefault(name, []).append(
                 torch.stack((inner.detach(), interface.detach()))
             )
@@ -141,11 +143,11 @@ def training_loss(args, ae, one, data, case, graph, device, rng):
         return field, ordinary
 
     def add_edge_stats(details):
-        """Append detached wheel edge and interface errors to the training statistics."""
+        """Append detached circular assembly edge and interface errors to the training statistics."""
         for name, values in edge_stats.items():
             inner, interface = torch.stack(values).mean(0).tolist()
-            details[f"{name}_wheel_edge_mse"] = inner
-            details[f"{name}_wheel_interface_mse"] = interface
+            details[f"{name}_circular_assembly_edge_mse"] = inner
+            details[f"{name}_circular_assembly_interface_mse"] = interface
         return details
 
     independent = getattr(args, "independent_reconstruction_frames", False)
@@ -226,8 +228,13 @@ def sampled_training_loss(args, ae, one, data, candidates, device, rng):
         available = np.intersect1d(candidates, data.training_patches(case))
         if not len(available):
             continue
-        if args.wheel_batch_fraction and rng.random() < args.wheel_batch_fraction:
-            patches = data.wheels.sample_patches(rng, available, args.patches_per_batch)
+        if (
+            args.circular_assembly_sampling_prob
+            and rng.random() < args.circular_assembly_sampling_prob
+        ):
+            patches = data.circular_assemblies.sample_patches(
+                rng, available, args.patches_per_batch
+            )
         else:
             patches = rng.choice(
                 available, min(args.patches_per_batch, len(available)), replace=False

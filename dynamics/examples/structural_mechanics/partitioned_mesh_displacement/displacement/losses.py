@@ -74,22 +74,24 @@ def displacement_mses(
     return weighted, ordinary
 
 
-def wheel_edge_mses(prediction, batch):
+def circular_assembly_edge_displacement_mses(prediction, batch):
     """Normalized displacement-difference MSE on active interior and interface edges.
 
     Each returned scalar is an equal mean over supervised components in that
     edge class. A class with no active, supervised edges contributes zero.
     """
-    edges = batch["wheel_edge_index"]
-    interface = batch["wheel_edge_interface"]
-    active = batch["wheel_edge_valid"]
+    edges = batch["circular_assembly_edge_index"]
+    interface = batch["circular_assembly_interface_mask"]
+    active = batch["circular_assembly_edge_valid"]
     if (
         edges.ndim != 2
         or edges.shape[0] != 2
         or interface.shape != (edges.shape[1],)
         or active.shape != interface.shape
     ):
-        raise ValueError("Wheel edges require [2,E] endpoint indices and two [E] masks")
+        raise ValueError(
+            "Circular assembly edges require [2,E] endpoint indices and two [E] masks"
+        )
     a, b = edges
     valid = active.bool()[:, None] & batch["valid"][a] & batch["valid"][b]
     residual = prediction.float() - batch["target"].float()
@@ -102,3 +104,15 @@ def wheel_edge_mses(prediction, batch):
         by_component = torch.where(keep, squared, 0.0).sum(0) / count.clamp_min(1)
         result.append(by_component.sum() / (count > 0).sum().clamp_min(1))
     return tuple(result)
+
+
+def wheel_edge_mses(prediction, batch):
+    """Score batches produced by either version of the wheel dataset API."""
+    if "circular_assembly_edge_index" not in batch:
+        batch = dict(
+            batch,
+            circular_assembly_edge_index=batch["wheel_edge_index"],
+            circular_assembly_interface_mask=batch["wheel_edge_interface"],
+            circular_assembly_edge_valid=batch["wheel_edge_valid"],
+        )
+    return circular_assembly_edge_displacement_mses(prediction, batch)
