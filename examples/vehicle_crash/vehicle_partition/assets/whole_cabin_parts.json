@@ -1,0 +1,5508 @@
+{
+  "parts": [
+    {
+      "pid": 2000234,
+      "name": "253_frontseatfloorbrktR2",
+      "group": "seats",
+      "material_id": 2000234,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 236,
+      "old_region_ids": [
+        637
+      ],
+      "region_id": 4697,
+      "element_counts": {
+        "shell": 220
+      }
+    },
+    {
+      "pid": 2000244,
+      "name": "252_seatfrontfloorbrktR",
+      "group": "seats",
+      "material_id": 2000244,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 219,
+      "old_region_ids": [
+        625
+      ],
+      "region_id": 4698,
+      "element_counts": {
+        "shell": 194
+      }
+    },
+    {
+      "pid": 2000732,
+      "name": "692_seatfrontleverR",
+      "group": "seats",
+      "material_id": 2000732,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 87,
+      "old_region_ids": [
+        3907
+      ],
+      "region_id": 4699,
+      "element_counts": {
+        "shell": 73
+      }
+    },
+    {
+      "pid": 2000734,
+      "name": "694_seatfrontheadresttubeR",
+      "group": "seats",
+      "material_id": 2000734,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 168,
+      "old_region_ids": [
+        3899,
+        3900
+      ],
+      "region_id": 4700,
+      "element_counts": {
+        "shell": 144
+      }
+    },
+    {
+      "pid": 2000735,
+      "name": "695_seatfrontsideframeR",
+      "group": "seats",
+      "material_id": 2000735,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 868,
+      "old_region_ids": [
+        3888
+      ],
+      "region_id": 4701,
+      "element_counts": {
+        "shell": 842
+      }
+    },
+    {
+      "pid": 2000737,
+      "name": "697_seatfrontskibktR",
+      "group": "seats",
+      "material_id": 2000737,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 136,
+      "old_region_ids": [
+        3910
+      ],
+      "region_id": 4702,
+      "element_counts": {
+        "shell": 122
+      }
+    },
+    {
+      "pid": 2000739,
+      "name": "703_seatfrontbackbrktR",
+      "group": "seats",
+      "material_id": 2000739,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 300,
+      "old_region_ids": [
+        3891
+      ],
+      "region_id": 4703,
+      "element_counts": {
+        "shell": 289
+      }
+    },
+    {
+      "pid": 2000741,
+      "name": "706_seatfrontbrkt2R",
+      "group": "seats",
+      "material_id": 2000741,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 61,
+      "old_region_ids": [
+        3738
+      ],
+      "region_id": 4704,
+      "element_counts": {
+        "shell": 55
+      }
+    },
+    {
+      "pid": 2000743,
+      "name": "711_seatfrontbrktR",
+      "group": "seats",
+      "material_id": 2000743,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 255,
+      "old_region_ids": [
+        3914
+      ],
+      "region_id": 4705,
+      "element_counts": {
+        "shell": 226
+      }
+    },
+    {
+      "pid": 2000745,
+      "name": "716_seatrontbrktbottomfrontR",
+      "group": "seats",
+      "material_id": 2000745,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 54,
+      "old_region_ids": [
+        3735
+      ],
+      "region_id": 4706,
+      "element_counts": {
+        "shell": 42
+      }
+    },
+    {
+      "pid": 2000748,
+      "name": "720_seatfrontbarR",
+      "group": "seats",
+      "material_id": 2000748,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 486,
+      "old_region_ids": [
+        3881
+      ],
+      "region_id": 4707,
+      "element_counts": {
+        "shell": 477
+      }
+    },
+    {
+      "pid": 2000749,
+      "name": "721_seatfrontbrktsideR",
+      "group": "seats",
+      "material_id": 2000749,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 29,
+      "old_region_ids": [
+        3886
+      ],
+      "region_id": 4708,
+      "element_counts": {
+        "shell": 18
+      }
+    },
+    {
+      "pid": 2000751,
+      "name": "725_seatfrontglideR",
+      "group": "seats",
+      "material_id": 2000751,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 637,
+      "old_region_ids": [
+        3894
+      ],
+      "region_id": 4709,
+      "element_counts": {
+        "shell": 576
+      }
+    },
+    {
+      "pid": 2000753,
+      "name": "727_seatfrontbaseR",
+      "group": "seats",
+      "material_id": 2000753,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 66,
+      "old_region_ids": [
+        3744
+      ],
+      "region_id": 4710,
+      "element_counts": {
+        "shell": 58
+      }
+    },
+    {
+      "pid": 2000754,
+      "name": "728_seatfrontbar2R",
+      "group": "seats",
+      "material_id": 2000754,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 486,
+      "old_region_ids": [
+        3882
+      ],
+      "region_id": 4711,
+      "element_counts": {
+        "shell": 477
+      }
+    },
+    {
+      "pid": 2000756,
+      "name": "731_seatfrontskilargbrktR",
+      "group": "seats",
+      "material_id": 2000756,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 451,
+      "old_region_ids": [
+        3746
+      ],
+      "region_id": 4712,
+      "element_counts": {
+        "shell": 401
+      }
+    },
+    {
+      "pid": 2000757,
+      "name": "734_seatfrontbackbrkt2R",
+      "group": "seats",
+      "material_id": 2000757,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 278,
+      "old_region_ids": [
+        3890
+      ],
+      "region_id": 4713,
+      "element_counts": {
+        "shell": 262
+      }
+    },
+    {
+      "pid": 2000758,
+      "name": "736_seatfrontbrkt3R",
+      "group": "seats",
+      "material_id": 2000758,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 83,
+      "old_region_ids": [
+        3730
+      ],
+      "region_id": 4714,
+      "element_counts": {
+        "shell": 70
+      }
+    },
+    {
+      "pid": 2000761,
+      "name": "742_seatfrontbar3R",
+      "group": "seats",
+      "material_id": 2000761,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 495,
+      "old_region_ids": [
+        3885
+      ],
+      "region_id": 4715,
+      "element_counts": {
+        "shell": 486
+      }
+    },
+    {
+      "pid": 2000764,
+      "name": "745_seatfronttbrkt3R",
+      "group": "seats",
+      "material_id": 2000764,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 41,
+      "old_region_ids": [
+        3887
+      ],
+      "region_id": 4716,
+      "element_counts": {
+        "shell": 32
+      }
+    },
+    {
+      "pid": 2000765,
+      "name": "746_seatfrontbrkt4R",
+      "group": "seats",
+      "material_id": 2000765,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 49,
+      "old_region_ids": [
+        3741
+      ],
+      "region_id": 4717,
+      "element_counts": {
+        "shell": 37
+      }
+    },
+    {
+      "pid": 2000766,
+      "name": "747_seatfrontbrkt5R",
+      "group": "seats",
+      "material_id": 2000766,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 53,
+      "old_region_ids": [
+        3884
+      ],
+      "region_id": 4718,
+      "element_counts": {
+        "shell": 42
+      }
+    },
+    {
+      "pid": 2000768,
+      "name": "749_seatfrontbrkt5R",
+      "group": "seats",
+      "material_id": 2000768,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 57,
+      "old_region_ids": [
+        3736
+      ],
+      "region_id": 4719,
+      "element_counts": {
+        "shell": 38
+      }
+    },
+    {
+      "pid": 2000769,
+      "name": "751_seatfrontfloorbrktR",
+      "group": "seats",
+      "material_id": 2000769,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 115,
+      "old_region_ids": [
+        3742
+      ],
+      "region_id": 4720,
+      "element_counts": {
+        "shell": 106
+      }
+    },
+    {
+      "pid": 2000771,
+      "name": "754_seatfrontbrkt5R",
+      "group": "seats",
+      "material_id": 2000771,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 140,
+      "old_region_ids": [
+        3883
+      ],
+      "region_id": 4721,
+      "element_counts": {
+        "shell": 126
+      }
+    },
+    {
+      "pid": 2000772,
+      "name": "755_seatfrontplateR",
+      "group": "seats",
+      "material_id": 2000772,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 60,
+      "old_region_ids": [
+        3897
+      ],
+      "region_id": 4722,
+      "element_counts": {
+        "shell": 42
+      }
+    },
+    {
+      "pid": 2000774,
+      "name": "758_seatfrontsideR",
+      "group": "seats",
+      "material_id": 2000774,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 742,
+      "old_region_ids": [
+        3880
+      ],
+      "region_id": 4723,
+      "element_counts": {
+        "shell": 728
+      }
+    },
+    {
+      "pid": 2000776,
+      "name": "761_seatfrontglideinnerR",
+      "group": "seats",
+      "material_id": 2000776,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 637,
+      "old_region_ids": [
+        3879
+      ],
+      "region_id": 4724,
+      "element_counts": {
+        "shell": 576
+      }
+    },
+    {
+      "pid": 2000777,
+      "name": "762_seatfrontbacklowersupportR",
+      "group": "seats",
+      "material_id": 2000777,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 779,
+      "old_region_ids": [
+        3905
+      ],
+      "region_id": 4725,
+      "element_counts": {
+        "shell": 742
+      }
+    },
+    {
+      "pid": 2000778,
+      "name": "764_seatfrontbackframeR",
+      "group": "seats",
+      "material_id": 2000778,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 769,
+      "old_region_ids": [
+        3784
+      ],
+      "region_id": 4726,
+      "element_counts": {
+        "shell": 726
+      }
+    },
+    {
+      "pid": 2000779,
+      "name": "768_seatfrontbrktfront",
+      "group": "seats",
+      "material_id": 2000779,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 40,
+      "old_region_ids": [
+        3740
+      ],
+      "region_id": 4727,
+      "element_counts": {
+        "shell": 27
+      }
+    },
+    {
+      "pid": 2000780,
+      "name": "769_seatfrontbaseplateR",
+      "group": "seats",
+      "material_id": 2000780,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 66,
+      "old_region_ids": [
+        3893
+      ],
+      "region_id": 4728,
+      "element_counts": {
+        "shell": 58
+      }
+    },
+    {
+      "pid": 2000782,
+      "name": "772_seatfrontsideframeinnerR",
+      "group": "seats",
+      "material_id": 2000782,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 943,
+      "old_region_ids": [
+        3769
+      ],
+      "region_id": 4729,
+      "element_counts": {
+        "shell": 914
+      }
+    },
+    {
+      "pid": 2000783,
+      "name": "773_seatfrontbrktinnerR",
+      "group": "seats",
+      "material_id": 2000783,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 74,
+      "old_region_ids": [
+        3766
+      ],
+      "region_id": 4730,
+      "element_counts": {
+        "shell": 61
+      }
+    },
+    {
+      "pid": 2000784,
+      "name": "774_seatfrontbrktfrontR",
+      "group": "seats",
+      "material_id": 2000784,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 190,
+      "old_region_ids": [
+        3906
+      ],
+      "region_id": 4731,
+      "element_counts": {
+        "shell": 177
+      }
+    },
+    {
+      "pid": 2000785,
+      "name": "777_seatfrontspringplateR",
+      "group": "seats",
+      "material_id": 2000785,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 70,
+      "old_region_ids": [
+        3889
+      ],
+      "region_id": 4732,
+      "element_counts": {
+        "shell": 57
+      }
+    },
+    {
+      "pid": 2000786,
+      "name": "778_seatfrontlowerframefrontR",
+      "group": "seats",
+      "material_id": 2000786,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 1617,
+      "old_region_ids": [
+        3902
+      ],
+      "region_id": 4733,
+      "element_counts": {
+        "shell": 1572
+      }
+    },
+    {
+      "pid": 2000787,
+      "name": "780_seatfrontfloorbrkt2R",
+      "group": "seats",
+      "material_id": 2000787,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 115,
+      "old_region_ids": [
+        3892
+      ],
+      "region_id": 4734,
+      "element_counts": {
+        "shell": 106
+      }
+    },
+    {
+      "pid": 2000788,
+      "name": "784_seatfrontside2R",
+      "group": "seats",
+      "material_id": 2000788,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 742,
+      "old_region_ids": [
+        3895
+      ],
+      "region_id": 4735,
+      "element_counts": {
+        "shell": 728
+      }
+    },
+    {
+      "pid": 2000789,
+      "name": "786_seatfrontplatefrontR",
+      "group": "seats",
+      "material_id": 2000789,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 140,
+      "old_region_ids": [
+        3896
+      ],
+      "region_id": 4736,
+      "element_counts": {
+        "shell": 109
+      }
+    },
+    {
+      "pid": 2000791,
+      "name": "788_seatfrontsideframe2R",
+      "group": "seats",
+      "material_id": 2000791,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 769,
+      "old_region_ids": [
+        3904
+      ],
+      "region_id": 4737,
+      "element_counts": {
+        "shell": 726
+      }
+    },
+    {
+      "pid": 2000793,
+      "name": "792_seatfrontbar4R",
+      "group": "seats",
+      "material_id": 2000793,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 318,
+      "old_region_ids": [
+        3898
+      ],
+      "region_id": 4738,
+      "element_counts": {
+        "shell": 312
+      }
+    },
+    {
+      "pid": 2000795,
+      "name": "795_seatfrontspringR",
+      "group": "seats",
+      "material_id": 2000795,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 65,
+      "old_region_ids": [
+        3901
+      ],
+      "region_id": 4739,
+      "element_counts": {
+        "shell": 58
+      }
+    },
+    {
+      "pid": 2000802,
+      "name": "806_seatfrontbrkt7R",
+      "group": "seats",
+      "material_id": 2000802,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 47,
+      "old_region_ids": [
+        3954
+      ],
+      "region_id": 4740,
+      "element_counts": {
+        "shell": 35
+      }
+    },
+    {
+      "pid": 2000810,
+      "name": "839_seatfrontdisks",
+      "group": "seats",
+      "material_id": 2000810,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 192,
+      "old_region_ids": [
+        4639
+      ],
+      "region_id": 4741,
+      "element_counts": {
+        "solid": 114
+      }
+    },
+    {
+      "pid": 2000811,
+      "name": "839_seatfrontdisks",
+      "group": "seats",
+      "material_id": 2000811,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 192,
+      "old_region_ids": [
+        4640
+      ],
+      "region_id": 4742,
+      "element_counts": {
+        "solid": 114
+      }
+    },
+    {
+      "pid": 2000950,
+      "name": "924_headrestbarright",
+      "group": "seats",
+      "material_id": 2000950,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 71,
+      "old_region_ids": [
+        5468
+      ],
+      "region_id": 4743,
+      "element_counts": {
+        "beam": 70
+      }
+    },
+    {
+      "pid": 2000752,
+      "name": "726_seatfrontleverplasticR",
+      "group": "seats",
+      "material_id": 2000752,
+      "material_group": "M052",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 右侧",
+      "node_count": 112,
+      "old_region_ids": [
+        3908
+      ],
+      "region_id": 4744,
+      "element_counts": {
+        "shell": 97
+      }
+    },
+    {
+      "pid": 2000857,
+      "name": "seatfrontfoamtopr",
+      "group": "seats",
+      "material_id": 2000857,
+      "material_group": "M064",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前排 / 右侧",
+      "node_count": 30841,
+      "old_region_ids": [
+        5053,
+        5054,
+        5055,
+        5056,
+        5057,
+        5058,
+        5059,
+        5060,
+        5061,
+        5062,
+        5063,
+        5064,
+        5065,
+        5066,
+        5067,
+        5068,
+        5069,
+        5070,
+        5071,
+        5072,
+        5073,
+        5074,
+        5075,
+        5076,
+        5077,
+        5078,
+        5079,
+        5080,
+        5081,
+        5082,
+        5083,
+        5084,
+        5085,
+        5086,
+        5087,
+        5088,
+        5089,
+        5090,
+        5091,
+        5092,
+        5093,
+        5094,
+        5095,
+        5096,
+        5097,
+        5098,
+        5099,
+        5100,
+        5101,
+        5102,
+        5103,
+        5104,
+        5105,
+        5106,
+        5107,
+        5108,
+        5109,
+        5110,
+        5111,
+        5112,
+        5113,
+        5114,
+        5115,
+        5116,
+        5117,
+        5118,
+        5119,
+        5120,
+        5121,
+        5122,
+        5123,
+        5124,
+        5125,
+        5126,
+        5127,
+        5128,
+        5129,
+        5130,
+        5131,
+        5132,
+        5133,
+        5134,
+        5135,
+        5136,
+        5137,
+        5138,
+        5139,
+        5140,
+        5141,
+        5142,
+        5143,
+        5144,
+        5145,
+        5146,
+        5147,
+        5148,
+        5149,
+        5150,
+        5151,
+        5152,
+        5153,
+        5154,
+        5155,
+        5156,
+        5157,
+        5158,
+        5159,
+        5160,
+        5161,
+        5162,
+        5163,
+        5164,
+        5165,
+        5166,
+        5167,
+        5168,
+        5169,
+        5170,
+        5171,
+        5172
+      ],
+      "region_id": 4745,
+      "element_counts": {
+        "solid": 24958
+      }
+    },
+    {
+      "pid": 2000858,
+      "name": "seatfrontfoambottomr",
+      "group": "seats",
+      "material_id": 2000858,
+      "material_group": "M064",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前排 / 右侧",
+      "node_count": 28835,
+      "old_region_ids": [
+        5173,
+        5174,
+        5175,
+        5176,
+        5177,
+        5178,
+        5179,
+        5180,
+        5181,
+        5182,
+        5183,
+        5184,
+        5185,
+        5186,
+        5187,
+        5188,
+        5189,
+        5190,
+        5191,
+        5192,
+        5193,
+        5194,
+        5195,
+        5196,
+        5197,
+        5198,
+        5199,
+        5200,
+        5201,
+        5202,
+        5203,
+        5204,
+        5205,
+        5206,
+        5207,
+        5208,
+        5209,
+        5210,
+        5211,
+        5212,
+        5213,
+        5214,
+        5215,
+        5216,
+        5217,
+        5218,
+        5219,
+        5220
+      ],
+      "region_id": 4746,
+      "element_counts": {
+        "solid": 24802
+      }
+    },
+    {
+      "pid": 2000949,
+      "name": "923_headrestfrontright",
+      "group": "seats",
+      "material_id": 2000949,
+      "material_group": "M064",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前排 / 右侧",
+      "node_count": 5588,
+      "old_region_ids": [
+        5458,
+        5459,
+        5460,
+        5461,
+        5462,
+        5463,
+        5464,
+        5465,
+        5466,
+        5467
+      ],
+      "region_id": 4747,
+      "element_counts": {
+        "solid": 4736
+      }
+    },
+    {
+      "pid": 2000102,
+      "name": "89_seatfloorbrkt",
+      "group": "seats",
+      "material_id": 2000102,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 195,
+      "old_region_ids": [
+        634
+      ],
+      "region_id": 4748,
+      "element_counts": {
+        "shell": 185
+      }
+    },
+    {
+      "pid": 2000631,
+      "name": "736_seatfrontbrkt3",
+      "group": "seats",
+      "material_id": 2000631,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 83,
+      "old_region_ids": [
+        3772
+      ],
+      "region_id": 4749,
+      "element_counts": {
+        "shell": 70
+      }
+    },
+    {
+      "pid": 2000632,
+      "name": "716_seatfrontbrktbottomfront",
+      "group": "seats",
+      "material_id": 2000632,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 54,
+      "old_region_ids": [
+        3935
+      ],
+      "region_id": 4750,
+      "element_counts": {
+        "shell": 42
+      }
+    },
+    {
+      "pid": 2000633,
+      "name": "749_seatfrontbrkt5",
+      "group": "seats",
+      "material_id": 2000633,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 57,
+      "old_region_ids": [
+        3770
+      ],
+      "region_id": 4751,
+      "element_counts": {
+        "shell": 38
+      }
+    },
+    {
+      "pid": 2000634,
+      "name": "706_seatfrontbrkt2",
+      "group": "seats",
+      "material_id": 2000634,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 61,
+      "old_region_ids": [
+        3768
+      ],
+      "region_id": 4752,
+      "element_counts": {
+        "shell": 55
+      }
+    },
+    {
+      "pid": 2000635,
+      "name": "768_seatfrontbrktfront",
+      "group": "seats",
+      "material_id": 2000635,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 40,
+      "old_region_ids": [
+        3934
+      ],
+      "region_id": 4753,
+      "element_counts": {
+        "shell": 27
+      }
+    },
+    {
+      "pid": 2000636,
+      "name": "746_seatfrontbrkt4",
+      "group": "seats",
+      "material_id": 2000636,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 49,
+      "old_region_ids": [
+        3943
+      ],
+      "region_id": 4754,
+      "element_counts": {
+        "shell": 37
+      }
+    },
+    {
+      "pid": 2000637,
+      "name": "751_seatfrontbfloorbrkt",
+      "group": "seats",
+      "material_id": 2000637,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 115,
+      "old_region_ids": [
+        3764
+      ],
+      "region_id": 4755,
+      "element_counts": {
+        "shell": 106
+      }
+    },
+    {
+      "pid": 2000638,
+      "name": "727_seatfrontbase",
+      "group": "seats",
+      "material_id": 2000638,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 66,
+      "old_region_ids": [
+        3767
+      ],
+      "region_id": 4756,
+      "element_counts": {
+        "shell": 58
+      }
+    },
+    {
+      "pid": 2000639,
+      "name": "731_seatfrontskilargbrkt",
+      "group": "seats",
+      "material_id": 2000639,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 451,
+      "old_region_ids": [
+        3760
+      ],
+      "region_id": 4757,
+      "element_counts": {
+        "shell": 401
+      }
+    },
+    {
+      "pid": 2000640,
+      "name": "773_seatfrontbrktinner",
+      "group": "seats",
+      "material_id": 2000640,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 74,
+      "old_region_ids": [
+        3940
+      ],
+      "region_id": 4758,
+      "element_counts": {
+        "shell": 61
+      }
+    },
+    {
+      "pid": 2000643,
+      "name": "772_seatfrontsideframeinner",
+      "group": "seats",
+      "material_id": 2000643,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 943,
+      "old_region_ids": [
+        3747
+      ],
+      "region_id": 4759,
+      "element_counts": {
+        "shell": 914
+      }
+    },
+    {
+      "pid": 2000644,
+      "name": "764_seatfrontbackframe",
+      "group": "seats",
+      "material_id": 2000644,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 769,
+      "old_region_ids": [
+        3720
+      ],
+      "region_id": 4760,
+      "element_counts": {
+        "shell": 726
+      }
+    },
+    {
+      "pid": 2000669,
+      "name": "761_seatfrontgliderinner",
+      "group": "seats",
+      "material_id": 2000669,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 637,
+      "old_region_ids": [
+        3750
+      ],
+      "region_id": 4761,
+      "element_counts": {
+        "shell": 576
+      }
+    },
+    {
+      "pid": 2000670,
+      "name": "758_seatfrontslide",
+      "group": "seats",
+      "material_id": 2000670,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 742,
+      "old_region_ids": [
+        3753
+      ],
+      "region_id": 4762,
+      "element_counts": {
+        "shell": 728
+      }
+    },
+    {
+      "pid": 2000671,
+      "name": "720_seatfrontbar",
+      "group": "seats",
+      "material_id": 2000671,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 486,
+      "old_region_ids": [
+        3938
+      ],
+      "region_id": 4763,
+      "element_counts": {
+        "shell": 477
+      }
+    },
+    {
+      "pid": 2000672,
+      "name": "728_seatfrontbar2",
+      "group": "seats",
+      "material_id": 2000672,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 486,
+      "old_region_ids": [
+        3939
+      ],
+      "region_id": 4764,
+      "element_counts": {
+        "shell": 477
+      }
+    },
+    {
+      "pid": 2000673,
+      "name": "754_seatfrontbrkt5",
+      "group": "seats",
+      "material_id": 2000673,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 140,
+      "old_region_ids": [
+        3941
+      ],
+      "region_id": 4765,
+      "element_counts": {
+        "shell": 126
+      }
+    },
+    {
+      "pid": 2000674,
+      "name": "747_seatfrontbrkt5",
+      "group": "seats",
+      "material_id": 2000674,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 53,
+      "old_region_ids": [
+        3942
+      ],
+      "region_id": 4766,
+      "element_counts": {
+        "shell": 42
+      }
+    },
+    {
+      "pid": 2000675,
+      "name": "742_seatfrontbar3",
+      "group": "seats",
+      "material_id": 2000675,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 495,
+      "old_region_ids": [
+        3771
+      ],
+      "region_id": 4767,
+      "element_counts": {
+        "shell": 486
+      }
+    },
+    {
+      "pid": 2000676,
+      "name": "721_seatfrontbrktside",
+      "group": "seats",
+      "material_id": 2000676,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 29,
+      "old_region_ids": [
+        3775
+      ],
+      "region_id": 4768,
+      "element_counts": {
+        "shell": 18
+      }
+    },
+    {
+      "pid": 2000677,
+      "name": "745_seatfrontbrkt3",
+      "group": "seats",
+      "material_id": 2000677,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 41,
+      "old_region_ids": [
+        3774
+      ],
+      "region_id": 4769,
+      "element_counts": {
+        "shell": 32
+      }
+    },
+    {
+      "pid": 2000678,
+      "name": "695_seatfrontsideframe",
+      "group": "seats",
+      "material_id": 2000678,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 868,
+      "old_region_ids": [
+        3773
+      ],
+      "region_id": 4770,
+      "element_counts": {
+        "shell": 842
+      }
+    },
+    {
+      "pid": 2000679,
+      "name": "777_seatfrontspringplate",
+      "group": "seats",
+      "material_id": 2000679,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 70,
+      "old_region_ids": [
+        3778
+      ],
+      "region_id": 4771,
+      "element_counts": {
+        "shell": 57
+      }
+    },
+    {
+      "pid": 2000680,
+      "name": "734_seatfrontbackbrkt2",
+      "group": "seats",
+      "material_id": 2000680,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 278,
+      "old_region_ids": [
+        3777
+      ],
+      "region_id": 4772,
+      "element_counts": {
+        "shell": 262
+      }
+    },
+    {
+      "pid": 2000681,
+      "name": "703_seatfrontbackbrkt",
+      "group": "seats",
+      "material_id": 2000681,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 300,
+      "old_region_ids": [
+        3776
+      ],
+      "region_id": 4773,
+      "element_counts": {
+        "shell": 289
+      }
+    },
+    {
+      "pid": 2000682,
+      "name": "780_seatfrontfloorbrkt2",
+      "group": "seats",
+      "material_id": 2000682,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 115,
+      "old_region_ids": [
+        3782
+      ],
+      "region_id": 4774,
+      "element_counts": {
+        "shell": 106
+      }
+    },
+    {
+      "pid": 2000683,
+      "name": "769_seatfrontbaseplate",
+      "group": "seats",
+      "material_id": 2000683,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 66,
+      "old_region_ids": [
+        3783
+      ],
+      "region_id": 4775,
+      "element_counts": {
+        "shell": 58
+      }
+    },
+    {
+      "pid": 2000684,
+      "name": "725_seatfrontglide",
+      "group": "seats",
+      "material_id": 2000684,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 637,
+      "old_region_ids": [
+        3785
+      ],
+      "region_id": 4776,
+      "element_counts": {
+        "shell": 576
+      }
+    },
+    {
+      "pid": 2000685,
+      "name": "784_seatfrontslide2",
+      "group": "seats",
+      "material_id": 2000685,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 742,
+      "old_region_ids": [
+        3786
+      ],
+      "region_id": 4777,
+      "element_counts": {
+        "shell": 728
+      }
+    },
+    {
+      "pid": 2000686,
+      "name": "786_seatfrontplatefront",
+      "group": "seats",
+      "material_id": 2000686,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 140,
+      "old_region_ids": [
+        3788
+      ],
+      "region_id": 4778,
+      "element_counts": {
+        "shell": 109
+      }
+    },
+    {
+      "pid": 2000687,
+      "name": "755_seatfrontplate",
+      "group": "seats",
+      "material_id": 2000687,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 60,
+      "old_region_ids": [
+        3787
+      ],
+      "region_id": 4779,
+      "element_counts": {
+        "shell": 42
+      }
+    },
+    {
+      "pid": 2000688,
+      "name": "694_seatfrontheadresttube",
+      "group": "seats",
+      "material_id": 2000688,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 168,
+      "old_region_ids": [
+        3789,
+        3790
+      ],
+      "region_id": 4780,
+      "element_counts": {
+        "shell": 144
+      }
+    },
+    {
+      "pid": 2000689,
+      "name": "792_seatfrontbar4",
+      "group": "seats",
+      "material_id": 2000689,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 318,
+      "old_region_ids": [
+        3844
+      ],
+      "region_id": 4781,
+      "element_counts": {
+        "shell": 312
+      }
+    },
+    {
+      "pid": 2000704,
+      "name": "795_seatfrontspring",
+      "group": "seats",
+      "material_id": 2000704,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 65,
+      "old_region_ids": [
+        3781
+      ],
+      "region_id": 4782,
+      "element_counts": {
+        "shell": 58
+      }
+    },
+    {
+      "pid": 2000705,
+      "name": "778_seatfrontlowerframefront",
+      "group": "seats",
+      "material_id": 2000705,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 1617,
+      "old_region_ids": [
+        3745
+      ],
+      "region_id": 4783,
+      "element_counts": {
+        "shell": 1572
+      }
+    },
+    {
+      "pid": 2000706,
+      "name": "711_seatfrontbrkt",
+      "group": "seats",
+      "material_id": 2000706,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 255,
+      "old_region_ids": [
+        3743
+      ],
+      "region_id": 4784,
+      "element_counts": {
+        "shell": 226
+      }
+    },
+    {
+      "pid": 2000708,
+      "name": "788_seatfrontsideframe2",
+      "group": "seats",
+      "material_id": 2000708,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 769,
+      "old_region_ids": [
+        3713
+      ],
+      "region_id": 4785,
+      "element_counts": {
+        "shell": 726
+      }
+    },
+    {
+      "pid": 2000709,
+      "name": "762_seatfrontbacklowersupport",
+      "group": "seats",
+      "material_id": 2000709,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 779,
+      "old_region_ids": [
+        3725
+      ],
+      "region_id": 4786,
+      "element_counts": {
+        "shell": 742
+      }
+    },
+    {
+      "pid": 2000710,
+      "name": "774_seatfrontbrktfront",
+      "group": "seats",
+      "material_id": 2000710,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 190,
+      "old_region_ids": [
+        3936
+      ],
+      "region_id": 4787,
+      "element_counts": {
+        "shell": 177
+      }
+    },
+    {
+      "pid": 2000711,
+      "name": "692_seatfrontlever",
+      "group": "seats",
+      "material_id": 2000711,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 87,
+      "old_region_ids": [
+        3779
+      ],
+      "region_id": 4788,
+      "element_counts": {
+        "shell": 73
+      }
+    },
+    {
+      "pid": 2000714,
+      "name": "697_seatfrontskibrkt",
+      "group": "seats",
+      "material_id": 2000714,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 136,
+      "old_region_ids": [
+        3748
+      ],
+      "region_id": 4789,
+      "element_counts": {
+        "shell": 122
+      }
+    },
+    {
+      "pid": 2000801,
+      "name": "806_seatfrontbrkt7",
+      "group": "seats",
+      "material_id": 2000801,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 47,
+      "old_region_ids": [
+        3955
+      ],
+      "region_id": 4790,
+      "element_counts": {
+        "shell": 35
+      }
+    },
+    {
+      "pid": 2000805,
+      "name": "807_seatfrontfloorbrkt",
+      "group": "seats",
+      "material_id": 2000805,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 305,
+      "old_region_ids": [
+        3956
+      ],
+      "region_id": 4791,
+      "element_counts": {
+        "shell": 282
+      }
+    },
+    {
+      "pid": 2000808,
+      "name": "839_seatfrontdisks",
+      "group": "seats",
+      "material_id": 2000808,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 192,
+      "old_region_ids": [
+        4637
+      ],
+      "region_id": 4792,
+      "element_counts": {
+        "solid": 114
+      }
+    },
+    {
+      "pid": 2000809,
+      "name": "839_seatfrontdisks",
+      "group": "seats",
+      "material_id": 2000809,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 192,
+      "old_region_ids": [
+        4638
+      ],
+      "region_id": 4793,
+      "element_counts": {
+        "solid": 114
+      }
+    },
+    {
+      "pid": 2000948,
+      "name": "922_headrestfrontbar",
+      "group": "seats",
+      "material_id": 2000948,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 71,
+      "old_region_ids": [
+        5457
+      ],
+      "region_id": 4794,
+      "element_counts": {
+        "beam": 70
+      }
+    },
+    {
+      "pid": 2000712,
+      "name": "726_seatfrontleverplastic",
+      "group": "seats",
+      "material_id": 2000712,
+      "material_group": "M052",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前排 / 左侧",
+      "node_count": 112,
+      "old_region_ids": [
+        3780
+      ],
+      "region_id": 4795,
+      "element_counts": {
+        "shell": 97
+      }
+    },
+    {
+      "pid": 2000869,
+      "name": "862_seatfrontfoamtop",
+      "group": "seats",
+      "material_id": 2000869,
+      "material_group": "M064",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前排 / 左侧",
+      "node_count": 30845,
+      "old_region_ids": [
+        4826,
+        4827,
+        4828,
+        4829,
+        4830,
+        4831,
+        4832,
+        4833,
+        4834,
+        4835,
+        4836,
+        4837,
+        4838,
+        4839,
+        4840,
+        4841,
+        4842,
+        4843,
+        4844,
+        4845,
+        4846,
+        4847,
+        4848,
+        4849,
+        4850,
+        4851,
+        4852,
+        4853,
+        4854,
+        4855,
+        4856,
+        4857,
+        4858,
+        4859,
+        4860,
+        4861,
+        4862,
+        4863,
+        4864,
+        4865,
+        4866,
+        4867,
+        4868,
+        4869,
+        4870,
+        4871,
+        4872,
+        4873,
+        4874,
+        4875,
+        4876,
+        4877,
+        4878,
+        4879,
+        4880,
+        4881,
+        4882,
+        4883,
+        4884,
+        4885,
+        4886,
+        4887,
+        4888,
+        4889,
+        4890,
+        4891,
+        4892,
+        4893,
+        4894,
+        4895,
+        4896,
+        4897,
+        4898,
+        4899,
+        4900,
+        4901,
+        4902,
+        4903,
+        4904,
+        4905,
+        4906,
+        4907,
+        4908,
+        4909,
+        4910,
+        4911,
+        4912,
+        4913,
+        4914,
+        4915,
+        4916,
+        4917,
+        4918,
+        4919,
+        4920,
+        4921,
+        4922,
+        4923,
+        4924,
+        4925,
+        4926,
+        4927,
+        4928,
+        4929,
+        4930,
+        4931,
+        4932,
+        4933,
+        4934,
+        4935,
+        4936,
+        4937,
+        4938
+      ],
+      "region_id": 4796,
+      "element_counts": {
+        "solid": 24962
+      }
+    },
+    {
+      "pid": 2000870,
+      "name": "863_seatfrontfoambottom",
+      "group": "seats",
+      "material_id": 2000870,
+      "material_group": "M064",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前排 / 左侧",
+      "node_count": 28835,
+      "old_region_ids": [
+        3808,
+        3809,
+        3810,
+        3811,
+        3812,
+        3813,
+        3814,
+        3815,
+        3816,
+        3817,
+        3818,
+        3819,
+        3820,
+        3821,
+        3822,
+        3823,
+        3824,
+        3825,
+        3826,
+        3827,
+        3828,
+        3829,
+        3830,
+        3831,
+        3832,
+        3833,
+        3834,
+        3835,
+        3836,
+        3837,
+        3838,
+        3839,
+        3840,
+        3841,
+        3842,
+        3843
+      ],
+      "region_id": 4797,
+      "element_counts": {
+        "solid": 24802
+      }
+    },
+    {
+      "pid": 2000947,
+      "name": "921_headrestfront",
+      "group": "seats",
+      "material_id": 2000947,
+      "material_group": "M064",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前排 / 左侧",
+      "node_count": 5588,
+      "old_region_ids": [
+        5450,
+        5451,
+        5452,
+        5453,
+        5454,
+        5455,
+        5456
+      ],
+      "region_id": 4798,
+      "element_counts": {
+        "solid": 4736
+      }
+    },
+    {
+      "pid": 2000606,
+      "name": "834_seatrearheadresttube2",
+      "group": "seats",
+      "material_id": 2000606,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 中央",
+      "node_count": 160,
+      "old_region_ids": [
+        3763,
+        3765
+      ],
+      "region_id": 4799,
+      "element_counts": {
+        "shell": 140
+      }
+    },
+    {
+      "pid": 2000612,
+      "name": "739_seatrearbackplate",
+      "group": "seats",
+      "material_id": 2000612,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 中央",
+      "node_count": 521,
+      "old_region_ids": [
+        3712
+      ],
+      "region_id": 4800,
+      "element_counts": {
+        "shell": 497
+      }
+    },
+    {
+      "pid": 2000613,
+      "name": "757_seatrearsupportbrktcenter",
+      "group": "seats",
+      "material_id": 2000613,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 中央",
+      "node_count": 47,
+      "old_region_ids": [
+        3726
+      ],
+      "region_id": 4801,
+      "element_counts": {
+        "shell": 35
+      }
+    },
+    {
+      "pid": 2000618,
+      "name": "704_seatreararmrestbrkt",
+      "group": "seats",
+      "material_id": 2000618,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 中央",
+      "node_count": 513,
+      "old_region_ids": [
+        3759
+      ],
+      "region_id": 4802,
+      "element_counts": {
+        "shell": 477
+      }
+    },
+    {
+      "pid": 2000621,
+      "name": "709_seatrearsupportmidsuprt",
+      "group": "seats",
+      "material_id": 2000621,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 中央",
+      "node_count": 200,
+      "old_region_ids": [
+        3727
+      ],
+      "region_id": 4803,
+      "element_counts": {
+        "shell": 171
+      }
+    },
+    {
+      "pid": 2000627,
+      "name": "833_seatrearheadrestbrkt2",
+      "group": "seats",
+      "material_id": 2000627,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 中央",
+      "node_count": 295,
+      "old_region_ids": [
+        3751
+      ],
+      "region_id": 4804,
+      "element_counts": {
+        "shell": 273
+      }
+    },
+    {
+      "pid": 2000221,
+      "name": "282_floorrearseatsupport",
+      "group": "seats",
+      "material_id": 2000221,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 387,
+      "old_region_ids": [
+        691
+      ],
+      "region_id": 4805,
+      "element_counts": {
+        "shell": 391
+      }
+    },
+    {
+      "pid": 2000605,
+      "name": "735_seatrearsupportbrktlarg2",
+      "group": "seats",
+      "material_id": 2000605,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 236,
+      "old_region_ids": [
+        3718
+      ],
+      "region_id": 4806,
+      "element_counts": {
+        "shell": 216
+      }
+    },
+    {
+      "pid": 2000608,
+      "name": "753_seatrearlockbrkt4",
+      "group": "seats",
+      "material_id": 2000608,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 114,
+      "old_region_ids": [
+        3756
+      ],
+      "region_id": 4807,
+      "element_counts": {
+        "shell": 91
+      }
+    },
+    {
+      "pid": 2000610,
+      "name": "766_seatrearfloorbrkt2",
+      "group": "seats",
+      "material_id": 2000610,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 122,
+      "old_region_ids": [
+        3722
+      ],
+      "region_id": 4808,
+      "element_counts": {
+        "shell": 107
+      }
+    },
+    {
+      "pid": 2000614,
+      "name": "836_seatrearupperbrkt2",
+      "group": "seats",
+      "material_id": 2000614,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 176,
+      "old_region_ids": [
+        3758
+      ],
+      "region_id": 4809,
+      "element_counts": {
+        "shell": 153
+      }
+    },
+    {
+      "pid": 2000616,
+      "name": "809_seatrearupperbrkt1",
+      "group": "seats",
+      "material_id": 2000616,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 110,
+      "old_region_ids": [
+        3757
+      ],
+      "region_id": 4810,
+      "element_counts": {
+        "shell": 91
+      }
+    },
+    {
+      "pid": 2000617,
+      "name": "782_seatrearsupportbrkt2",
+      "group": "seats",
+      "material_id": 2000617,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 162,
+      "old_region_ids": [
+        3728
+      ],
+      "region_id": 4811,
+      "element_counts": {
+        "shell": 131
+      }
+    },
+    {
+      "pid": 2000619,
+      "name": "785_seatrearsupportrightbrkt",
+      "group": "seats",
+      "material_id": 2000619,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 107,
+      "old_region_ids": [
+        3723
+      ],
+      "region_id": 4812,
+      "element_counts": {
+        "shell": 88
+      }
+    },
+    {
+      "pid": 2000620,
+      "name": "838_seatrearlockbrkt",
+      "group": "seats",
+      "material_id": 2000620,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 85,
+      "old_region_ids": [
+        3755
+      ],
+      "region_id": 4813,
+      "element_counts": {
+        "shell": 65
+      }
+    },
+    {
+      "pid": 2000625,
+      "name": "702_seatrearlockbrkt2",
+      "group": "seats",
+      "material_id": 2000625,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 133,
+      "old_region_ids": [
+        3754
+      ],
+      "region_id": 4814,
+      "element_counts": {
+        "shell": 106
+      }
+    },
+    {
+      "pid": 2000626,
+      "name": "835_seatrearheadresttube",
+      "group": "seats",
+      "material_id": 2000626,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 144,
+      "old_region_ids": [
+        3761,
+        3762
+      ],
+      "region_id": 4815,
+      "element_counts": {
+        "shell": 126
+      }
+    },
+    {
+      "pid": 2000628,
+      "name": "715_seatrearsupportlwer2",
+      "group": "seats",
+      "material_id": 2000628,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 78,
+      "old_region_ids": [
+        3749
+      ],
+      "region_id": 4816,
+      "element_counts": {
+        "shell": 70
+      }
+    },
+    {
+      "pid": 2000629,
+      "name": "683_seatrearheadrestbrkt1",
+      "group": "seats",
+      "material_id": 2000629,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 302,
+      "old_region_ids": [
+        3752
+      ],
+      "region_id": 4817,
+      "element_counts": {
+        "shell": 280
+      }
+    },
+    {
+      "pid": 2000630,
+      "name": "832_seatrearseatbacklrg",
+      "group": "seats",
+      "material_id": 2000630,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 7221,
+      "old_region_ids": [
+        3711
+      ],
+      "region_id": 4818,
+      "element_counts": {
+        "shell": 7284
+      }
+    },
+    {
+      "pid": 2000690,
+      "name": "738_seatrearrbasebrkt2",
+      "group": "seats",
+      "material_id": 2000690,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 54,
+      "old_region_ids": [
+        3923
+      ],
+      "region_id": 4819,
+      "element_counts": {
+        "shell": 34
+      }
+    },
+    {
+      "pid": 2000692,
+      "name": "699_seatrearbaselargbrkt1",
+      "group": "seats",
+      "material_id": 2000692,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 179,
+      "old_region_ids": [
+        3926
+      ],
+      "region_id": 4820,
+      "element_counts": {
+        "shell": 153
+      }
+    },
+    {
+      "pid": 2000693,
+      "name": "719_seatrearbasebrkt3",
+      "group": "seats",
+      "material_id": 2000693,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 261,
+      "old_region_ids": [
+        3924
+      ],
+      "region_id": 4821,
+      "element_counts": {
+        "shell": 242
+      }
+    },
+    {
+      "pid": 2000700,
+      "name": "767_seatrearbasebktcenter",
+      "group": "seats",
+      "material_id": 2000700,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 76,
+      "old_region_ids": [
+        3921
+      ],
+      "region_id": 4822,
+      "element_counts": {
+        "shell": 62
+      }
+    },
+    {
+      "pid": 2000702,
+      "name": "770_seatrearbasebrktcenter2",
+      "group": "seats",
+      "material_id": 2000702,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 101,
+      "old_region_ids": [
+        3922
+      ],
+      "region_id": 4823,
+      "element_counts": {
+        "shell": 88
+      }
+    },
+    {
+      "pid": 2000722,
+      "name": "707_seatrearbasebrktsm",
+      "group": "seats",
+      "material_id": 2000722,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 54,
+      "old_region_ids": [
+        3953
+      ],
+      "region_id": 4824,
+      "element_counts": {
+        "shell": 47
+      }
+    },
+    {
+      "pid": 2000728,
+      "name": "796_seatrearlockplate",
+      "group": "seats",
+      "material_id": 2000728,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 97,
+      "old_region_ids": [
+        3717
+      ],
+      "region_id": 4825,
+      "element_counts": {
+        "shell": 84
+      }
+    },
+    {
+      "pid": 2000750,
+      "name": "722_seatrearupperbackR",
+      "group": "seats",
+      "material_id": 2000750,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 817,
+      "old_region_ids": [
+        3903
+      ],
+      "region_id": 4826,
+      "element_counts": {
+        "shell": 813
+      }
+    },
+    {
+      "pid": 2000763,
+      "name": "744_seatrontskibrktrearR",
+      "group": "seats",
+      "material_id": 2000763,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 右侧",
+      "node_count": 247,
+      "old_region_ids": [
+        3909
+      ],
+      "region_id": 4827,
+      "element_counts": {
+        "shell": 224
+      }
+    },
+    {
+      "pid": 2000896,
+      "name": "856_seatfoambacklarge",
+      "group": "seats",
+      "material_id": 2000896,
+      "material_group": "M068",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "后排 / 右侧",
+      "node_count": 33257,
+      "old_region_ids": [
+        4695,
+        4696,
+        4697,
+        4698,
+        4699,
+        4700,
+        4701,
+        4702,
+        4703,
+        4704,
+        4705,
+        4706,
+        4707,
+        4708,
+        4709,
+        4710,
+        4711,
+        4712,
+        4713,
+        4714,
+        4715,
+        4716,
+        4717,
+        4718,
+        4719,
+        4720,
+        4721,
+        4722,
+        4723,
+        4724,
+        4725,
+        4726,
+        4727,
+        4728,
+        4729,
+        4730,
+        4731,
+        4732,
+        4733,
+        4734,
+        4735,
+        4736,
+        4737,
+        4738,
+        4739,
+        4740,
+        4741,
+        4742,
+        4743,
+        4744,
+        4745,
+        4746,
+        4747,
+        4748,
+        4749,
+        4750,
+        4751,
+        4752,
+        4753,
+        4754,
+        4755,
+        4756,
+        4757,
+        4758,
+        4759,
+        4760,
+        4761
+      ],
+      "region_id": 4828,
+      "element_counts": {
+        "solid": 27860
+      }
+    },
+    {
+      "pid": 2000607,
+      "name": "765_seatrearsupportsidebrkt",
+      "group": "seats",
+      "material_id": 2000607,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 102,
+      "old_region_ids": [
+        3719
+      ],
+      "region_id": 4829,
+      "element_counts": {
+        "shell": 85
+      }
+    },
+    {
+      "pid": 2000609,
+      "name": "691_seatrearsupportlargebrkt",
+      "group": "seats",
+      "material_id": 2000609,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 214,
+      "old_region_ids": [
+        3721
+      ],
+      "region_id": 4830,
+      "element_counts": {
+        "shell": 187
+      }
+    },
+    {
+      "pid": 2000611,
+      "name": "779_seatrearsupportbrkt",
+      "group": "seats",
+      "material_id": 2000611,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 162,
+      "old_region_ids": [
+        3724
+      ],
+      "region_id": 4831,
+      "element_counts": {
+        "shell": 131
+      }
+    },
+    {
+      "pid": 2000615,
+      "name": "701_seatrearsupportfloorcnt",
+      "group": "seats",
+      "material_id": 2000615,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 114,
+      "old_region_ids": [
+        3734
+      ],
+      "region_id": 4832,
+      "element_counts": {
+        "shell": 101
+      }
+    },
+    {
+      "pid": 2000642,
+      "name": "790_seatrearbasebrktcenterR",
+      "group": "seats",
+      "material_id": 2000642,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 132,
+      "old_region_ids": [
+        3917
+      ],
+      "region_id": 4833,
+      "element_counts": {
+        "shell": 116
+      }
+    },
+    {
+      "pid": 2000694,
+      "name": "700_seatrearbasemiddlebrkt",
+      "group": "seats",
+      "material_id": 2000694,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 77,
+      "old_region_ids": [
+        3925
+      ],
+      "region_id": 4834,
+      "element_counts": {
+        "shell": 59
+      }
+    },
+    {
+      "pid": 2000695,
+      "name": "708_seatrearbasefloorbrkt2",
+      "group": "seats",
+      "material_id": 2000695,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 273,
+      "old_region_ids": [
+        3933
+      ],
+      "region_id": 4835,
+      "element_counts": {
+        "shell": 256
+      }
+    },
+    {
+      "pid": 2000696,
+      "name": "724_seatrearbasebrktlg2",
+      "group": "seats",
+      "material_id": 2000696,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 220,
+      "old_region_ids": [
+        3915
+      ],
+      "region_id": 4836,
+      "element_counts": {
+        "shell": 203
+      }
+    },
+    {
+      "pid": 2000697,
+      "name": "750_seatrearbasebrktsml3",
+      "group": "seats",
+      "material_id": 2000697,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 54,
+      "old_region_ids": [
+        3916
+      ],
+      "region_id": 4837,
+      "element_counts": {
+        "shell": 47
+      }
+    },
+    {
+      "pid": 2000698,
+      "name": "759_seatrearbasebrktleft",
+      "group": "seats",
+      "material_id": 2000698,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 81,
+      "old_region_ids": [
+        3918
+      ],
+      "region_id": 4838,
+      "element_counts": {
+        "shell": 62
+      }
+    },
+    {
+      "pid": 2000699,
+      "name": "775_seatrearbasebrktsml4",
+      "group": "seats",
+      "material_id": 2000699,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 47,
+      "old_region_ids": [
+        3919
+      ],
+      "region_id": 4839,
+      "element_counts": {
+        "shell": 42
+      }
+    },
+    {
+      "pid": 2000701,
+      "name": "733_seatrearbasesmlbrkt2",
+      "group": "seats",
+      "material_id": 2000701,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 58,
+      "old_region_ids": [
+        3920
+      ],
+      "region_id": 4840,
+      "element_counts": {
+        "shell": 49
+      }
+    },
+    {
+      "pid": 2000703,
+      "name": "763_seatrearbasepoleplate",
+      "group": "seats",
+      "material_id": 2000703,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 48,
+      "old_region_ids": [
+        3932
+      ],
+      "region_id": 4841,
+      "element_counts": {
+        "shell": 35
+      }
+    },
+    {
+      "pid": 2000707,
+      "name": "722_seatrearupperback",
+      "group": "seats",
+      "material_id": 2000707,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 817,
+      "old_region_ids": [
+        3715
+      ],
+      "region_id": 4842,
+      "element_counts": {
+        "shell": 813
+      }
+    },
+    {
+      "pid": 2000713,
+      "name": "744_seatfrontskibrktrear",
+      "group": "seats",
+      "material_id": 2000713,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 247,
+      "old_region_ids": [
+        3937
+      ],
+      "region_id": 4843,
+      "element_counts": {
+        "shell": 224
+      }
+    },
+    {
+      "pid": 2000715,
+      "name": "730_seatrearbacklockbrktL",
+      "group": "seats",
+      "material_id": 2000715,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 145,
+      "old_region_ids": [
+        3944
+      ],
+      "region_id": 4844,
+      "element_counts": {
+        "shell": 120
+      }
+    },
+    {
+      "pid": 2000716,
+      "name": "776_seatrearbackplatesm",
+      "group": "seats",
+      "material_id": 2000716,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 4928,
+      "old_region_ids": [
+        3714
+      ],
+      "region_id": 4845,
+      "element_counts": {
+        "shell": 4994
+      }
+    },
+    {
+      "pid": 2000717,
+      "name": "712_seatrearupperbrkt3",
+      "group": "seats",
+      "material_id": 2000717,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 113,
+      "old_region_ids": [
+        3946
+      ],
+      "region_id": 4846,
+      "element_counts": {
+        "shell": 96
+      }
+    },
+    {
+      "pid": 2000718,
+      "name": "783_seatrearheadresttube2",
+      "group": "seats",
+      "material_id": 2000718,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 104,
+      "old_region_ids": [
+        3947,
+        3948
+      ],
+      "region_id": 4847,
+      "element_counts": {
+        "shell": 88
+      }
+    },
+    {
+      "pid": 2000719,
+      "name": "781_seatrearlockleftplate",
+      "group": "seats",
+      "material_id": 2000719,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 73,
+      "old_region_ids": [
+        3716
+      ],
+      "region_id": 4848,
+      "element_counts": {
+        "shell": 57
+      }
+    },
+    {
+      "pid": 2000720,
+      "name": "714_seatrearsupportlwr",
+      "group": "seats",
+      "material_id": 2000720,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 121,
+      "old_region_ids": [
+        3949,
+        3950
+      ],
+      "region_id": 4849,
+      "element_counts": {
+        "shell": 97
+      }
+    },
+    {
+      "pid": 2000721,
+      "name": "789_seatrearheadrestbrktR",
+      "group": "seats",
+      "material_id": 2000721,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 317,
+      "old_region_ids": [
+        3951
+      ],
+      "region_id": 4850,
+      "element_counts": {
+        "shell": 293
+      }
+    },
+    {
+      "pid": 2000723,
+      "name": "740_seatrearbacklockbrktL",
+      "group": "seats",
+      "material_id": 2000723,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 88,
+      "old_region_ids": [
+        3952
+      ],
+      "region_id": 4851,
+      "element_counts": {
+        "shell": 73
+      }
+    },
+    {
+      "pid": 2000727,
+      "name": "798_seatrearlockplate2",
+      "group": "seats",
+      "material_id": 2000727,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 39,
+      "old_region_ids": [
+        3945
+      ],
+      "region_id": 4852,
+      "element_counts": {
+        "shell": 28
+      }
+    },
+    {
+      "pid": 2000729,
+      "name": "797_seatrearlocklever",
+      "group": "seats",
+      "material_id": 2000729,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 左侧",
+      "node_count": 113,
+      "old_region_ids": [
+        3729
+      ],
+      "region_id": 4853,
+      "element_counts": {
+        "shell": 91
+      }
+    },
+    {
+      "pid": 2000891,
+      "name": "861_seatrearfoamsm",
+      "group": "seats",
+      "material_id": 2000891,
+      "material_group": "M068",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "后排 / 左侧",
+      "node_count": 32326,
+      "old_region_ids": [
+        4604,
+        4605,
+        4606,
+        4607,
+        4608,
+        4609,
+        4610,
+        4611,
+        4612,
+        4613,
+        4614,
+        4615,
+        4616,
+        4617,
+        4618,
+        4619,
+        4620,
+        4621,
+        4622,
+        4623,
+        4624,
+        4625,
+        4626,
+        4627,
+        4628,
+        4629,
+        4630,
+        4631,
+        4632,
+        4633,
+        4634,
+        4635,
+        4636
+      ],
+      "region_id": 4854,
+      "element_counts": {
+        "solid": 28343
+      }
+    },
+    {
+      "pid": 2000622,
+      "name": "794_seatrearsupportbar2",
+      "group": "seats",
+      "material_id": 2000622,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 跨中线",
+      "node_count": 618,
+      "old_region_ids": [
+        3731
+      ],
+      "region_id": 4855,
+      "element_counts": {
+        "shell": 612
+      }
+    },
+    {
+      "pid": 2000623,
+      "name": "799_seatrearsupportbar3",
+      "group": "seats",
+      "material_id": 2000623,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 跨中线",
+      "node_count": 606,
+      "old_region_ids": [
+        3732
+      ],
+      "region_id": 4856,
+      "element_counts": {
+        "shell": 600
+      }
+    },
+    {
+      "pid": 2000624,
+      "name": "723_seatrearsupportbar1",
+      "group": "seats",
+      "material_id": 2000624,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 跨中线",
+      "node_count": 1280,
+      "old_region_ids": [
+        3733
+      ],
+      "region_id": 4857,
+      "element_counts": {
+        "shell": 1272
+      }
+    },
+    {
+      "pid": 2000641,
+      "name": "837_seatrearbasebarbrkt",
+      "group": "seats",
+      "material_id": 2000641,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 跨中线",
+      "node_count": 105,
+      "old_region_ids": [
+        3928,
+        3929,
+        3930,
+        3931
+      ],
+      "region_id": 4858,
+      "element_counts": {
+        "beam": 101
+      }
+    },
+    {
+      "pid": 2000691,
+      "name": "732_seatrearbasebar",
+      "group": "seats",
+      "material_id": 2000691,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后排 / 跨中线",
+      "node_count": 1692,
+      "old_region_ids": [
+        3927
+      ],
+      "region_id": 4859,
+      "element_counts": {
+        "shell": 1680
+      }
+    },
+    {
+      "pid": 2000871,
+      "name": "864_seatrearfoambottom",
+      "group": "seats",
+      "material_id": 2000871,
+      "material_group": "M068",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "后排 / 跨中线",
+      "node_count": 61262,
+      "old_region_ids": [
+        4762,
+        4763,
+        4764,
+        4765,
+        4766,
+        4767,
+        4768,
+        4769,
+        4770,
+        4771,
+        4772,
+        4773,
+        4774,
+        4775,
+        4776,
+        4777,
+        4778,
+        4779,
+        4780,
+        4781,
+        4782,
+        4783,
+        4784,
+        4785,
+        4786,
+        4787,
+        4788,
+        4789,
+        4790,
+        4791,
+        4792,
+        4793,
+        4794,
+        4795,
+        4796,
+        4797,
+        4798,
+        4799,
+        4800,
+        4801,
+        4802,
+        4803,
+        4804,
+        4805,
+        4806,
+        4807,
+        4808,
+        4809,
+        4810,
+        4811,
+        4812,
+        4813,
+        4814,
+        4815,
+        4816,
+        4817,
+        4818,
+        4819,
+        4820,
+        4821,
+        4822,
+        4823,
+        4824
+      ],
+      "region_id": 4860,
+      "element_counts": {
+        "solid": 53521
+      }
+    },
+    {
+      "pid": 2000840,
+      "name": "seatbeltbpillarbrktR",
+      "group": "seats",
+      "material_id": 2000840,
+      "material_group": "M057",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "安全带安装区 / 右侧",
+      "node_count": 145,
+      "old_region_ids": [
+        4679
+      ],
+      "region_id": 4861,
+      "element_counts": {
+        "shell": 115
+      }
+    },
+    {
+      "pid": 2000841,
+      "name": "seatbeltbpillarbrktslide",
+      "group": "seats",
+      "material_id": 2000841,
+      "material_group": "M057",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "安全带安装区 / 右侧",
+      "node_count": 100,
+      "old_region_ids": [
+        4680
+      ],
+      "region_id": 4862,
+      "element_counts": {
+        "shell": 81
+      }
+    },
+    {
+      "pid": 2000828,
+      "name": "seatbeltbpillarbrkt",
+      "group": "seats",
+      "material_id": 2000828,
+      "material_group": "M057",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "安全带安装区 / 左侧",
+      "node_count": 145,
+      "old_region_ids": [
+        4669
+      ],
+      "region_id": 4863,
+      "element_counts": {
+        "shell": 115
+      }
+    },
+    {
+      "pid": 2000829,
+      "name": "seatbeltbpillarbrktslide",
+      "group": "seats",
+      "material_id": 2000829,
+      "material_group": "M057",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "安全带安装区 / 左侧",
+      "node_count": 100,
+      "old_region_ids": [
+        4670
+      ],
+      "region_id": 4864,
+      "element_counts": {
+        "shell": 81
+      }
+    },
+    {
+      "pid": 2000424,
+      "group": "controls",
+      "name": "602_ipbeam30",
+      "material_id": 2000424,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 中央",
+      "node_count": 36,
+      "old_region_ids": [
+        847
+      ],
+      "region_id": 4865,
+      "element_counts": {
+        "shell": 25
+      }
+    },
+    {
+      "pid": 2000848,
+      "name": "dashcontrolframe",
+      "group": "controls",
+      "material_id": 2000848,
+      "material_group": "M059",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 中央",
+      "node_count": 1605,
+      "old_region_ids": [
+        5028,
+        5029,
+        5030,
+        5031
+      ],
+      "region_id": 4866,
+      "element_counts": {
+        "shell": 1505
+      }
+    },
+    {
+      "pid": 2000875,
+      "name": "888_dashcontrolpanel",
+      "group": "controls",
+      "material_id": 2000875,
+      "material_group": "M059",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 中央",
+      "node_count": 2415,
+      "old_region_ids": [
+        5011
+      ],
+      "region_id": 4867,
+      "element_counts": {
+        "shell": 2449
+      }
+    },
+    {
+      "pid": 2000888,
+      "name": "874_dashholderright2",
+      "group": "controls",
+      "material_id": 2000888,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 中央",
+      "node_count": 1223,
+      "old_region_ids": [
+        5026,
+        5027
+      ],
+      "region_id": 4868,
+      "element_counts": {
+        "shell": 1170
+      }
+    },
+    {
+      "pid": 2000889,
+      "name": "876_dashholderleft2",
+      "group": "controls",
+      "material_id": 2000889,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 中央",
+      "node_count": 1276,
+      "old_region_ids": [
+        4992,
+        4993
+      ],
+      "region_id": 4869,
+      "element_counts": {
+        "shell": 1229
+      }
+    },
+    {
+      "pid": 2000914,
+      "name": "880_dashcenter",
+      "group": "controls",
+      "material_id": 2000914,
+      "material_group": "M075",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 中央",
+      "node_count": 4427,
+      "old_region_ids": [
+        5001,
+        5002
+      ],
+      "region_id": 4870,
+      "element_counts": {
+        "shell": 4556
+      }
+    },
+    {
+      "pid": 2000404,
+      "group": "controls",
+      "name": "570_ipbeam26",
+      "material_id": 2000404,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 76,
+      "old_region_ids": [
+        853
+      ],
+      "region_id": 4871,
+      "element_counts": {
+        "shell": 62
+      }
+    },
+    {
+      "pid": 2000431,
+      "group": "controls",
+      "name": "569_ipbeam25",
+      "material_id": 2000431,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 48,
+      "old_region_ids": [
+        855
+      ],
+      "region_id": 4872,
+      "element_counts": {
+        "shell": 37
+      }
+    },
+    {
+      "pid": 2000433,
+      "group": "controls",
+      "name": "568_ipbeam24",
+      "material_id": 2000433,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 46,
+      "old_region_ids": [
+        857
+      ],
+      "region_id": 4873,
+      "element_counts": {
+        "shell": 37
+      }
+    },
+    {
+      "pid": 2000434,
+      "group": "controls",
+      "name": "566_ipbeam22",
+      "material_id": 2000434,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 121,
+      "old_region_ids": [
+        858
+      ],
+      "region_id": 4874,
+      "element_counts": {
+        "shell": 101
+      }
+    },
+    {
+      "pid": 2000435,
+      "group": "controls",
+      "name": "572_ipbeam_28",
+      "material_id": 2000435,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 69,
+      "old_region_ids": [
+        859
+      ],
+      "region_id": 4875,
+      "element_counts": {
+        "shell": 57
+      }
+    },
+    {
+      "pid": 2000436,
+      "group": "controls",
+      "name": "563_ipbeam19",
+      "material_id": 2000436,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 114,
+      "old_region_ids": [
+        860
+      ],
+      "region_id": 4876,
+      "element_counts": {
+        "shell": 103
+      }
+    },
+    {
+      "pid": 2000443,
+      "group": "controls",
+      "name": "564_ipbeam20",
+      "material_id": 2000443,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 112,
+      "old_region_ids": [
+        867,
+        868
+      ],
+      "region_id": 4877,
+      "element_counts": {
+        "shell": 95
+      }
+    },
+    {
+      "pid": 2000444,
+      "group": "controls",
+      "name": "565_ipbeam21",
+      "material_id": 2000444,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 153,
+      "old_region_ids": [
+        869
+      ],
+      "region_id": 4878,
+      "element_counts": {
+        "shell": 129
+      }
+    },
+    {
+      "pid": 2000449,
+      "group": "controls",
+      "name": "604_ipbeamapillarbrktR",
+      "material_id": 2000449,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 230,
+      "old_region_ids": [
+        880
+      ],
+      "region_id": 4879,
+      "element_counts": {
+        "shell": 205
+      }
+    },
+    {
+      "pid": 2000874,
+      "name": "884_dashairbagframe",
+      "group": "controls",
+      "material_id": 2000874,
+      "material_group": "M059",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 1114,
+      "old_region_ids": [
+        5032
+      ],
+      "region_id": 4880,
+      "element_counts": {
+        "shell": 1031
+      }
+    },
+    {
+      "pid": 2000872,
+      "name": "873_dashholderright3",
+      "group": "controls",
+      "material_id": 2000872,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 850,
+      "old_region_ids": [
+        5010
+      ],
+      "region_id": 4881,
+      "element_counts": {
+        "shell": 804
+      }
+    },
+    {
+      "pid": 2000899,
+      "name": "882_dashcompartright",
+      "group": "controls",
+      "material_id": 2000899,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 748,
+      "old_region_ids": [
+        5016
+      ],
+      "region_id": 4882,
+      "element_counts": {
+        "shell": 751
+      }
+    },
+    {
+      "pid": 2000915,
+      "name": "872_dashholderright",
+      "group": "controls",
+      "material_id": 2000915,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 428,
+      "old_region_ids": [
+        5017,
+        5018,
+        5019,
+        5020,
+        5021
+      ],
+      "region_id": 4883,
+      "element_counts": {
+        "shell": 370
+      }
+    },
+    {
+      "pid": 2000873,
+      "name": "887_dashairbagbrkt",
+      "group": "controls",
+      "material_id": 2000873,
+      "material_group": "M070",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 119,
+      "old_region_ids": [
+        5037,
+        5038
+      ],
+      "region_id": 4884,
+      "element_counts": {
+        "shell": 98
+      }
+    },
+    {
+      "pid": 2000877,
+      "name": "886_dashairbag2",
+      "group": "controls",
+      "material_id": 2000877,
+      "material_group": "M070",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 490,
+      "old_region_ids": [
+        5036
+      ],
+      "region_id": 4885,
+      "element_counts": {
+        "shell": 492
+      }
+    },
+    {
+      "pid": 2000876,
+      "name": "885_dashairbag",
+      "group": "controls",
+      "material_id": 2000876,
+      "material_group": "M071",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 1766,
+      "old_region_ids": [
+        5033,
+        5034,
+        5035
+      ],
+      "region_id": 4886,
+      "element_counts": {
+        "shell": 1768
+      }
+    },
+    {
+      "pid": 2000916,
+      "name": "878_dashglovecpmt",
+      "group": "controls",
+      "material_id": 2000916,
+      "material_group": "M076",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 右侧",
+      "node_count": 3736,
+      "old_region_ids": [
+        5003
+      ],
+      "region_id": 4887,
+      "element_counts": {
+        "shell": 3715
+      }
+    },
+    {
+      "pid": 2000405,
+      "group": "controls",
+      "name": "562_ipbeam18",
+      "material_id": 2000405,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 40,
+      "old_region_ids": [
+        844
+      ],
+      "region_id": 4888,
+      "element_counts": {
+        "shell": 32
+      }
+    },
+    {
+      "pid": 2000422,
+      "group": "controls",
+      "name": "551_ipbeam7",
+      "material_id": 2000422,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 92,
+      "old_region_ids": [
+        845
+      ],
+      "region_id": 4889,
+      "element_counts": {
+        "shell": 69
+      }
+    },
+    {
+      "pid": 2000423,
+      "group": "controls",
+      "name": "558_ipbeam14",
+      "material_id": 2000423,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 119,
+      "old_region_ids": [
+        846
+      ],
+      "region_id": 4890,
+      "element_counts": {
+        "shell": 109
+      }
+    },
+    {
+      "pid": 2000425,
+      "group": "controls",
+      "name": "554_ipbeam10",
+      "material_id": 2000425,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 53,
+      "old_region_ids": [
+        848
+      ],
+      "region_id": 4891,
+      "element_counts": {
+        "shell": 38
+      }
+    },
+    {
+      "pid": 2000426,
+      "group": "controls",
+      "name": "547_ipbeam3",
+      "material_id": 2000426,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 70,
+      "old_region_ids": [
+        849
+      ],
+      "region_id": 4892,
+      "element_counts": {
+        "shell": 62
+      }
+    },
+    {
+      "pid": 2000427,
+      "group": "controls",
+      "name": "548_ipbeam4",
+      "material_id": 2000427,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 132,
+      "old_region_ids": [
+        850
+      ],
+      "region_id": 4893,
+      "element_counts": {
+        "shell": 111
+      }
+    },
+    {
+      "pid": 2000429,
+      "group": "controls",
+      "name": "552_ipbeam8",
+      "material_id": 2000429,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 186,
+      "old_region_ids": [
+        852
+      ],
+      "region_id": 4894,
+      "element_counts": {
+        "shell": 169
+      }
+    },
+    {
+      "pid": 2000430,
+      "group": "controls",
+      "name": "549_ipbeam5",
+      "material_id": 2000430,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 204,
+      "old_region_ids": [
+        854
+      ],
+      "region_id": 4895,
+      "element_counts": {
+        "shell": 176
+      }
+    },
+    {
+      "pid": 2000432,
+      "group": "controls",
+      "name": "546_ipbeam2",
+      "material_id": 2000432,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 64,
+      "old_region_ids": [
+        856
+      ],
+      "region_id": 4896,
+      "element_counts": {
+        "shell": 49
+      }
+    },
+    {
+      "pid": 2000437,
+      "group": "controls",
+      "name": "557_ipbeam13",
+      "material_id": 2000437,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 44,
+      "old_region_ids": [
+        861
+      ],
+      "region_id": 4897,
+      "element_counts": {
+        "shell": 33
+      }
+    },
+    {
+      "pid": 2000438,
+      "group": "controls",
+      "name": "560_ipbeam16",
+      "material_id": 2000438,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 113,
+      "old_region_ids": [
+        862
+      ],
+      "region_id": 4898,
+      "element_counts": {
+        "shell": 98
+      }
+    },
+    {
+      "pid": 2000439,
+      "group": "controls",
+      "name": "559_ipbeam15",
+      "material_id": 2000439,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 168,
+      "old_region_ids": [
+        863
+      ],
+      "region_id": 4899,
+      "element_counts": {
+        "shell": 141
+      }
+    },
+    {
+      "pid": 2000440,
+      "group": "controls",
+      "name": "556_ipbeam12",
+      "material_id": 2000440,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 122,
+      "old_region_ids": [
+        864
+      ],
+      "region_id": 4900,
+      "element_counts": {
+        "shell": 110
+      }
+    },
+    {
+      "pid": 2000441,
+      "group": "controls",
+      "name": "550_ipbeam6",
+      "material_id": 2000441,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 160,
+      "old_region_ids": [
+        865
+      ],
+      "region_id": 4901,
+      "element_counts": {
+        "shell": 150
+      }
+    },
+    {
+      "pid": 2000442,
+      "group": "controls",
+      "name": "555_ipbeam11",
+      "material_id": 2000442,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 342,
+      "old_region_ids": [
+        866
+      ],
+      "region_id": 4902,
+      "element_counts": {
+        "shell": 303
+      }
+    },
+    {
+      "pid": 2000445,
+      "group": "controls",
+      "name": "553_ipbeamextra",
+      "material_id": 2000445,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 204,
+      "old_region_ids": [
+        870
+      ],
+      "region_id": 4903,
+      "element_counts": {
+        "shell": 174
+      }
+    },
+    {
+      "pid": 2000446,
+      "group": "controls",
+      "name": "553_ipbeam9",
+      "material_id": 2000446,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 484,
+      "old_region_ids": [
+        871
+      ],
+      "region_id": 4904,
+      "element_counts": {
+        "shell": 458
+      }
+    },
+    {
+      "pid": 2000447,
+      "group": "controls",
+      "name": "561_ipbeam17",
+      "material_id": 2000447,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 482,
+      "old_region_ids": [
+        873,
+        874
+      ],
+      "region_id": 4905,
+      "element_counts": {
+        "shell": 492
+      }
+    },
+    {
+      "pid": 2000448,
+      "group": "controls",
+      "name": "603_ipbeamapillarbrktL",
+      "material_id": 2000448,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 230,
+      "old_region_ids": [
+        879
+      ],
+      "region_id": 4906,
+      "element_counts": {
+        "shell": 205
+      }
+    },
+    {
+      "pid": 2000902,
+      "name": "881_dashcompartment",
+      "group": "controls",
+      "material_id": 2000902,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 731,
+      "old_region_ids": [
+        5013
+      ],
+      "region_id": 4907,
+      "element_counts": {
+        "shell": 734
+      }
+    },
+    {
+      "pid": 2000904,
+      "name": "875_dashholderleft1",
+      "group": "controls",
+      "material_id": 2000904,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 481,
+      "old_region_ids": [
+        4994,
+        4995,
+        4996,
+        4997,
+        4998
+      ],
+      "region_id": 4908,
+      "element_counts": {
+        "shell": 424
+      }
+    },
+    {
+      "pid": 2000906,
+      "name": "889_dashknee",
+      "group": "controls",
+      "material_id": 2000906,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 1078,
+      "old_region_ids": [
+        5014,
+        5015
+      ],
+      "region_id": 4909,
+      "element_counts": {
+        "shell": 1010
+      }
+    },
+    {
+      "pid": 2000907,
+      "name": "890_dashrim",
+      "group": "controls",
+      "material_id": 2000907,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 189,
+      "old_region_ids": [
+        5022,
+        5023
+      ],
+      "region_id": 4910,
+      "element_counts": {
+        "shell": 151
+      }
+    },
+    {
+      "pid": 2000913,
+      "name": "877_dashholderleft3",
+      "group": "controls",
+      "material_id": 2000913,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 828,
+      "old_region_ids": [
+        5024,
+        5025
+      ],
+      "region_id": 4911,
+      "element_counts": {
+        "shell": 779
+      }
+    },
+    {
+      "pid": 2000918,
+      "name": "dashcompartmentleft",
+      "group": "controls",
+      "material_id": 2000918,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 左侧",
+      "node_count": 255,
+      "old_region_ids": [
+        5012
+      ],
+      "region_id": 4912,
+      "element_counts": {
+        "shell": 224
+      }
+    },
+    {
+      "pid": 2000403,
+      "group": "controls",
+      "name": "543_ipbeamlarge",
+      "material_id": 2000403,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 跨中线",
+      "node_count": 2890,
+      "old_region_ids": [
+        727,
+        872
+      ],
+      "region_id": 4913,
+      "element_counts": {
+        "shell": 2856
+      }
+    },
+    {
+      "pid": 2000428,
+      "group": "controls",
+      "name": "545_ipbeam1",
+      "material_id": 2000428,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 跨中线",
+      "node_count": 67,
+      "old_region_ids": [
+        851,
+        5294
+      ],
+      "region_id": 4914,
+      "element_counts": {
+        "shell": 53
+      }
+    },
+    {
+      "pid": 2000917,
+      "name": "883_dashuppermain",
+      "group": "controls",
+      "material_id": 2000917,
+      "material_group": "M059",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 跨中线",
+      "node_count": 10416,
+      "old_region_ids": [
+        5004,
+        5005,
+        5006,
+        5007,
+        5008,
+        5009
+      ],
+      "region_id": 4915,
+      "element_counts": {
+        "shell": 10197
+      }
+    },
+    {
+      "pid": 2000905,
+      "name": "879_dashmain",
+      "group": "controls",
+      "material_id": 2000905,
+      "material_group": "M069",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "仪表台 / 跨中线",
+      "node_count": 8989,
+      "old_region_ids": [
+        4999,
+        5000
+      ],
+      "region_id": 4916,
+      "element_counts": {
+        "shell": 8527
+      }
+    },
+    {
+      "pid": 2000933,
+      "name": "907_steeringcolmconntplate",
+      "group": "controls",
+      "material_id": 2000933,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 120,
+      "old_region_ids": [
+        5440
+      ],
+      "region_id": 4917,
+      "element_counts": {
+        "shell": 90
+      }
+    },
+    {
+      "pid": 2000934,
+      "name": "908_steeringcolmtube",
+      "group": "controls",
+      "material_id": 2000934,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 417,
+      "old_region_ids": [
+        5436
+      ],
+      "region_id": 4918,
+      "element_counts": {
+        "shell": 402
+      }
+    },
+    {
+      "pid": 2000935,
+      "name": "909_steeringcolmgearing",
+      "group": "controls",
+      "material_id": 2000935,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 1437,
+      "old_region_ids": [
+        5437
+      ],
+      "region_id": 4919,
+      "element_counts": {
+        "shell": 1476
+      }
+    },
+    {
+      "pid": 2000936,
+      "name": "910_steeringcolmconntbrkt",
+      "group": "controls",
+      "material_id": 2000936,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 167,
+      "old_region_ids": [
+        5438
+      ],
+      "region_id": 4920,
+      "element_counts": {
+        "shell": 142
+      }
+    },
+    {
+      "pid": 2000937,
+      "name": "911_steeringcolmcnntionbrkt2",
+      "group": "controls",
+      "material_id": 2000937,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 170,
+      "old_region_ids": [
+        5439
+      ],
+      "region_id": 4921,
+      "element_counts": {
+        "shell": 149
+      }
+    },
+    {
+      "pid": 2000940,
+      "name": "914_steeringcolmairbagbrkt",
+      "group": "controls",
+      "material_id": 2000940,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 743,
+      "old_region_ids": [
+        5442
+      ],
+      "region_id": 4922,
+      "element_counts": {
+        "shell": 772
+      }
+    },
+    {
+      "pid": 2000944,
+      "name": "918_steeringcolmairbagcover",
+      "group": "controls",
+      "material_id": 2000944,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 1126,
+      "old_region_ids": [
+        5435
+      ],
+      "region_id": 4923,
+      "element_counts": {
+        "shell": 1143
+      }
+    },
+    {
+      "pid": 2000942,
+      "name": "916_steeringcolmsteeringmainrod",
+      "group": "controls",
+      "material_id": 2000942,
+      "material_group": "M070",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 464,
+      "old_region_ids": [
+        5444
+      ],
+      "region_id": 4924,
+      "element_counts": {
+        "shell": 456
+      }
+    },
+    {
+      "pid": 2000943,
+      "name": "917_steeringcolmignitionbkt",
+      "group": "controls",
+      "material_id": 2000943,
+      "material_group": "M070",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 105,
+      "old_region_ids": [
+        5446
+      ],
+      "region_id": 4925,
+      "element_counts": {
+        "shell": 95
+      }
+    },
+    {
+      "pid": 2000946,
+      "name": "920_steeringcolmairbagbrkt2",
+      "group": "controls",
+      "material_id": 2000946,
+      "material_group": "M070",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 204,
+      "old_region_ids": [
+        5448,
+        5449
+      ],
+      "region_id": 4926,
+      "element_counts": {
+        "shell": 139
+      }
+    },
+    {
+      "pid": 2000932,
+      "name": "906_steeringcolmrod",
+      "group": "controls",
+      "material_id": 2000932,
+      "material_group": "M079",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 200,
+      "old_region_ids": [
+        5443
+      ],
+      "region_id": 4927,
+      "element_counts": {
+        "shell": 191
+      }
+    },
+    {
+      "pid": 2000941,
+      "name": "915_steeringcolmyoke",
+      "group": "controls",
+      "material_id": 2000941,
+      "material_group": "M079",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 151,
+      "old_region_ids": [
+        5445
+      ],
+      "region_id": 4928,
+      "element_counts": {
+        "shell": 147
+      }
+    },
+    {
+      "pid": 2000938,
+      "name": "912_steeringcolmwheel",
+      "group": "controls",
+      "material_id": 2000938,
+      "material_group": "M080",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 2694,
+      "old_region_ids": [
+        5441
+      ],
+      "region_id": 4929,
+      "element_counts": {
+        "shell": 2756
+      }
+    },
+    {
+      "pid": 2000939,
+      "name": "913_steeringcolmignition",
+      "group": "controls",
+      "material_id": 2000939,
+      "material_group": "M081",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 520,
+      "old_region_ids": [
+        5434
+      ],
+      "region_id": 4930,
+      "element_counts": {
+        "shell": 542
+      }
+    },
+    {
+      "pid": 2000945,
+      "name": "919_steeringcolmairbag",
+      "group": "controls",
+      "material_id": 2000945,
+      "material_group": "M082",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "转向柱 / 左侧",
+      "node_count": 1452,
+      "old_region_ids": [
+        5447
+      ],
+      "region_id": 4931,
+      "element_counts": {
+        "solid": 1090
+      }
+    },
+    {
+      "pid": 2000553,
+      "name": "676_doorfrontimpactbarfoambrktR",
+      "group": "trim",
+      "material_id": 2000553,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 右侧",
+      "node_count": 184,
+      "old_region_ids": [
+        3309
+      ],
+      "region_id": 4932,
+      "element_counts": {
+        "shell": 160
+      }
+    },
+    {
+      "pid": 2000556,
+      "name": "661_doorfrontfoamR",
+      "group": "trim",
+      "material_id": 2000556,
+      "material_group": "M053",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前门内饰 / 右侧",
+      "node_count": 1791,
+      "old_region_ids": [
+        3312,
+        3313,
+        3314,
+        3315,
+        3316,
+        3317
+      ],
+      "region_id": 4933,
+      "element_counts": {
+        "solid": 1254
+      }
+    },
+    {
+      "pid": 2000855,
+      "name": "doorframetrimfrontr",
+      "group": "trim",
+      "material_id": 2000855,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 右侧",
+      "node_count": 2379,
+      "old_region_ids": [
+        5047
+      ],
+      "region_id": 4934,
+      "element_counts": {
+        "shell": 2341
+      }
+    },
+    {
+      "pid": 2000863,
+      "name": "doorfrontfoambottom",
+      "group": "trim",
+      "material_id": 2000863,
+      "material_group": "M063",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前门内饰 / 右侧",
+      "node_count": 4163,
+      "old_region_ids": [
+        5229,
+        5230,
+        5231,
+        5232,
+        5233,
+        5234
+      ],
+      "region_id": 4935,
+      "element_counts": {
+        "solid": 3382
+      }
+    },
+    {
+      "pid": 2000865,
+      "name": "doorftontfoamupperr",
+      "group": "trim",
+      "material_id": 2000865,
+      "material_group": "M063",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前门内饰 / 右侧",
+      "node_count": 2402,
+      "old_region_ids": [
+        5251,
+        5252,
+        5253,
+        5254,
+        5255,
+        5256,
+        5257
+      ],
+      "region_id": 4936,
+      "element_counts": {
+        "solid": 1585
+      }
+    },
+    {
+      "pid": 2000860,
+      "name": "doorfronttrim2R",
+      "group": "trim",
+      "material_id": 2000860,
+      "material_group": "M066",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 右侧",
+      "node_count": 951,
+      "old_region_ids": [
+        5225
+      ],
+      "region_id": 4937,
+      "element_counts": {
+        "shell": 1037
+      }
+    },
+    {
+      "pid": 2000862,
+      "name": "doorfronttrim3r",
+      "group": "trim",
+      "material_id": 2000862,
+      "material_group": "M066",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 右侧",
+      "node_count": 1579,
+      "old_region_ids": [
+        5228
+      ],
+      "region_id": 4938,
+      "element_counts": {
+        "shell": 1533
+      }
+    },
+    {
+      "pid": 2000861,
+      "name": "doorfronttrimr",
+      "group": "trim",
+      "material_id": 2000861,
+      "material_group": "M067",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 右侧",
+      "node_count": 10836,
+      "old_region_ids": [
+        5226,
+        5227
+      ],
+      "region_id": 4939,
+      "element_counts": {
+        "shell": 10766
+      }
+    },
+    {
+      "pid": 2000543,
+      "name": "675_doorfrontimpactbarfoambrkt",
+      "group": "trim",
+      "material_id": 2000543,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 左侧",
+      "node_count": 184,
+      "old_region_ids": [
+        3302
+      ],
+      "region_id": 4940,
+      "element_counts": {
+        "shell": 160
+      }
+    },
+    {
+      "pid": 2000540,
+      "name": "660_doorfrontfoam",
+      "group": "trim",
+      "material_id": 2000540,
+      "material_group": "M053",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前门内饰 / 左侧",
+      "node_count": 1791,
+      "old_region_ids": [
+        3289,
+        3290,
+        3291,
+        3292,
+        3293,
+        3294
+      ],
+      "region_id": 4941,
+      "element_counts": {
+        "solid": 1254
+      }
+    },
+    {
+      "pid": 2000911,
+      "name": "851_doorframetrimfront",
+      "group": "trim",
+      "material_id": 2000911,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 左侧",
+      "node_count": 2379,
+      "old_region_ids": [
+        5284
+      ],
+      "region_id": 4942,
+      "element_counts": {
+        "shell": 2341
+      }
+    },
+    {
+      "pid": 2000890,
+      "name": "doorfrontfoamupper",
+      "group": "trim",
+      "material_id": 2000890,
+      "material_group": "M063",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前门内饰 / 左侧",
+      "node_count": 2402,
+      "old_region_ids": [
+        4943,
+        4944,
+        4945,
+        4946,
+        4947,
+        4948,
+        4949
+      ],
+      "region_id": 4943,
+      "element_counts": {
+        "solid": 1585
+      }
+    },
+    {
+      "pid": 2000922,
+      "name": "855_doorfrontfoambottom",
+      "group": "trim",
+      "material_id": 2000922,
+      "material_group": "M063",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "前门内饰 / 左侧",
+      "node_count": 4159,
+      "old_region_ids": [
+        4950,
+        4951,
+        4952,
+        4953,
+        4954
+      ],
+      "region_id": 4944,
+      "element_counts": {
+        "solid": 3376
+      }
+    },
+    {
+      "pid": 2000880,
+      "name": "868_doorfronttrim",
+      "group": "trim",
+      "material_id": 2000880,
+      "material_group": "M067",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 左侧",
+      "node_count": 10841,
+      "old_region_ids": [
+        4939,
+        4940
+      ],
+      "region_id": 4945,
+      "element_counts": {
+        "shell": 10766
+      }
+    },
+    {
+      "pid": 2000879,
+      "name": "869_doorfronttrim2",
+      "group": "trim",
+      "material_id": 2000879,
+      "material_group": "M072",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 左侧",
+      "node_count": 946,
+      "old_region_ids": [
+        4941
+      ],
+      "region_id": 4946,
+      "element_counts": {
+        "shell": 1037
+      }
+    },
+    {
+      "pid": 2000923,
+      "name": "870_doorfronttrim3",
+      "group": "trim",
+      "material_id": 2000923,
+      "material_group": "M072",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "前门内饰 / 左侧",
+      "node_count": 1579,
+      "old_region_ids": [
+        4942
+      ],
+      "region_id": 4947,
+      "element_counts": {
+        "shell": 1533
+      }
+    },
+    {
+      "pid": 2000868,
+      "name": "trimrearright",
+      "group": "trim",
+      "material_id": 2000868,
+      "material_group": "M059",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后侧内饰 / 右侧",
+      "node_count": 3354,
+      "old_region_ids": [
+        5264
+      ],
+      "region_id": 4948,
+      "element_counts": {
+        "shell": 3284
+      }
+    },
+    {
+      "pid": 2000894,
+      "name": "866_trimrearleft",
+      "group": "trim",
+      "material_id": 2000894,
+      "material_group": "M059",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后侧内饰 / 左侧",
+      "node_count": 3351,
+      "old_region_ids": [
+        5282
+      ],
+      "region_id": 4949,
+      "element_counts": {
+        "shell": 3282
+      }
+    },
+    {
+      "pid": 2000893,
+      "name": "865_trimrear",
+      "group": "trim",
+      "material_id": 2000893,
+      "material_group": "M073",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "后侧内饰 / 跨中线",
+      "node_count": 4815,
+      "old_region_ids": [
+        5263
+      ],
+      "region_id": 4950,
+      "element_counts": {
+        "shell": 4781
+      }
+    },
+    {
+      "pid": 2000850,
+      "name": "cpillartrimupperr",
+      "group": "trim",
+      "material_id": 2000850,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 右侧",
+      "node_count": 2356,
+      "old_region_ids": [
+        5042
+      ],
+      "region_id": 4951,
+      "element_counts": {
+        "shell": 2360
+      }
+    },
+    {
+      "pid": 2000852,
+      "name": "cpillartrimlwer",
+      "group": "trim",
+      "material_id": 2000852,
+      "material_group": "M059",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 右侧",
+      "node_count": 2951,
+      "old_region_ids": [
+        5044
+      ],
+      "region_id": 4952,
+      "element_counts": {
+        "shell": 2864
+      }
+    },
+    {
+      "pid": 2000849,
+      "name": "bpillartrimupper",
+      "group": "trim",
+      "material_id": 2000849,
+      "material_group": "M060",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 右侧",
+      "node_count": 1663,
+      "old_region_ids": [
+        5041
+      ],
+      "region_id": 4953,
+      "element_counts": {
+        "shell": 1619
+      }
+    },
+    {
+      "pid": 2000853,
+      "name": "bpillartrimlower",
+      "group": "trim",
+      "material_id": 2000853,
+      "material_group": "M061",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 右侧",
+      "node_count": 3825,
+      "old_region_ids": [
+        5045
+      ],
+      "region_id": 4954,
+      "element_counts": {
+        "shell": 3841
+      }
+    },
+    {
+      "pid": 2000854,
+      "name": "apillartrimr",
+      "group": "trim",
+      "material_id": 2000854,
+      "material_group": "M062",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 右侧",
+      "node_count": 2587,
+      "old_region_ids": [
+        5046
+      ],
+      "region_id": 4955,
+      "element_counts": {
+        "shell": 2602
+      }
+    },
+    {
+      "pid": 2000901,
+      "name": "854_cpillaruppertrim",
+      "group": "trim",
+      "material_id": 2000901,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 左侧",
+      "node_count": 2355,
+      "old_region_ids": [
+        5283
+      ],
+      "region_id": 4956,
+      "element_counts": {
+        "shell": 2358
+      }
+    },
+    {
+      "pid": 2000908,
+      "name": "867_cpillartrimlwer",
+      "group": "trim",
+      "material_id": 2000908,
+      "material_group": "M059",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 左侧",
+      "node_count": 2951,
+      "old_region_ids": [
+        4825
+      ],
+      "region_id": 4957,
+      "element_counts": {
+        "shell": 2864
+      }
+    },
+    {
+      "pid": 2000900,
+      "name": "853_bpillaruppertrim",
+      "group": "trim",
+      "material_id": 2000900,
+      "material_group": "M060",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 左侧",
+      "node_count": 1653,
+      "old_region_ids": [
+        5280
+      ],
+      "region_id": 4958,
+      "element_counts": {
+        "shell": 1614
+      }
+    },
+    {
+      "pid": 2000909,
+      "name": "871_bpillartrimlwer",
+      "group": "trim",
+      "material_id": 2000909,
+      "material_group": "M061",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 左侧",
+      "node_count": 3815,
+      "old_region_ids": [
+        5281
+      ],
+      "region_id": 4959,
+      "element_counts": {
+        "shell": 3836
+      }
+    },
+    {
+      "pid": 2000910,
+      "name": "852_apillartrim",
+      "group": "trim",
+      "material_id": 2000910,
+      "material_group": "M062",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车柱内饰 / 左侧",
+      "node_count": 2582,
+      "old_region_ids": [
+        5266
+      ],
+      "region_id": 4960,
+      "element_counts": {
+        "shell": 2596
+      }
+    },
+    {
+      "pid": 2000762,
+      "name": "743_doorreartrimbrktR",
+      "group": "trim",
+      "material_id": 2000762,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车门内饰 / 右侧",
+      "node_count": 79,
+      "old_region_ids": [
+        3845
+      ],
+      "region_id": 4961,
+      "element_counts": {
+        "shell": 73
+      }
+    },
+    {
+      "pid": 2000846,
+      "name": "doorreartrimr",
+      "group": "trim",
+      "material_id": 2000846,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车门内饰 / 右侧",
+      "node_count": 9345,
+      "old_region_ids": [
+        5039
+      ],
+      "region_id": 4962,
+      "element_counts": {
+        "shell": 9285
+      }
+    },
+    {
+      "pid": 2000847,
+      "name": "doorrearrtrim2r",
+      "group": "trim",
+      "material_id": 2000847,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车门内饰 / 右侧",
+      "node_count": 1139,
+      "old_region_ids": [
+        5040
+      ],
+      "region_id": 4963,
+      "element_counts": {
+        "shell": 1246
+      }
+    },
+    {
+      "pid": 2000851,
+      "name": "doorframetrimr",
+      "group": "trim",
+      "material_id": 2000851,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车门内饰 / 右侧",
+      "node_count": 1527,
+      "old_region_ids": [
+        5043
+      ],
+      "region_id": 4964,
+      "element_counts": {
+        "shell": 1499
+      }
+    },
+    {
+      "pid": 2000856,
+      "name": "doorrearfoamupperr",
+      "group": "trim",
+      "material_id": 2000856,
+      "material_group": "M063",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "车门内饰 / 右侧",
+      "node_count": 3670,
+      "old_region_ids": [
+        5048,
+        5049,
+        5050,
+        5051,
+        5052
+      ],
+      "region_id": 4965,
+      "element_counts": {
+        "solid": 2892
+      }
+    },
+    {
+      "pid": 2000866,
+      "name": "doorrearfoamlowerr",
+      "group": "trim",
+      "material_id": 2000866,
+      "material_group": "M063",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "车门内饰 / 右侧",
+      "node_count": 2597,
+      "old_region_ids": [
+        5258,
+        5259,
+        5260,
+        5261,
+        5262
+      ],
+      "region_id": 4966,
+      "element_counts": {
+        "solid": 2024
+      }
+    },
+    {
+      "pid": 2000650,
+      "name": "743_doorreartrimbrkt",
+      "group": "trim",
+      "material_id": 2000650,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车门内饰 / 左侧",
+      "node_count": 79,
+      "old_region_ids": [
+        3794
+      ],
+      "region_id": 4967,
+      "element_counts": {
+        "shell": 73
+      }
+    },
+    {
+      "pid": 2000897,
+      "name": "857_doorreartrim",
+      "group": "trim",
+      "material_id": 2000897,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车门内饰 / 左侧",
+      "node_count": 9342,
+      "old_region_ids": [
+        5265
+      ],
+      "region_id": 4968,
+      "element_counts": {
+        "shell": 9284
+      }
+    },
+    {
+      "pid": 2000898,
+      "name": "858_doorreartrim2",
+      "group": "trim",
+      "material_id": 2000898,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车门内饰 / 左侧",
+      "node_count": 1142,
+      "old_region_ids": [
+        5285
+      ],
+      "region_id": 4969,
+      "element_counts": {
+        "shell": 1246
+      }
+    },
+    {
+      "pid": 2000903,
+      "name": "850_doorframetrim",
+      "group": "trim",
+      "material_id": 2000903,
+      "material_group": "M058",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "车门内饰 / 左侧",
+      "node_count": 1527,
+      "old_region_ids": [
+        5279
+      ],
+      "region_id": 4970,
+      "element_counts": {
+        "shell": 1499
+      }
+    },
+    {
+      "pid": 2000892,
+      "name": "860_doorrearfoamlower",
+      "group": "trim",
+      "material_id": 2000892,
+      "material_group": "M063",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "车门内饰 / 左侧",
+      "node_count": 2597,
+      "old_region_ids": [
+        5286,
+        5287,
+        5288,
+        5289
+      ],
+      "region_id": 4971,
+      "element_counts": {
+        "solid": 2024
+      }
+    },
+    {
+      "pid": 2000919,
+      "name": "859_dooorrearfoamupper",
+      "group": "trim",
+      "material_id": 2000919,
+      "material_group": "M063",
+      "material_law": "*MAT_LOW_DENSITY_FOAM",
+      "location": "车门内饰 / 左侧",
+      "node_count": 3670,
+      "old_region_ids": [
+        5290,
+        5291,
+        5292,
+        5293
+      ],
+      "region_id": 4972,
+      "element_counts": {
+        "solid": 2892
+      }
+    },
+    {
+      "pid": 2000293,
+      "name": "368_floorxmemberfrontsuprtR",
+      "group": "floor",
+      "material_id": 2000293,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 右侧",
+      "node_count": 429,
+      "old_region_ids": [
+        394
+      ],
+      "region_id": 4973,
+      "element_counts": {
+        "shell": 406
+      }
+    },
+    {
+      "pid": 2000294,
+      "name": "369_floorxmemberfrontsuprt2R",
+      "group": "floor",
+      "material_id": 2000294,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 右侧",
+      "node_count": 160,
+      "old_region_ids": [
+        395
+      ],
+      "region_id": 4974,
+      "element_counts": {
+        "shell": 147
+      }
+    },
+    {
+      "pid": 2000237,
+      "name": "140_floorxmemberfrontR",
+      "group": "floor",
+      "material_id": 2000237,
+      "material_group": "M021",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 右侧",
+      "node_count": 2238,
+      "old_region_ids": [
+        352
+      ],
+      "region_id": 4975,
+      "element_counts": {
+        "shell": 2148
+      }
+    },
+    {
+      "pid": 2000236,
+      "name": "138_floorxmembermiddleR",
+      "group": "floor",
+      "material_id": 2000236,
+      "material_group": "M022",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 右侧",
+      "node_count": 1718,
+      "old_region_ids": [
+        396
+      ],
+      "region_id": 4976,
+      "element_counts": {
+        "shell": 1710
+      }
+    },
+    {
+      "pid": 2000203,
+      "name": "128_floorRight",
+      "group": "floor",
+      "material_id": 2000203,
+      "material_group": "M027",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 右侧",
+      "node_count": 11463,
+      "old_region_ids": [
+        376,
+        377,
+        378,
+        379,
+        380,
+        381,
+        382,
+        383,
+        384,
+        385,
+        386,
+        387,
+        388
+      ],
+      "region_id": 4977,
+      "element_counts": {
+        "shell": 11481
+      }
+    },
+    {
+      "pid": 2000007,
+      "name": "367_floorxmemberfrontsuprt2",
+      "group": "floor",
+      "material_id": 2000007,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 左侧",
+      "node_count": 160,
+      "old_region_ids": [
+        392
+      ],
+      "region_id": 4978,
+      "element_counts": {
+        "shell": 147
+      }
+    },
+    {
+      "pid": 2000266,
+      "name": "366_floorxmemberfrontsuprt",
+      "group": "floor",
+      "material_id": 2000266,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 左侧",
+      "node_count": 427,
+      "old_region_ids": [
+        391
+      ],
+      "region_id": 4979,
+      "element_counts": {
+        "shell": 404
+      }
+    },
+    {
+      "pid": 2000194,
+      "name": "247_floorxmemberfront",
+      "group": "floor",
+      "material_id": 2000194,
+      "material_group": "M021",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 左侧",
+      "node_count": 2256,
+      "old_region_ids": [
+        390
+      ],
+      "region_id": 4980,
+      "element_counts": {
+        "shell": 2161
+      }
+    },
+    {
+      "pid": 2000146,
+      "name": "137_floorxmembermiddleL",
+      "group": "floor",
+      "material_id": 2000146,
+      "material_group": "M022",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 左侧",
+      "node_count": 1654,
+      "old_region_ids": [
+        294
+      ],
+      "region_id": 4981,
+      "element_counts": {
+        "shell": 1643
+      }
+    },
+    {
+      "pid": 2000198,
+      "name": "133_floorleft1",
+      "group": "floor",
+      "material_id": 2000198,
+      "material_group": "M027",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板与横梁 / 左侧",
+      "node_count": 11681,
+      "old_region_ids": [
+        356,
+        357,
+        358,
+        359,
+        360,
+        361,
+        362,
+        363
+      ],
+      "region_id": 4982,
+      "element_counts": {
+        "shell": 11829
+      }
+    },
+    {
+      "pid": 2000235,
+      "name": "152_floortunnelsprt",
+      "group": "floor",
+      "material_id": 2000235,
+      "material_group": "M002",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板通道 / 中央",
+      "node_count": 849,
+      "old_region_ids": [
+        629,
+        630,
+        631,
+        632
+      ],
+      "region_id": 4983,
+      "element_counts": {
+        "shell": 825
+      }
+    },
+    {
+      "pid": 2000239,
+      "name": "259_floortunnel",
+      "group": "floor",
+      "material_id": 2000239,
+      "material_group": "M025",
+      "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
+      "location": "地板通道 / 跨中线",
+      "node_count": 15752,
+      "old_region_ids": [
+        364,
+        365,
+        366,
+        367,
+        368,
+        369,
+        370,
+        371,
+        372,
+        373,
+        374,
+        375
+      ],
+      "region_id": 4984,
+      "element_counts": {
+        "shell": 15819
+      }
+    }
+  ]
+}

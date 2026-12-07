@@ -1,0 +1,15 @@
+{
+  "barrier_contacts.npz": "3b4821cde66f56da8e27528e0dcd85f5d0a3ef8435a0fd657ef900af9ddd4f84",
+  "joint_validation_patches.json": "c7cdaad28599cf9e8cd051fa2424efcfd87364dd8314fc907133fc8374cd35d6",
+  "material_weights.json": "481e711d0dd1127aee0aa3cf5135848e2bce3ca8581689365fd8a9cadce65f32",
+  "mesh_5055.npz": "0517d26faeb81fc684fd23e3b4870b0d9ee932c8fcba4cd833851143c4b501c1",
+  "parent_core_overlaps.npz": "151e77e045606975f18801b4d82455f19aacc5e2199e42f31cdfb91cdd19c05d",
+  "region_sdf_5055.pt": "311e753fb88e5e3e8447094d19ba0039575d5d61f96d1ffdf5eb78c20949ddf9",
+  "seam_pairs.npz": "6cb152390f95398a139a9e722c3522993d0d74dd4bf43ed48e3c8437d12756dc",
+  "solver_region_labels.npz": "235f874278a5f42024118bff5dca5ed5914c23c65d6f5ef0f52f241269c4afc0",
+  "training_region_ids.npy": "3fd4d0ef995f20b544547b6fdc42188d68529f90d75555d18a0c95831fc4241e",
+  "validation_node_rows.npy": "65474fa5edeb235faacd4a4fd715312f8eff37cbfc8aaad30fb1f2c8b9dc73fc",
+  "validation_patches.json": "c5727a34825623cb447262f534ac92203aaa0562b6d433ac767715b9207a2f53",
+  "wheel_training_groups.npz": "cead39ab03fed09a3597056d36e6e09112791704305c5f70a542877201c783d8",
+  "whole_cabin_parts.json": "73107db99aff920924e1bd500a7828633e175b41e9bcb424de5017f9e7ac31e0"
+}

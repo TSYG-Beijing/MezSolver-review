@@ -1,5 +1,0 @@
-assets/mesh_5663.npz filter=lfs diff=lfs merge=lfs -text
-assets/region_sdf_5663.pt filter=lfs diff=lfs merge=lfs -text
-*.npz -text
-*.npy -text
-assets/*.json -text whitespace=cr-at-eol

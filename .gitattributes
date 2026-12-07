@@ -1,0 +1,7 @@
+*.sh text eol=lf
+main/**/*.py text eol=lf
+examples/vehicle_crash/vehicle_partition/*.json -text whitespace=cr-at-eol
+examples/vehicle_crash/vehicle_partition/assets/** -text
+examples/vehicle_crash/vehicle_partition/assets/*.json -text whitespace=cr-at-eol
+examples/vehicle_crash/vehicle_partition/assets/mesh_5055.npz filter=lfs diff=lfs merge=lfs -text
+examples/vehicle_crash/vehicle_partition/assets/region_sdf_5055.pt filter=lfs diff=lfs merge=lfs -text
