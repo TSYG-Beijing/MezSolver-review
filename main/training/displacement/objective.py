@@ -27,6 +27,7 @@ from physicsnemo.experimental.models.partitioned_mesh import (
 
 from .losses import NoValidTarget, circular_assembly_edge_displacement_mses
 from .physical_objective import PhysicalObjective
+from .prefetch import draw_stage1_graph
 
 VERSION = "partitioned_mesh_displacement_training_v1"
 
@@ -118,7 +119,19 @@ def build_models(args, data, device):
     return ae.to(device), one.to(device), previous
 
 
-def training_loss(args, ae, one, data, case, graph, device, rng):
+def training_loss(
+    args,
+    ae,
+    one,
+    data,
+    case,
+    graph,
+    device,
+    rng,
+    *,
+    prepared_edges=None,
+    device_metrics=False,
+):
     """Compute reconstruction and optional one-step objectives on a single case graph."""
     count = len(data.times[data.case_index[case]])
     powers = (
@@ -145,7 +158,7 @@ def training_loss(args, ae, one, data, case, graph, device, rng):
     def add_edge_stats(details):
         """Append detached circular assembly edge and interface errors to the training statistics."""
         for name, values in edge_stats.items():
-            inner, interface = torch.stack(values).mean(0).tolist()
+            inner, interface = torch.stack(values).mean(0).unbind()
             details[f"{name}_circular_assembly_edge_mse"] = inner
             details[f"{name}_circular_assembly_interface_mse"] = interface
         return details
@@ -154,17 +167,20 @@ def training_loss(args, ae, one, data, case, graph, device, rng):
     frame = int(rng.integers(1, count if independent else count - 1))
     attached = data.attach(case, frame, graph)
     batch = tensor_batch(attached, device)
-    output = ae(batch)
+    decoder_context = ae.prepare_decoder_context(batch)
+    output = ae(batch, decoder_context=decoder_context)
     reconstruction, ordinary = field_objective(
         output["prediction"], batch, "reconstruction"
     )
     total = reconstruction
-    physics = PhysicalObjective.from_args(args, data, graph, device)
+    physics = PhysicalObjective.from_args(
+        args, data, graph, device, prepared_edges=prepared_edges
+    )
     if physics is not None:
         physics.add_spatial(output["prediction"], batch)
     details = dict(
-        reconstruction=float(reconstruction.detach()),
-        train_field_mse_unweighted=float(ordinary.detach()),
+        reconstruction=reconstruction.detach(),
+        train_field_mse_unweighted=ordinary.detach(),
     )
     if (
         args.latent_weight
@@ -210,7 +226,13 @@ def training_loss(args, ae, one, data, case, graph, device, rng):
         )
         latent_loss = masked_latent_mse(forecast, zn, following)
         if bool(following["valid"].any()):
-            next_prediction = ae.decode(current, forecast)
+            if physics is not None and physics.use_rate and center != frame:
+                next_prediction, current_prediction = ae.decode_frames(
+                    current, torch.stack((forecast, zc)), context=decoder_context
+                ).unbind()
+            else:
+                next_prediction = ae.decode(current, forecast, context=decoder_context)
+                current_prediction = output["prediction"]
             field_loss = field_objective(next_prediction, following, "one_step_field")[
                 0
             ]
@@ -219,11 +241,6 @@ def training_loss(args, ae, one, data, case, graph, device, rng):
                 if physics.use_rate:
                     # Decode both ends of the interval. Subtracting the observed
                     # current field instead would reduce this to a next-field error.
-                    current_prediction = (
-                        output["prediction"]
-                        if center == frame
-                        else ae.decode(current, zc)
-                    )
                     physics.add_rate(
                         next_prediction,
                         following,
@@ -239,36 +256,54 @@ def training_loss(args, ae, one, data, case, graph, device, rng):
             + args.dynamics_field_weight * field_loss
         )
         details.update(
-            latent=float(latent_loss.detach()),
-            one_step_field=float(field_loss.detach()),
+            latent=latent_loss.detach(),
+            one_step_field=field_loss.detach(),
         )
     if physics is not None:
-        total = physics.add_to(total, details)
-    return total, add_edge_stats(details)
+        total = physics.add_to(total, details, device_metrics=True)
+    details = add_edge_stats(details)
+    if not device_metrics:
+        # Standalone callers receive the original JSON-compatible scalar metrics.
+        values = torch.stack(tuple(details.values())).cpu().tolist()
+        details = dict(zip(details, values, strict=True))
+    return total, details
 
 
-def sampled_training_loss(args, ae, one, data, candidates, device, rng):
+def sampled_training_loss(
+    args,
+    ae,
+    one,
+    data,
+    candidates,
+    device,
+    rng,
+    *,
+    prefetch=None,
+    device_metrics=False,
+):
     """Draw a case and patches, retrying samples that have no valid targets."""
     for _ in range(64):
-        case = str(rng.choice(data.case_ids))
-        available = np.intersect1d(candidates, data.training_patches(case))
-        if not len(available):
+        draw = (
+            prefetch.take()
+            if prefetch is not None
+            else draw_stage1_graph(args, data, candidates, rng)
+        )
+        if draw is None:
             continue
-        if (
-            args.circular_assembly_sampling_prob
-            and rng.random() < args.circular_assembly_sampling_prob
-        ):
-            patches = data.circular_assemblies.sample_patches(
-                rng, available, args.patches_per_batch
-            )
-        else:
-            patches = rng.choice(
-                available, min(args.patches_per_batch, len(available)), replace=False
-            )
-        graph = data.graph_batch(case, patches)
         try:
             with precision_context(device, args.precision):
-                return training_loss(args, ae, one, data, case, graph, device, rng)
+                return training_loss(
+                    args,
+                    ae,
+                    one,
+                    data,
+                    draw.case,
+                    draw.graph,
+                    device,
+                    rng,
+                    prepared_edges=draw.edges,
+                    device_metrics=device_metrics,
+                )
         except NoValidTarget:
             continue
     raise NoValidTarget(

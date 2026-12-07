@@ -7,7 +7,7 @@ from typing import NamedTuple
 import numpy as np
 import torch
 
-from .graph import csr_take
+from .graph import csr_positions
 
 # A principal direction with <1% of the strongest singular value of the
 # unit-direction stencil is unresolved. Eigenvalues of its Gram matrix are
@@ -23,6 +23,56 @@ class PhysicalEdges(NamedTuple):
     inverse_length: torch.Tensor
     degree: torch.Tensor | None
     inverse_gram: torch.Tensor | None
+
+    def to(self, device):
+        """Move the reference-edge tensors prepared for one graph to its device."""
+        return PhysicalEdges(*(t.to(device) if t is not None else None for t in self))
+
+
+class ReferenceEdgeCache:
+    """Bounded cache of static FE geometry for one immutable packed mesh.
+
+    Global CSR positions name directed incidences. Hash collisions replace a
+    slot, never an endpoint. Entries stay float64 so the local Gram fits see
+    exactly the same directions as an uncached bind. No per-batch tensors,
+    labels, validity masks or induced stencils are stored.
+    """
+
+    def __init__(self, mesh, max_entries=1 << 20):
+        if max_entries < 1:
+            raise ValueError("Reference edge cache capacity must be positive")
+        self.mesh = mesh
+        count = min(max_entries, max(1, len(mesh["neighbors"])))
+        self._keys = np.full(count, -1, np.int64)
+        # Three unit-direction components and the reference length, 40 bytes
+        # per slot including the CSR key (at most 40 MiB with the default).
+        self._geometry = np.empty((count, 4), np.float64)
+
+    def lookup(self, positions, sources, targets):
+        slots = positions % len(self._keys)
+        hits = self._keys[slots] == positions
+        geometry = self._geometry[slots]
+        if not hits.all():
+            missing = ~hits
+            xyz = self.mesh["xyz"]
+            delta = xyz[targets[missing]].astype(np.float64) - xyz[
+                sources[missing]
+            ].astype(np.float64)
+            lengths = np.linalg.norm(delta, axis=1)
+            valid = np.isfinite(lengths) & (lengths > 1e-5)
+            computed = np.zeros((len(delta), 4), np.float64)
+            np.divide(
+                delta, lengths[:, None], out=computed[:, :3], where=valid[:, None]
+            )
+            computed[:, 3] = lengths
+            geometry[missing] = computed
+            # Several positions in one request can map to the same slot. Select
+            # a single winner so key and value always refer to the same edge.
+            miss_slots = slots[missing]
+            unique_slots, first = np.unique(miss_slots, return_index=True)
+            self._keys[unique_slots] = positions[missing][first]
+            self._geometry[unique_slots] = computed[first]
+        return geometry[:, 3], geometry[:, :3]
 
 
 def _reference_stencils(a, b, directions, n_nodes):
@@ -44,7 +94,7 @@ def _reference_stencils(a, b, directions, n_nodes):
     return degree, inverse
 
 
-def bind_physical_edges(data, graph, device, *, deformation=True):
+def bind_physical_edges(data, graph, device, *, deformation=True, reference_cache=None):
     """Induce reference FE edges on decoded nodes, including across selected cores.
 
     The packed mesh CSR contains both directions of physical edges. Its low
@@ -59,8 +109,8 @@ def bind_physical_edges(data, graph, device, *, deformation=True):
     ordered = nodes[order]
     if np.any(ordered[1:] == ordered[:-1]):
         raise ValueError("Physical supervision requires unique decoded node rows")
-    ptr, neighbors = csr_take(mesh["edge_ptr"], mesh["neighbors"], ordered)
-    _, flags = csr_take(mesh["edge_ptr"], mesh["edge_flags"], ordered)
+    ptr, positions = csr_positions(mesh["edge_ptr"], ordered)
+    neighbors, flags = mesh["neighbors"][positions], mesh["edge_flags"][positions]
     source = np.repeat(np.arange(len(ordered)), np.diff(ptr))
     target = np.searchsorted(ordered, neighbors)
     keep = (target < len(ordered)) & ((flags & 7) != 0)
@@ -71,15 +121,26 @@ def bind_physical_edges(data, graph, device, *, deformation=True):
     # Packed pairs deduplicate repeated incidences without allocating a dense
     # adjacency matrix. Coordinates are looked up in global solver order.
     count = max(len(nodes), 1)
-    keys = np.unique(source[keep] * count + target[keep])
-    a, b = np.divmod(keys, count)
-    xyz = np.asarray(mesh["xyz"])[ordered].astype(np.float64)
-    delta = xyz[b] - xyz[a]
-    length = np.linalg.norm(delta, axis=1)
-    good = np.isfinite(length) & (length > 1e-5)
-    a, b = order[a[good]], order[b[good]]
+    pairs = source[keep] * count + target[keep]
+    if reference_cache is None:
+        a, b = np.divmod(np.unique(pairs), count)
+        xyz = np.asarray(mesh["xyz"])[ordered].astype(np.float64)
+        delta = xyz[b] - xyz[a]
+        length = np.linalg.norm(delta, axis=1)
+        good = np.isfinite(length) & (length > 1e-5)
+        directions = delta[good] / length[good, None]
+    else:
+        if reference_cache.mesh is not mesh:
+            raise ValueError("Reference edge cache belongs to a different mesh")
+        pairs, first = np.unique(pairs, return_index=True)
+        a, b = np.divmod(pairs, count)
+        length, directions = reference_cache.lookup(
+            positions[keep][first], ordered[a], ordered[b]
+        )
+        good = np.isfinite(length) & (length > 1e-5)
+        directions = directions[good]
     length = length[good]
-    directions = delta[good] / length[:, None]
+    a, b = order[a[good]], order[b[good]]
     degree, inverse = None, None
     if deformation:
         degree, inverse = _reference_stencils(a, b, directions, len(nodes))

@@ -29,6 +29,7 @@ alone does not imply equivalence to an arbitrary full-mesh autoencoder.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import NamedTuple
 
 import torch
 from jaxtyping import Float
@@ -40,6 +41,14 @@ from physicsnemo.core import Module
 
 from ._metadata import PartitionedMeshMetaData
 from .layers import MeshBlock, MultiscaleCorePooling, _mlp
+
+
+class DecoderContext(NamedTuple):
+    """Geometry projections for one ordered graph and one set of model weights."""
+
+    spatial: Tensor
+    query: Tensor
+    coordinate_bias: Tensor | None
 
 
 class DecoderResidual(nn.Module):
@@ -124,6 +133,9 @@ class PartitionAutoencoder(Module):
     decoder_spatial : torch.Tensor | None, optional, default=None
         Shared decoder geometry embedding of shape :math:`(D,H_d)`, valid only
         while the model weights and geometry remain unchanged.
+    decoder_context : DecoderContext | None, optional
+        Shared geometry, attention queries and coordinate bias from
+        :meth:`prepare_decoder_context`. Supply this or ``decoder_spatial``.
 
     Outputs
     -------
@@ -487,85 +499,92 @@ class PartitionAutoencoder(Module):
         """
         return self._decoder_spatial_features(batch)
 
+    def prepare_decoder_context(
+        self, batch: Mapping[str, Tensor], *, spatial: Tensor | None = None
+    ) -> DecoderContext:
+        """Project shared geometry and node queries once for the current graph.
+
+        Keep the returned tensors attached during training. Rebuild the context
+        when the ordered graph, decoder weights, device or autocast mode changes.
+        """
+        if spatial is None:
+            spatial = self.prepare_decoder(batch)
+        elif spatial.shape != (
+            len(batch["decode_patch"]),
+            self.model_kwargs["decoder_hidden_dim"],
+        ):
+            raise ValueError(
+                "spatial must have shape [decoded_count, decoder_hidden_dim]"
+            )
+        query = self.decoder_query(spatial).unflatten(-1, (self.attention_heads, -1))
+        bias = None
+        if "pool_coordinate" in batch:
+            coordinate = batch["pool_coordinate"][batch["decode_index"]]
+            prior = (
+                -0.5
+                * (
+                    (coordinate[:, None] - coordinate.new_tensor([-0.5, 0.5])) / 0.4
+                ).square()
+            )
+            bias = torch.cat((torch.zeros_like(prior[:, :1]), prior), -1).unsqueeze(-1)
+        return DecoderContext(spatial, query, bias)
+
     def decode(
         self,
         batch: Mapping[str, Tensor],
         latent: Float[Tensor, "patch latent"],
         *,
         spatial: Float[Tensor, "decoded hidden"] | None = None,
+        context: DecoderContext | None = None,
     ) -> Float[Tensor, "decoded 3"]:
-        r"""Decode fields on selected nodes from known geometry and regional tokens.
+        """Decode one latent field using optional geometry shared across calls."""
+        if not torch.compiler.is_compiling() and latent.shape != (
+            len(batch["patch_features"]),
+            self.latent_dim,
+        ):
+            raise ValueError("latent must have shape [patch_count, latent_dim]")
+        return self.decode_frames(
+            batch, latent.unsqueeze(0), 1, spatial=spatial, context=context
+        )[0]
 
-        Parameters
-        ----------
-        batch : Mapping[str, torch.Tensor]
-            Static mesh and selectors for the requested core nodes.
-        latent : torch.Tensor
-            Context patch tokens of shape :math:`(P,L)`.
-        spatial : torch.Tensor, optional
-            Cached features of shape :math:`(D,H_d)` from :meth:`prepare_decoder`.
-
-        Returns
-        -------
-        torch.Tensor
-            Physical-field predictions in normalized coordinates for the decoded rows.
-        """
-        if not torch.compiler.is_compiling():
-            if latent.shape != (len(batch["patch_features"]), self.latent_dim):
-                raise ValueError("latent must have shape [patch_count, latent_dim]")
-            if spatial is not None and spatial.shape != (
-                len(batch["decode_patch"]),
-                self.model_kwargs["decoder_hidden_dim"],
-            ):
-                raise ValueError(
-                    "spatial must have shape [decoded_count, decoder_hidden_dim]"
-                )
-        spatial = self.prepare_decoder(batch) if spatial is None else spatial
-        patch = batch["decode_patch"]
-        # FiLM is constant inside a patch. Project P patch tokens before the
-        # gather instead of projecting D repeated node copies (typically D >> P).
-        condition = torch.cat((latent, batch["patch_features"]), -1)
+    def _decode_frame_chunk(
+        self, batch: Mapping[str, Tensor], latents: Tensor, context: DecoderContext
+    ) -> Tensor:
+        """Project region tokens for F frames, then gather bounded node tiles."""
+        frames = latents.shape[0]
+        patch_features = batch["patch_features"].expand(frames, -1, -1)
+        condition = torch.cat((latents, patch_features), dim=-1)
         scale, bias = self.decoder_film(condition).chunk(2, -1)
-        scale, bias = scale[patch], bias[patch]
-        tokens = latent.split(self.latent_dims, dim=-1)
-        width = spatial.shape[-1]
-        heads, head_dim = self.attention_heads, width // self.attention_heads
-        keys = torch.stack([layer(z) for layer, z in zip(self.decoder_keys, tokens)], 1)
+        tokens = latents.split(self.latent_dims, dim=-1)
+        heads, head_dim = context.query.shape[-2:]
+        keys = torch.stack(
+            [layer(z) for layer, z in zip(self.decoder_keys, tokens)], dim=2
+        ).unflatten(-1, (heads, head_dim))
         values = torch.stack(
-            [layer(z) for layer, z in zip(self.decoder_values, tokens)], 1
-        )
-        keys = keys.reshape(-1, len(tokens), heads, head_dim)
-        values = values.reshape_as(keys)
+            [layer(z) for layer, z in zip(self.decoder_values, tokens)], dim=2
+        ).unflatten(-1, (heads, head_dim))
         films = [layer.film(condition).chunk(2, -1) for layer in self.decoder_residuals]
-        outputs = []
-        for start in range(0, len(patch), self.decode_chunk_size):
-            stop = start + self.decode_chunk_size
-            p = patch[start:stop]
-            space = spatial[start:stop]
-            query = self.decoder_query(space).reshape(-1, heads, head_dim)
-            score = (query[:, None] * keys[p]).sum(-1) / head_dim**0.5
-            if "pool_coordinate" in batch:
-                coordinate = batch["pool_coordinate"][batch["decode_index"][start:stop]]
-                prior = (
-                    -0.5
-                    * (
-                        (coordinate[:, None] - coordinate.new_tensor([-0.5, 0.5])) / 0.4
-                    ).square()
-                )
-                score = (
-                    score
-                    + torch.cat((torch.zeros_like(prior[:, :1]), prior), -1)[:, :, None]
-                )
-            attention = score.float().softmax(1).to(values.dtype)
-            context = (attention[..., None] * values[p]).sum(1).flatten(1)
+        patch = batch["decode_patch"]
+        # Bound the temporary gathers [frame, node, token, head, width] even
+        # when the caller increases the number of concurrent frames.
+        node_step = max(1, self.decode_chunk_size // frames)
+        rows = []
+        for start in range(0, max(1, len(patch)), node_step):
+            tile = slice(start, start + node_step)
+            p = patch[tile]
+            scores = (context.query[tile, None] * keys[:, p]).sum(-1) / head_dim**0.5
+            if context.coordinate_bias is not None:
+                scores = scores + context.coordinate_bias[tile]
+            attention = scores.float().softmax(2).to(values.dtype)
+            attended = (attention[..., None] * values[:, p]).sum(2).flatten(-2)
             hidden = F.silu(
-                space * (1 + torch.tanh(scale[start:stop])) + bias[start:stop]
+                context.spatial[tile] * (1 + scale[:, p].tanh()) + bias[:, p]
             )
-            hidden = hidden + self.decoder_query_output(context)
+            hidden = hidden + self.decoder_query_output(attended)
             for layer, (s, b) in zip(self.decoder_residuals, films):
-                hidden = layer(hidden, s[p], b[p])
-            outputs.append(self.decoder_output(hidden))
-        return torch.cat(outputs)
+                hidden = layer(hidden, s[:, p], b[:, p])
+            rows.append(self.decoder_output(hidden))
+        return torch.cat(rows, dim=1) if len(rows) > 1 else rows[0]
 
     def decode_frames(
         self,
@@ -574,29 +593,15 @@ class PartitionAutoencoder(Module):
         frame_batch_size: int = 4,
         *,
         spatial: Float[Tensor, "decoded hidden"] | None = None,
+        context: DecoderContext | None = None,
     ) -> Float[Tensor, "time decoded 3"]:
-        r"""Decode [T,P,L] tokens as [T,D,3], sharing static spatial computation.
+        """Decode [T,P,L] tokens as [T,D,3] with shared node geometry and queries.
 
-        Frames are vectorized in chunks to bound temporary hidden tensors.
-        ``frame_batch_size=0`` processes all frames together. Autograd keeps the
-        shared spatial graph, including PART embeddings, connected to every frame.
-        Training still retains the activations needed for backward across chunks.
-
-        Parameters
-        ----------
-        batch : Mapping[str, torch.Tensor]
-            Known graph features and output selectors, shared across time.
-        latents : torch.Tensor
-            A trajectory of shape :math:`(T,P,L)`.
-        frame_batch_size : int, optional
-            Maximum number of query frames processed per chunk.
-        spatial : torch.Tensor, optional
-            Cached features of shape :math:`(D,H_d)` from :meth:`prepare_decoder`.
-
-        Returns
-        -------
-        torch.Tensor
-            Normalized fields for every requested time and node.
+        ``frame_batch_size`` bounds frames per region projection (0 means all).
+        Within each frame chunk the node gathers are tiled to the decoder's
+        configured budget. Training retains activations needed for backward.
+        ``spatial`` accepts the original geometry-only cache. ``context`` also
+        reuses attention queries and coordinate bias across decoder calls.
         """
         if latents.ndim != 3 or latents.shape[1:] != (
             batch["patch_features"].shape[0],
@@ -607,15 +612,15 @@ class PartitionAutoencoder(Module):
             raise ValueError("frame_batch_size must be nonnegative; 0 means all frames")
         if latents.shape[0] == 0:
             raise ValueError("decode_frames requires at least one frame")
-        spatial = self.prepare_decoder(batch) if spatial is None else spatial
-        step = frame_batch_size or latents.shape[0]
-        outputs = []
-        for start in range(0, latents.shape[0], step):
-            chunk = latents[start : start + step]
-            outputs.append(
-                torch.stack([self.decode(batch, z, spatial=spatial) for z in chunk])
-            )
-        return torch.cat(outputs, dim=0)
+        if context is not None and spatial is not None:
+            raise ValueError("supply either context or spatial")
+        if context is None:
+            context = self.prepare_decoder_context(batch, spatial=spatial)
+        step = frame_batch_size or len(latents)
+        chunks = [
+            self._decode_frame_chunk(batch, z, context) for z in latents.split(step)
+        ]
+        return torch.cat(chunks, dim=0) if len(chunks) > 1 else chunks[0]
 
     def _validate_graph(self, batch: Mapping[str, Tensor]) -> None:
         """Check graph metadata without reducing CUDA tensors on the host."""
@@ -720,14 +725,18 @@ class PartitionAutoencoder(Module):
         batch: Mapping[str, Tensor],
         *,
         decoder_spatial: Float[Tensor, "decoded hidden"] | None = None,
+        decoder_context: DecoderContext | None = None,
     ) -> dict[str, Tensor]:
         r"""Return normalized fields, pooled tokens and spatially exchanged tokens."""
         if not torch.compiler.is_compiling():
             self._validate_graph(batch)
         latent, local = self._encode(batch)
-        prediction = (
-            self.decode(batch, latent)
-            if decoder_spatial is None
-            else self.decode(batch, latent, spatial=decoder_spatial)
-        )
+        if decoder_context is not None:
+            prediction = self.decode(
+                batch, latent, spatial=decoder_spatial, context=decoder_context
+            )
+        elif decoder_spatial is not None:
+            prediction = self.decode(batch, latent, spatial=decoder_spatial)
+        else:
+            prediction = self.decode(batch, latent)
         return {"prediction": prediction, "latent": latent, "local_latent": local}

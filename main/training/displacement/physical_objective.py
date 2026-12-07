@@ -19,15 +19,22 @@ class PhysicalObjective:
     """Share reference geometry across all supervised frames in one graph batch."""
 
     @classmethod
-    def from_args(cls, args, data, graph, device):
+    def from_args(cls, args, data, graph, device, *, prepared_edges=None):
         weights = physical_weights(args)
         if not any(weights.values()):
             return None
         return cls(
-            weights, getattr(args, "rate_scale_mm_s", 1000.0), data, graph, device
+            weights,
+            getattr(args, "rate_scale_mm_s", 1000.0),
+            data,
+            graph,
+            device,
+            prepared_edges=prepared_edges,
         )
 
-    def __init__(self, weights, rate_scale, data, graph, device):
+    def __init__(
+        self, weights, rate_scale, data, graph, device, *, prepared_edges=None
+    ):
         self.weights = weights
         self.rate_scale = rate_scale
         self.std = torch.as_tensor(data.std, dtype=torch.float32, device=device)
@@ -41,11 +48,13 @@ class PhysicalObjective:
         )
         self.use_deformation = bool(weights["deformation_mse"])
         self.use_gradient = bool(weights["spatial_gradient_mse"])
-        self.edges = (
-            bind_physical_edges(data, graph, device, deformation=self.use_deformation)
-            if self.use_deformation or self.use_gradient
-            else None
-        )
+        self.edges = prepared_edges
+        if self.edges is not None:
+            self.edges = self.edges.to(device)
+        elif self.use_deformation or self.use_gradient:
+            self.edges = bind_physical_edges(
+                data, graph, device, deformation=self.use_deformation
+            )
         self.terms = {name: [] for name, weight in weights.items() if weight}
 
     def add_spatial(self, prediction, target):
@@ -78,9 +87,9 @@ class PhysicalObjective:
             )
         )
 
-    def add_to(self, total, details):
+    def add_to(self, total, details, *, device_metrics=False):
         for name, losses in self.terms.items():
             value = torch.stack(losses).mean() if losses else total.new_zeros(())
-            details[name] = float(value.detach())
+            details[name] = value.detach() if device_metrics else float(value.detach())
             total = total + self.weights[name] * value
         return total

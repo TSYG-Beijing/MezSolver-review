@@ -132,16 +132,26 @@ per-case normalization and requires the original full case duration at inference
 
 ## Optional fused selective scan on CUDA
 
-The default `parallel` scan uses PyTorch on CPU and GPU. On Linux with a
+When creating a Stage 2 model, `--device cuda` defaults to the fused selective
+scan from `mamba_ssm`, and `--device cpu` selects the PyTorch `parallel` scan.
+Use `--scan-backend parallel` to select the PyTorch implementation on CUDA. On Linux with a
 matching CUDA toolkit and CUDA-enabled PyTorch already installed, install
 the optional Mamba backend from this example directory:
 
 ```bash
 python -m pip install --no-build-isolation -r requirements-mamba.txt
+python displacement/scan_backend.py
 ```
 
-Pass `--scan-backend mamba` when creating the Stage 2 model. The training and
+The check accepts `--width`, `--state-dim` and `--frames` to match a target
+model and time grid. The training and
 evaluation commands bind the kernel to the requested blocks automatically.
+Both the run configuration and checkpoint record the effective scan backend.
+Resuming Stage 2 and starting Stage 3 restore the checkpoint backend. A
+conflicting Stage 2 `--scan-backend` on resume raises an error. For comparison of the CUDA kernel's output
+and gradients with the PyTorch reference, run
+`python -m pytest -q tests/test_temporal_recipe.py -k cuda_selective_scan`
+in the same environment.
 To run an exported fused model, call
 `displacement.scan_backend.configure_scan_backend(model)` after loading its
 `.mdlus` file. Binding is per instance and adds no parameters or buffers.
@@ -181,6 +191,28 @@ of one eligible circular assembly. Interior and interface edges carry weights
 Deformation present in the target is part of the supervision.
 The vehicle catalog defines each assembly from its tire and rim shells.
 The two models are initialized together at the start of Stage 1.
+
+On CUDA, Stage 1's `--prefetch-graphs` prepares the next sampled graph on
+the CPU while the rank processes the current update. Each rank can have one
+additional graph in flight. Use `--no-prefetch-graphs` for synchronous loading.
+With spatial FE supervision enabled, the prefetch worker also reuses fixed
+reference edge directions and lengths (up to 40 MiB per rank). Induced
+stencils and valid labels still follow the selected graph and frame.
+Within each optimizer step, the decoder reuses spatial embeddings, queries
+and coordinate biases for targets with the same graph. They remain attached
+to autograd until that step's backward pass. The temporal objective decodes
+target frames in chunks from a shared decoder context.
+
+```python
+context = ae.prepare_decoder_context(batch)
+reconstruction = ae(batch, decoder_context=context)["prediction"]
+forecast = ae.decode_frames(batch, predicted_latents, frame_batch_size=4, context=context)
+```
+
+`predicted_latents` has shape `[frames, context_patches, latent_dim]`.
+Create a new context after changing the graph, weights, device or precision.
+Stage 1 accumulates detached logging metrics on the device and transfers
+them at reporting intervals. The per-step nonfinite-loss check remains active.
 
 Existing commands can still use the `wheel-supervised` preset and the
 `--wheel-groups`, `--wheel-batch-fraction`, `--wheel-edge-weight`,

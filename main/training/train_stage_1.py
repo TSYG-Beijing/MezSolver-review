@@ -44,6 +44,7 @@ from displacement.config import (
 from displacement.data import PartitionedDisplacementDataset, file_hash, identity
 from displacement.objective import VERSION, build_models, sampled_training_loss
 from displacement.physical_objective import physical_weights
+from displacement.prefetch import Stage1GraphPrefetch
 from displacement.training_runtime import (
     atomic_save,
     gather_objects,
@@ -58,12 +59,13 @@ from displacement.validation import evaluate_parallel
 class Stage1Objective(torch.nn.Module):
     """Expose both Stage 1 networks to distributed gradient reduction."""
 
-    def __init__(self, ae, one, args, data, candidates, device, rng):
+    def __init__(self, ae, one, args, data, candidates, device, rng, prefetch=None):
         """Bind the two networks and this rank's case sampler to a single module."""
         super().__init__()
         self.ae, self.one = ae, one
         self.args, self.data, self.candidates = args, data, candidates
         self.device, self.rng = device, rng
+        self.prefetch = prefetch
 
     def forward(self):
         # Retried unsupervised draws stay within this rank's one DDP forward.
@@ -76,6 +78,8 @@ class Stage1Objective(torch.nn.Module):
             self.candidates,
             self.device,
             self.rng,
+            prefetch=self.prefetch,
+            device_metrics=True,
         )
 
 
@@ -128,6 +132,14 @@ def metric_names(args):
 def mean_metrics(totals, names):
     """Divide each reduced metric sum by its number of observations."""
     return {key: s / n for key, (s, n) in zip(names, totals.cpu().tolist()) if n}
+
+
+@torch.no_grad()
+def pack_metrics(details, names, zero, one):
+    """Build device-side sums and counts; an absent metric has zero observations."""
+    values = torch.stack([details.get(name, zero) for name in names])
+    counts = torch.stack([one if name in details else zero for name in names])
+    return torch.stack((values, counts), dim=1).to(torch.float64)
 
 
 def run_distributed(args, rank, world, device, stack):
@@ -212,7 +224,15 @@ def run_distributed(args, rank, world, device, stack):
     )
     if args.circular_assembly_groups:
         validation.enable_circular_assemblies(args.circular_assembly_groups)
-    objective = Stage1Objective(ae, one, args, data, candidates, device, rng)
+    use_prefetch = getattr(args, "prefetch_graphs", None)
+    if use_prefetch is None:
+        use_prefetch = device.type == "cuda"
+    prefetch = (
+        stack.enter_context(Stage1GraphPrefetch(args, data, candidates, rng))
+        if use_prefetch
+        else None
+    )
+    objective = Stage1Objective(ae, one, args, data, candidates, device, rng, prefetch)
     # The objective constructs its graph tensors directly on this rank's
     # device. Input scattering expects a positional input, while forward()
     # samples the graph itself. Parameter-gradient reduction stays on NCCL.
@@ -275,6 +295,8 @@ def run_distributed(args, rank, world, device, stack):
         # DDP. Subsequent model-side stochastic operations use a rank-local stream.
         torch.manual_seed(args.seed + rank)
     keys = metric_names(args)
+    metric_zero = torch.zeros((), device=device)
+    metric_one = torch.ones((), device=device)
     for epoch in range(start, args.epochs):
         begin = time.monotonic()
         ddp.train()
@@ -285,6 +307,8 @@ def run_distributed(args, rank, world, device, stack):
         for step in range(args.steps_per_epoch):
             optimizer.zero_grad(set_to_none=True)
             loss, details = ddp()
+            if prefetch is not None and step + 1 < args.steps_per_epoch:
+                prefetch.submit()
             loss_value = float(loss.detach())
             if not math.isfinite(loss_value):
                 raise FloatingPointError(f"Rank {rank}: nonfinite training loss")
@@ -295,12 +319,8 @@ def run_distributed(args, rank, world, device, stack):
                 parameters, args.grad_clip, error_if_nonfinite=True
             )
             optimizer.step()
-            details["loss"] = loss_value
-            metrics = torch.tensor(
-                [(details.get(k, 0.0), int(k in details)) for k in keys],
-                device=device,
-                dtype=torch.float64,
-            )
+            details["loss"] = loss.detach()
+            metrics = pack_metrics(details, keys, metric_zero, metric_one)
             totals += metrics
             if step == 0 or (step + 1) % 10 == 0:
                 if world > 1:

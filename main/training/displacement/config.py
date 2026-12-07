@@ -268,6 +268,12 @@ def parser():
     p.add_argument("--device", default="cpu")
     p.add_argument("--epochs", type=int, default=100)
     p.add_argument("--steps-per-epoch", type=int, default=256)
+    p.add_argument(
+        "--prefetch-graphs",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Prepare one CPU graph ahead during backward (default: enabled on CUDA)",
+    )
     p.add_argument("--patches-per-batch", type=int, default=1)
     p.add_argument("--max-graph-nodes", type=int, default=500000)
     p.add_argument("--max-graph-edges", type=int, default=5000000)

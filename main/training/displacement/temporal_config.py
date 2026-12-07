@@ -51,7 +51,10 @@ def parser(stage):
         cli.add_argument("--temporal-layers", type=int, default=2)
         cli.add_argument("--state-dim", type=int, default=16)
         cli.add_argument(
-            "--scan-backend", choices=("parallel", "mamba"), default="parallel"
+            "--scan-backend",
+            choices=("parallel", "mamba"),
+            help="New Stage 2 models use mamba on CUDA and parallel on CPU. "
+            "Resuming uses the checkpoint's original backend.",
         )
         cli.add_argument("--region-attention-heads", type=int, default=0)
         cli.add_argument("--region-attention-width", type=int, default=0)
@@ -183,6 +186,22 @@ def parser(stage):
     )
     cli.add_argument("--fused-adamw", action="store_true")
     return cli
+
+
+def resolve_scan_backend(requested, device, saved_architecture=None):
+    """Choose a new scan implementation or preserve a checkpoint's recurrence backend."""
+    device = torch.device(device)
+    if saved_architecture is None:
+        backend = requested or ("mamba" if device.type == "cuda" else "parallel")
+    else:
+        backend = saved_architecture.get("scan_backend", "parallel")
+        if requested is not None and requested != backend:
+            raise ValueError(
+                f"Checkpoint uses --scan-backend {backend}, requested {requested}"
+            )
+    if backend == "mamba" and device.type != "cuda":
+        raise ValueError("The mamba scan backend requires CUDA")
+    return backend
 
 
 def validate(args, device):

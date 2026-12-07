@@ -2,6 +2,7 @@
 """Additional physical supervision on real training paths and irregular frame times."""
 
 from copy import copy
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -109,9 +110,15 @@ def test_augmented_training_preserves_original_objectives(tmp_path, monkeypatch,
         def loss(settings):
             rng = np.random.default_rng(81)
             if stage == 1:
-                return objective.training_loss(
-                    settings, ae, one, data, case, graph, "cpu", rng
-                )
+                with patch.object(
+                    ae, "prepare_decoder", wraps=ae.prepare_decoder
+                ) as geometry:
+                    result = objective.training_loss(
+                        settings, ae, one, data, case, graph, "cpu", rng
+                    )
+                geometry.assert_called_once()
+                assert all(isinstance(value, float) for value in result[1].values())
+                return result
             return temporal_objective.training_loss(
                 settings,
                 ae,

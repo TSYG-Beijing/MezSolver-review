@@ -19,12 +19,18 @@
 import numpy as np
 
 
-def csr_take(ptr, indices, rows):
-    """Gather CSR rows and rebase the output offsets to zero."""
+def csr_positions(ptr, rows):
+    """Find packed positions once for all arrays sharing these CSR offsets."""
     rows = np.asarray(rows, np.int64)
     sizes = ptr[rows + 1] - ptr[rows]
     out_ptr = np.r_[0, np.cumsum(sizes)].astype(np.int64)
     positions = np.repeat(ptr[rows] - out_ptr[:-1], sizes) + np.arange(out_ptr[-1])
+    return out_ptr, positions
+
+
+def csr_take(ptr, indices, rows):
+    """Gather CSR rows and rebase the output offsets to zero."""
+    out_ptr, positions = csr_positions(ptr, rows)
     return out_ptr, indices[positions]
 
 
@@ -43,8 +49,8 @@ class PartitionGraph:
         for _ in range(self.cfg.halo_hops):
             _, near = csr_take(m["edge_ptr"], m["neighbors"], nodes)
             nodes = np.union1d(nodes, near)
-        ptr, near = csr_take(m["edge_ptr"], m["neighbors"], nodes)
-        _, flags = csr_take(m["edge_ptr"], m["edge_flags"], nodes)
+        ptr, positions = csr_positions(m["edge_ptr"], nodes)
+        near, flags = m["neighbors"][positions], m["edge_flags"][positions]
         target = np.searchsorted(nodes, near)
         keep = target < len(nodes)
         keep[keep] &= nodes[target[keep]] == near[keep]

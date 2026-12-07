@@ -220,3 +220,40 @@ def test_rate_uses_real_dt_joint_mask_and_gradients_at_both_frames(dt):
         rate_loss(
             q, target(q), previous, prev_truth, dt, std, rate_scale_mm_s=float("nan")
         )
+
+
+def test_reference_cache_reuses_edges_across_overlapping_subgraphs(monkeypatch):
+    from displacement.physical_losses import ReferenceEdgeCache
+
+    # Duplicate element incidence, a degenerate edge and a masked wall neighbor.
+    mesh = reference(
+        [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 0], [4, 0, 1]],
+        [(0, 1, 1), (0, 1, 4), (1, 2, 2), (0, 2, 2), (2, 3, 1), (0, 4, 1)],
+    )
+    mesh.mesh["wall"][4] = True
+    graphs = [
+        {"output_nodes": [1, 0]},
+        {"output_nodes": [4, 2, 0, 1, 3]},
+        {"output_nodes": [2, 1, 0]},
+    ]
+    baseline = [bind_physical_edges(mesh, graph, "cpu") for graph in graphs]
+    # With sufficient capacity, only the previously unseen CSR edges need norms.
+    norm = np.linalg.norm
+    rows_computed = []
+
+    def tracked_norm(v, **kwargs):
+        rows_computed.append(len(v))
+        return norm(v, **kwargs)
+
+    monkeypatch.setattr(np.linalg, "norm", tracked_norm)
+    for capacity in (100, 1):  # force hash collisions on the second pass
+        cache = ReferenceEdgeCache(mesh.mesh, max_entries=capacity)
+        for graph, expected in zip(graphs, baseline, strict=True):
+            actual = bind_physical_edges(mesh, graph, "cpu", reference_cache=cache)
+            for a, b in zip(actual, expected, strict=True):
+                torch.testing.assert_close(a, b, atol=0, rtol=0)
+        if capacity == 100:
+            # First graph computed one edge. Of four unique edges requested by
+            # the second, three were new. The final (reordered) graph hit fully.
+            assert rows_computed == [1, 3]
+        rows_computed.clear()

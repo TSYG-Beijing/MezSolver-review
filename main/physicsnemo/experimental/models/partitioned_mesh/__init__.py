@@ -18,10 +18,11 @@
 
 from .correction import DynamicsCorrectionNetwork
 from .one_step import OneStepPredictor
-from .spatial import PartitionAutoencoder
+from .spatial import DecoderContext, PartitionAutoencoder
 from .temporal import TemporalPredictor
 
 __all__ = [
+    "DecoderContext",
     "DynamicsCorrectionNetwork",
     "PartitionAutoencoder",
     "OneStepPredictor",

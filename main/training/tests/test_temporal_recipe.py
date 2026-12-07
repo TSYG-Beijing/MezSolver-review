@@ -296,6 +296,11 @@ def test_three_stage_checkpoint_handoff_and_gradients(tmp_path, monkeypatch):
         )
         for stage, result in ((2, second), (3, third)):
             assert (
+                result["config"]["scan_backend"]
+                == result["dynamics_kwargs"]["scan_backend"]
+                == "parallel"
+            )
+            assert (
                 result["stage"] == stage
                 and result["parent_checkpoint"]["stage"] == stage - 1
             )
@@ -315,6 +320,16 @@ def test_three_stage_checkpoint_handoff_and_gradients(tmp_path, monkeypatch):
                 and history["prediction_circular_assembly_interface_mse"] > 0
             )
             assert (history["reconstruction"] > 0) == (stage == 3)
+        # Resume the completed CPU run: restoring its config and saved backend
+        # must work even when the user leaves the CLI backend unspecified.
+        stage2.initial_checkpoint = None
+        stage2.resume = stage2_dir / "last.pt"
+        stage2.scan_backend = None
+        temporal_training.train(stage2)
+        assert stage2.scan_backend == "parallel"
+        stage2.scan_backend = "mamba"
+        with pytest.raises(ValueError, match="Checkpoint uses --scan-backend parallel"):
+            temporal_training.train(stage2)
         stage3.output = tmp_path / "bad_parent"
         stage3.initial_checkpoint = s1
         with pytest.raises(ValueError, match="Stage 2"):

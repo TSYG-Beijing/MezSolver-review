@@ -40,7 +40,7 @@ from .frame_sampling import focus_frame_mask
 from .objective import VERSION
 from .physical_objective import physical_weights
 from .scan_backend import configure_scan_backend
-from .temporal_config import parser, validate
+from .temporal_config import parser, resolve_scan_backend, validate
 from .temporal_objective import predict_trajectory, sampled_training_loss
 from .training_runtime import (
     atomic_save,
@@ -109,6 +109,11 @@ def load_models(args, data, device):
     expected_stage = args.stage if args.resume else args.stage - 1
     if state.get("stage") != expected_stage:
         raise ValueError(f"Expected a Stage {expected_stage} checkpoint")
+    args.scan_backend = resolve_scan_backend(
+        getattr(args, "scan_backend", None) if args.stage == 2 else None,
+        device,
+        state["dynamics_kwargs"] if expected_stage != 1 else None,
+    )
     ae = PartitionAutoencoder(**state["ae_kwargs"]).to(device)
     ae.load_state_dict(state["ae_state"], strict=True)
     if expected_stage == 1:

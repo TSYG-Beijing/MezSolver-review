@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Regression tests for Stage 1's one-draw sampler lookahead."""
+
+from contextlib import ExitStack
+from copy import deepcopy
+from threading import Event, get_ident
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import torch
+
+import train_stage_1
+from displacement.config import parser
+from displacement.data import PartitionedDisplacementDataset
+from displacement.losses import NoValidTarget
+from displacement.physical_losses import bind_physical_edges
+from displacement.prefetch import Stage1GraphPrefetch
+from make_synthetic_data import generate
+
+
+def test_resumed_prefetch_matches_synchronous_training(tmp_path, monkeypatch):
+    manifest = generate(tmp_path / "data")
+    args = parser().parse_args(
+        [
+            "--manifest",
+            str(manifest),
+            "--output",
+            str(tmp_path / "reference"),
+            "--epochs",
+            "2",
+            "--steps-per-epoch",
+            "3",
+            "--patches-per-batch",
+            "3",
+            "--hidden-dim",
+            "8",
+            "--decoder-hidden-dim",
+            "8",
+            "--coarse-dim",
+            "4",
+            "--fine-dim",
+            "2",
+            "--message-layers",
+            "1",
+            "--decoder-residual-layers",
+            "1",
+            "--deformation-weight",
+            "0.01",
+            "--deformation-rate-weight",
+            "0.01",
+            "--independent-reconstruction-frames",
+            "--cpu-threads",
+            "1",
+            "--no-prefetch-graphs",
+        ]
+    )
+    with torch.random.fork_rng(devices=[]), ExitStack() as stack:
+        stack.callback(torch.set_num_threads, torch.get_num_threads())
+        train_stage_1.train(args)
+        reference = torch.load(args.output / "last.pt", weights_only=True)
+        args.output = tmp_path / "resumed"
+        args.prefetch_graphs = True
+        with monkeypatch.context() as patch:
+
+            def interrupt(out, history):
+                raise InterruptedError("stop after first epoch checkpoint")
+
+            patch.setattr(train_stage_1, "save_history", interrupt)
+            with pytest.raises(InterruptedError, match="first epoch checkpoint"):
+                train_stage_1.train(args)
+        args.resume = args.output / "last.pt"
+        train_stage_1.train(args)
+        resumed = torch.load(args.resume, weights_only=True)
+    for name in ("ae_state", "one_step_state", "optimizer"):
+        torch.testing.assert_close(reference[name], resumed[name], rtol=0, atol=0)
+    for a, b in zip(reference["ddp_rank_rng"], resumed["ddp_rank_rng"], strict=True):
+        assert a["numpy_rng"] == b["numpy_rng"]
+        assert torch.equal(a["torch_rng"], b["torch_rng"])
+    for a, b in zip(reference["ddp_history"], resumed["ddp_history"], strict=True):
+        for key in a.keys() - {"training_seconds", "validation_seconds", "seconds"}:
+            assert a[key] == b[key]
+
+
+def test_prefetch_preserves_sampler_retries_geometry_and_epoch_rng(
+    tmp_path, monkeypatch
+):
+    from displacement import objective
+
+    manifest = generate(tmp_path / "case")
+    args = SimpleNamespace(
+        circular_assembly_sampling_prob=0.4,
+        patches_per_batch=8,
+        deformation_weight=0.2,
+        precision="fp32",
+    )
+
+    def run(enabled):
+        calls = []
+        saw_prepared = False
+        rng = np.random.default_rng(103)
+        states = []
+        with ExitStack() as stack:
+            data = stack.enter_context(PartitionedDisplacementDataset(manifest))
+            data.enable_circular_assemblies(manifest.parent / "wheels.npz")
+            candidates = np.arange(data.patch_count)
+            prefetch = (
+                stack.enter_context(Stage1GraphPrefetch(args, data, candidates, rng))
+                if enabled
+                else None
+            )
+
+            def loss(
+                args,
+                ae,
+                one,
+                data,
+                case,
+                graph,
+                device,
+                rng,
+                *,
+                prepared_edges,
+                device_metrics,
+            ):
+                nonlocal saw_prepared
+                frame = int(rng.integers(1, len(data.times[data.case_index[case]])))
+                target = data.attach(case, frame, graph)["target"]
+                calls.append(
+                    (case, graph["output_nodes"].tobytes(), frame, target.tobytes())
+                )
+                if prepared_edges is not None:
+                    saw_prepared = True
+                    reference = bind_physical_edges(data, graph, "cpu")
+                    for before, after in zip(
+                        reference, prepared_edges.to("cpu"), strict=True
+                    ):
+                        torch.testing.assert_close(before, after, rtol=0, atol=0)
+                # The consumed frame draw on a rejected sample must not be rolled back.
+                if len(calls) % 3 == 2:
+                    raise NoValidTarget("test retry")
+                return frame
+
+            monkeypatch.setattr(objective, "training_loss", loss)
+            for _ in range(2):
+                for step in range(3):
+                    objective.sampled_training_loss(
+                        args,
+                        None,
+                        None,
+                        data,
+                        candidates,
+                        torch.device("cpu"),
+                        rng,
+                        prefetch=prefetch,
+                    )
+                    if prefetch is not None and step < 2:
+                        state = deepcopy(rng.bit_generator.state)
+                        prefetch.submit()
+                        assert rng.bit_generator.state == state
+                states.append(deepcopy(rng.bit_generator.state))
+        assert saw_prepared == enabled
+        return calls, states
+
+    assert run(True) == run(False)
+
+
+def test_worker_lifetime_bound_and_unconsumed_rng():
+    started = Event()
+    release = Event()
+    finished = Event()
+    owner = get_ident()
+    rng = np.random.default_rng(17)
+    initial = deepcopy(rng.bit_generator.state)
+
+    def training_patches(case):
+        assert get_ident() != owner
+        started.set()
+        assert release.wait(10)
+        finished.set()
+        return []
+
+    data = SimpleNamespace(case_ids=["one"], training_patches=training_patches)
+    with pytest.raises(ValueError, match="stop"):
+        with Stage1GraphPrefetch(None, data, np.arange(1), rng) as p:
+            p.submit()
+            try:
+                assert started.wait(10)
+                with pytest.raises(RuntimeError, match="pending"):
+                    p.submit()
+                raise ValueError("stop")
+            finally:
+                release.set()
+    assert finished.is_set()
+    assert rng.bit_generator.state == initial

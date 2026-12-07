@@ -228,6 +228,17 @@ def check_stage(phase, out, manifest_path, manifest, signature, workers):
         == read(out / "verification/handoff_statistics.json")["statistics"],
         "Latent statistics file changed after fitting",
     )
+    backend = best["dynamics_kwargs"].get("scan_backend", "parallel")
+    expected_backend = (
+        cfg.get("scan_backend", "parallel")
+        if stage == 2
+        else previous_best["dynamics_kwargs"].get("scan_backend", "parallel")
+    )
+    require(
+        backend in {"mamba", "parallel"} and backend == expected_backend,
+        "Temporal checkpoint scan backend differs from its Stage 2 configuration",
+    )
+    result["scan_backend"] = backend
     if stage == 3:
         require(
             cfg["unfreeze"] == "all"

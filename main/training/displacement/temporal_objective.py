@@ -93,15 +93,19 @@ def predict_trajectory(
         data.trajectory_time_scale(case),
         initial["region_in_degree"],
     )
-    spatial = ae.prepare_decoder(initial)
-    indexes = range(len(times)) if frames is None else frames
-    fields = [
-        initial["q"][initial["decode_index"]]
-        if frame == 0
-        else ae.decode(initial, latents[frame], spatial=spatial)
-        for frame in indexes
-    ]
-    predictions = torch.stack(fields)
+    indexes = list(range(len(times)) if frames is None else frames)
+    query_frames = [frame for frame in indexes if frame != 0]
+    if query_frames:
+        predictions = ae.decode_frames(initial, latents[query_frames])
+    if len(query_frames) != len(indexes):
+        # Preserve the prescribed initial observation and caller's frame order.
+        initial_field = initial["q"][initial["decode_index"]]
+        decoded = iter(predictions.unbind()) if query_frames else iter(())
+        predictions = torch.stack(
+            [next(decoded) if frame != 0 else initial_field for frame in indexes]
+        )
+    elif not indexes:
+        raise ValueError("At least one output frame is required")
     if correction is not None:
         from .dynamics_correction import apply_dynamics_correction
 

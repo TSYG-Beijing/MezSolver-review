@@ -41,11 +41,17 @@ statistics() {
         --checkpoint "$output/spatial/best.pt" --output "$output/latent_statistics.pt"
 }
 trajectory() {
+    local backend=${SCAN_BACKEND:-mamba} width=192 state_dim=32
+    case "$backend" in
+        mamba) "$python" "$example/displacement/scan_backend.py" --width "$width" --state-dim "$state_dim" --frames 31 ;;
+        parallel) ;;
+        *) echo "SCAN_BACKEND must be mamba or parallel." >&2; return 2 ;;
+    esac
     "${runner[@]}" "$example/train_stage_2.py" "${temporal[@]}" --epochs 900 \
         --val-patch-ids-file "$assets/validation_patches.json" \
         --initial-checkpoint "$output/spatial/best.pt" --output "$output/trajectory" \
-        --hidden-dim 192 --state-dim 32 --temporal-layers 4 --spatial-layers 2 \
-        --region-attention-heads 4 --region-attention-width 64 --scan-backend parallel \
+        --hidden-dim "$width" --state-dim "$state_dim" --temporal-layers 4 --spatial-layers 2 \
+        --region-attention-heads 4 --region-attention-width 64 --scan-backend "$backend" \
         --dynamic-region-exchange --kinematic-residual --learning-rate 0.0001 --min-learning-rate 0.000001
 }
 joint() {
