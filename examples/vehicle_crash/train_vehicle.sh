@@ -14,12 +14,12 @@ phase=${1:-all}
 output=${OUTPUT_DIR:-"$repo/runs/vehicle_crash"}
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-4}
 export OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1}
-physics=(--deformation-weight 0.01 --deformation-rate-weight 0.01
+physics=(--deformation-rate-weight 0.01
     --spatial-gradient-weight 0.005 --rate-scale-mm-s 10000)
 frame_sampling=(--focus-window-ms 110 150 --focus-frame-fraction 0.5)
 runner=("$python" -m torch.distributed.run --standalone --nnodes=1 "--nproc-per-node=$workers")
 inputs=("${physics[@]}" --manifest "$manifest" --circular-assembly-groups "$assets/wheel_training_groups.npz")
-temporal=("${inputs[@]}" --device cuda --steps-per-epoch 256 --seed 42
+temporal=("${inputs[@]}" --deformation-weight 0.01 --device cuda --steps-per-epoch 256 --seed 42
     --frames-per-step 4 "${frame_sampling[@]}"
     --patches-per-batch 2 --eval-patches-per-batch 8 --val-max-cases 12 --val-max-frames 5
     --precision bf16 --matmul-precision highest --fused-adamw
@@ -34,6 +34,7 @@ temporal=("${inputs[@]}" --device cuda --steps-per-epoch 256 --seed 42
 
 spatial() {
     "${runner[@]}" "$example/train_stage_1.py" --preset circular-assembly-supervised "${inputs[@]}" \
+        --deformation-weight 0.0001 \
         --val-patch-ids-file "$assets/validation_patches.json" --output "$output/spatial"
 }
 statistics() {

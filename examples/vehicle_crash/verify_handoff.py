@@ -144,6 +144,18 @@ def check_stage(phase, out, manifest_path, manifest, signature, workers):
         and comparable == saved_config,
         "Checkpoint, config and current manifest do not agree",
     )
+    best_sha = sha(dest / "best.pt")
+    deformation_weight = 0.0001 if stage == 1 else 0.01
+    if stage == 1 and cfg["deformation_weight"] == 0.01:
+        # A completed spatial run can supply latent statistics after a recipe update.
+        receipt_path = out / "verification" / "handoff_spatial.json"
+        receipt = read(receipt_path) if receipt_path.is_file() else {}
+        if (
+            receipt.get("phase") == phase
+            and receipt.get("manifest_signature") == signature
+            and receipt.get("best_sha256") == best_sha
+        ):
+            deformation_weight = 0.01
     require(
         (
             cfg["deformation_weight"],
@@ -151,8 +163,8 @@ def check_stage(phase, out, manifest_path, manifest, signature, workers):
             cfg["spatial_gradient_weight"],
             cfg["rate_scale_mm_s"],
         )
-        == (0.01, 0.01, 0.005, 10000.0),
-        "Unexpected physics supervision weights or velocity scale",
+        == (deformation_weight, 0.01, 0.005, 10000.0),
+        f"Unexpected {phase} physics supervision weights or velocity scale",
     )
     loss = cfg["node_loss"]
     require(
@@ -180,7 +192,7 @@ def check_stage(phase, out, manifest_path, manifest, signature, workers):
         "epochs": epochs,
         "best_epoch": best["epoch"],
         "best_score": done["best_score"],
-        "best_sha256": sha(dest / "best.pt"),
+        "best_sha256": best_sha,
         "node_loss": loss["node_loss"],
         "ddp_world_size": workers,
     }

@@ -55,7 +55,7 @@ source revision, rank count, configuration and backend. The launcher verifies th
 
 The displacement objective uses standard-deviation-normalized MSE for U1 and RMS-normalized Smooth L1 (beta 0.5) for U2 and U3. It retains inverse-region-size weighting and material weights (both powers 1), wheel interior and interface weights of 0.2 and 0.1, a temporal seam gradient weight of 0.005 and a joint penetration weight of 0.01. Checkpoint selection includes the wheel validation panel with weight 0.1.
 
-All three stages also supervise the deformation gradient tensor with weight 0.01, nodal displacement rate with weight 0.01 and the directional displacement gradient along real mesh edges with weight 0.005. The tensor compares predicted and simulated `F = I + grad_X u` using a local least-squares fit in reference coordinates on the geometrically observable directions. The displacement-rate term uses physical frame intervals and a velocity scale of 10,000 mm/s. The edge gradient measures displacement change per reference edge length. These terms supplement the wheel, seam and contact supervision.
+Stage 1 uses a deformation gradient tensor weight of 0.0001. Stages 2 and 3 use 0.01. All three stages use a nodal displacement rate weight of 0.01 and an edge displacement gradient weight of 0.005. The tensor compares predicted and simulated `F = I + grad_X u` using a local least-squares fit in reference coordinates on the geometrically observable directions. The displacement-rate term uses physical frame intervals and a velocity scale of 10,000 mm/s. The edge gradient measures displacement change per reference edge length. These terms supplement the wheel, seam and contact supervision.
 
 ## Evaluate
 
