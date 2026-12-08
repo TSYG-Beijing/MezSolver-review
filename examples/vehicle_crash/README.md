@@ -34,11 +34,31 @@ python main/training/displacement/scan_backend.py --width 192 --state-dim 32 --f
 
 ## Train
 
-Run from the repository root with a fresh output directory. The default uses eight local GPU ranks. Set `GPUS` to the number of visible devices to use. A change in rank count changes the effective batch size.
+Run from the repository root with a fresh output directory. `GPUS` is the number of GPUs **per node**. The default is one node with eight GPUs. A change in the total rank count changes the effective batch size.
 
 ```bash
 GPUS=8 OUTPUT_DIR="$PWD/runs/vehicle_crash" bash examples/vehicle_crash/train_vehicle.sh
 ```
+
+For **one node with 16 GPUs**, run the distributed check and then start training in the same shell.
+
+```bash
+export NNODES=1 GPUS=16 OUTPUT_DIR="$PWD/runs/vehicle_1x16"
+bash examples/vehicle_crash/train_vehicle.sh check
+bash examples/vehicle_crash/train_vehicle.sh all
+```
+
+For **two nodes with eight GPUs each**, use the same repository revision, CUDA environment and absolute paths to the partition, trajectories and output on both nodes. The output directory must be shared so every rank can read the selected checkpoints and latent statistics. Run the block below on **both nodes**, setting `NODE_RANK=0` on the first and `NODE_RANK=1` on the second. Set `MASTER_ADDR` to the first node's address on the network joining the two machines. For the full Mamba recipe, reserve 13 consecutive TCP rendezvous ports starting at `MASTER_PORT` (29500–29512 in this example). The standalone `check` uses the first two. Both nodes also need peer connectivity for Gloo and NCCL.
+
+```bash
+export NNODES=2 GPUS=8 NODE_RANK=0  # use NODE_RANK=1 on the second node
+export MASTER_ADDR=node0.example.org MASTER_PORT=29500
+export OUTPUT_DIR=/shared/runs/vehicle_2x8
+bash examples/vehicle_crash/train_vehicle.sh check
+bash examples/vehicle_crash/train_vehicle.sh all
+```
+
+The input handoff receipt records the global rank count in `requested_workers`, the per-node request in `requested_local_workers`, and the number of CUDA devices visible to the verifier in `visible_gpus`. Completed stages are checked against the global rank count. For both 16-rank layouts, start a fresh run. Resuming an existing eight-rank checkpoint within the same stage requires eight ranks and its original rank-local RNG states.
 
 | Phase | Training | Artifact passed to the next phase |
 | --- | --- | --- |

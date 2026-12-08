@@ -10,6 +10,9 @@ assets="$vehicle/assets"
 manifest="$vehicle/manifest.json"
 python=${PYTHON:-python}
 workers=${GPUS:-8}
+nodes=${NNODES:-1}
+node_rank=${NODE_RANK:-0}
+next_port=${MASTER_PORT:-29500}
 phase=${1:-all}
 output=${OUTPUT_DIR:-"$repo/runs/vehicle_crash"}
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-4}
@@ -17,7 +20,6 @@ export OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1}
 physics=(--deformation-rate-weight 0.01
     --spatial-gradient-weight 0.005 --rate-scale-mm-s 10000)
 frame_sampling=(--focus-window-ms 110 150 --focus-frame-fraction 0.5)
-runner=("$python" -m torch.distributed.run --standalone --nnodes=1 "--nproc-per-node=$workers")
 inputs=("${physics[@]}" --manifest "$manifest" --circular-assembly-groups "$assets/wheel_training_groups.npz")
 temporal=("${inputs[@]}" --deformation-weight 0.01 --device cuda --steps-per-epoch 256 --seed 42
     --frames-per-step 4 "${frame_sampling[@]}"
@@ -32,23 +34,44 @@ temporal=("${inputs[@]}" --deformation-weight 0.01 --device cuda --steps-per-epo
     --latent-weight 0.05 --latent-var-normalize --latent-stats "$output/latent_statistics.pt"
     --latent-var-floor 0.02 --latent-late-power 1)
 
+die() { echo "$*" >&2; exit 2; }
+
+run_ranks() {
+    local per_node=$1
+    shift
+    local rendezvous=(--standalone --nnodes=1)
+    if (( nodes > 1 )); then
+        rendezvous=("--nnodes=$nodes" "--node-rank=$node_rank" "--master-addr=$MASTER_ADDR" "--master-port=$next_port")
+        next_port=$((next_port + 1))
+    fi
+    "$python" -m torch.distributed.run "${rendezvous[@]}" "--nproc-per-node=$per_node" "$@"
+}
+
+control() {
+    local scope=$1
+    shift
+    if (( nodes == 1 )); then
+        "$@"
+    else
+        run_ranks 1 "$root/node_tasks.py" "$scope" "$@"
+    fi
+}
+
 spatial() {
-    "${runner[@]}" "$example/train_stage_1.py" --preset circular-assembly-supervised "${inputs[@]}" \
+    run_ranks "$workers" "$example/train_stage_1.py" --preset circular-assembly-supervised "${inputs[@]}" \
         --deformation-weight 0.0001 \
         --val-patch-ids-file "$assets/validation_patches.json" --output "$output/spatial"
 }
 statistics() {
-    "$python" "$example/fit_latent_statistics.py" --manifest "$manifest" --device cuda \
+    control leader "$python" "$example/fit_latent_statistics.py" --manifest "$manifest" --device cuda \
         --checkpoint "$output/spatial/best.pt" --output "$output/latent_statistics.pt"
 }
 trajectory() {
     local backend=${SCAN_BACKEND:-mamba} width=192 state_dim=32
-    case "$backend" in
-        mamba) "$python" "$example/displacement/scan_backend.py" --width "$width" --state-dim "$state_dim" --frames 31 ;;
-        parallel) ;;
-        *) echo "SCAN_BACKEND must be mamba or parallel." >&2; return 2 ;;
-    esac
-    "${runner[@]}" "$example/train_stage_2.py" "${temporal[@]}" --epochs 900 \
+    if [[ $backend == mamba ]]; then
+        control each "$python" "$example/displacement/scan_backend.py" --width "$width" --state-dim "$state_dim" --frames 31
+    fi
+    run_ranks "$workers" "$example/train_stage_2.py" "${temporal[@]}" --epochs 900 \
         --val-patch-ids-file "$assets/validation_patches.json" \
         --initial-checkpoint "$output/spatial/best.pt" --output "$output/trajectory" \
         --hidden-dim "$width" --state-dim "$state_dim" --temporal-layers 4 --spatial-layers 2 \
@@ -56,7 +79,7 @@ trajectory() {
         --dynamic-region-exchange --kinematic-residual --learning-rate 0.0001 --min-learning-rate 0.000001
 }
 joint() {
-    "${runner[@]}" "$example/train_stage_3.py" "${temporal[@]}" --epochs 200 \
+    run_ranks "$workers" "$example/train_stage_3.py" "${temporal[@]}" --epochs 200 \
         --val-patch-ids-file "$assets/joint_validation_patches.json" \
         --initial-checkpoint "$output/trajectory/best.pt" --output "$output/joint" \
         --unfreeze all --learning-rate 0.00005 --min-learning-rate 0.000001 \
@@ -64,23 +87,56 @@ joint() {
         --contact-batch-fraction 0.15 --penetration-weight 0.01
 }
 case "$phase" in
+    check) phases=() ;;
     all) phases=(spatial statistics trajectory joint) ;;
     spatial|statistics|trajectory|joint) phases=("$phase") ;;
-    *) echo "Usage: bash train_vehicle.sh [all|spatial|statistics|trajectory|joint]" >&2; exit 2 ;;
+    *) die "Usage: bash train_vehicle.sh [all|check|spatial|statistics|trajectory|joint]" ;;
 esac
-if ! [[ $workers =~ ^[1-9][0-9]*$ ]]; then
-    echo "GPUS must be a positive integer." >&2; exit 2
+(( $# <= 1 )) || die "Expected at most one phase argument."
+[[ $workers =~ ^[1-9][0-9]*$ && $nodes =~ ^[1-9][0-9]*$ ]] || die "GPUS and NNODES must be positive integers."
+[[ $node_rank =~ ^(0|[1-9][0-9]*)$ ]] && (( node_rank < nodes )) || die "NODE_RANK must be between 0 and NNODES-1."
+world=$((nodes * workers))
+# Four preflight calls, then one operation and one handoff for each phase.
+launches=$((4 + 2 * ${#phases[@]}))
+case "$phase" in
+    check) launches=2 ;;
+    statistics|trajectory|joint) launches=$((launches + 1)) ;; # prerequisite handoff
+esac
+if [[ $phase == trajectory || $phase == all ]]; then
+    case ${SCAN_BACKEND:-mamba} in
+        mamba) launches=$((launches + 1)) ;;
+        parallel) ;;
+        *) die "SCAN_BACKEND must be mamba or parallel." ;;
+    esac
 fi
+if (( nodes > 1 )); then
+    [[ -n ${NODE_RANK:-} && -n ${MASTER_ADDR:-} ]] || die "Set NODE_RANK and MASTER_ADDR on every node."
+    [[ $next_port =~ ^[1-9][0-9]{0,4}$ ]] && (( next_port + launches - 1 <= 65535 )) \
+        || die "MASTER_PORT must start a range of $launches consecutive TCP ports within 1..65535."
+fi
+
+control each "$python" "$root/node_tasks.py" check-gpus "$workers"
+if [[ $phase == check ]]; then
+    run_ranks "$workers" "$root/node_tasks.py" check-nccl
+    exit 0
+fi
+
+destinations=()
 for step in "${phases[@]}"; do
     dest="$output/$step"
     if [[ $step == statistics ]]; then dest="$output/latent_statistics.pt"; fi
-    if [[ -e "$dest" ]]; then
-        echo "Output already exists: $dest. Use a fresh OUTPUT_DIR for a new run." >&2; exit 2
-    fi
+    destinations+=("$dest")
 done
-"$python" "$vehicle/verify_partition.py"
+control leader bash -c '
+    for dest do
+        if [[ -e $dest || -L $dest ]]; then
+            echo "Output already exists: $dest. Use a fresh OUTPUT_DIR for a new run." >&2
+            exit 2
+        fi
+    done' bash "${destinations[@]}"
+control leader "$python" "$vehicle/verify_partition.py"
 verify_phase() {
-    "$python" "$root/verify_handoff.py" "$vehicle" "$output" "$1" --workers "$workers"
+    control leader "$python" "$root/verify_handoff.py" "$vehicle" "$output" "$1" --workers "$world" --local-workers "$workers"
 }
 verify_phase inputs
 for step in "${phases[@]}"; do

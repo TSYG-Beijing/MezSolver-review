@@ -34,10 +34,15 @@ def checkpoint(path):
     return torch.load(path, map_location="cpu", weights_only=True, mmap=True)
 
 
-def check_inputs(vehicle, manifest, workers):
+def check_inputs(vehicle, manifest, workers, local_workers=None):
+    local_workers = workers if local_workers is None else local_workers
     require(
-        torch.cuda.is_available() and torch.cuda.device_count() >= workers,
-        f"Requested {workers} ranks, found {torch.cuda.device_count()} visible CUDA devices",
+        1 <= local_workers <= workers, "Expected 1 <= local workers <= global workers"
+    )
+    visible_gpus = torch.cuda.device_count()
+    require(
+        torch.cuda.is_available() and visible_gpus >= local_workers,
+        f"Requested {local_workers} ranks on this node, found {visible_gpus} visible CUDA devices",
     )
     splits = manifest["splits"]
     ids = manifest["case_ids"]
@@ -57,8 +62,9 @@ def check_inputs(vehicle, manifest, workers):
     ]
     require(not missing, f"Missing Toyota files: {missing}")
     return {
-        "visible_gpus": torch.cuda.device_count(),
+        "visible_gpus": visible_gpus,
         "requested_workers": workers,
+        "requested_local_workers": local_workers,
         "dataset": str(data),
         "data_files": len(required),
     }
@@ -262,7 +268,7 @@ def check_stage(phase, out, manifest_path, manifest, signature, workers):
     return result
 
 
-def verify(vehicle, out, phase, workers):
+def verify(vehicle, out, phase, workers, local_workers=None):
     path = (vehicle / "manifest.json").resolve()
     out = out.resolve()
     manifest = read(path)
@@ -277,7 +283,7 @@ def verify(vehicle, out, phase, workers):
         "Expected the 5,055-region whole-part mesh",
     )
     if phase == "inputs":
-        details = check_inputs(path.parent, manifest, workers)
+        details = check_inputs(path.parent, manifest, workers, local_workers)
     elif phase == "statistics":
         details = {"statistics": check_stats(out, manifest, signature)}
     else:
@@ -296,9 +302,22 @@ if __name__ == "__main__":
     parser.add_argument("vehicle_partition", type=Path)
     parser.add_argument("output_dir", type=Path)
     parser.add_argument("phase", choices=["inputs", "statistics", *STAGES])
-    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument(
+        "--workers", type=int, default=8, help="Global training rank count"
+    )
+    parser.add_argument(
+        "--local-workers",
+        type=int,
+        help="Ranks on this node for the input check (default: --workers)",
+    )
     args = parser.parse_args()
-    report = verify(args.vehicle_partition, args.output_dir, args.phase, args.workers)
+    report = verify(
+        args.vehicle_partition,
+        args.output_dir,
+        args.phase,
+        args.workers,
+        args.local_workers,
+    )
     target = args.output_dir / "verification" / f"handoff_{args.phase}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(".tmp")
