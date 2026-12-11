@@ -1,0 +1,754 @@
+[
+  {
+    "group": "其他连接件、安全气帘支架与未归属",
+    "original": "其他与未归属",
+    "positive_pids": 7,
+    "includes_unassigned": true,
+    "nodes": 8613,
+    "examples": [
+      {
+        "pid": 2000486,
+        "name": "639_BeamSpotWelds"
+      },
+      {
+        "pid": 2000263,
+        "name": "80_crowbarbrkt"
+      },
+      {
+        "pid": 2000963,
+        "name": "FrtLeftCurtAB_Brckt1"
+      }
+    ]
+  },
+  {
+    "group": "行李厢盖及框架",
+    "original": "前舱盖、翼子板与行李厢",
+    "positive_pids": 9,
+    "includes_unassigned": false,
+    "nodes": 43634,
+    "examples": [
+      {
+        "pid": 2000327,
+        "name": "257_trunkouter"
+      },
+      {
+        "pid": 2000147,
+        "name": "286_trunkframeuppermiddle"
+      },
+      {
+        "pid": 2000328,
+        "name": "258_trunkinner"
+      }
+    ]
+  },
+  {
+    "group": "前舱盖与翼子板",
+    "original": "前舱盖、翼子板与行李厢",
+    "positive_pids": 14,
+    "includes_unassigned": false,
+    "nodes": 24801,
+    "examples": [
+      {
+        "pid": 2000100,
+        "name": "85_hoodinner"
+      },
+      {
+        "pid": 2000190,
+        "name": "1_hood"
+      },
+      {
+        "pid": 2000191,
+        "name": "3_fenderleft"
+      }
+    ]
+  },
+  {
+    "group": "排气系统与燃油箱",
+    "original": "燃油、动力与排气",
+    "positive_pids": 13,
+    "includes_unassigned": false,
+    "nodes": 28805,
+    "examples": [
+      {
+        "pid": 2000912,
+        "name": "905_gastank"
+      },
+      {
+        "pid": 2000920,
+        "name": "893_exhaust"
+      },
+      {
+        "pid": 2000878,
+        "name": "894_exhaustcontainer"
+      }
+    ]
+  },
+  {
+    "group": "动力总成悬置及支架",
+    "original": "燃油、动力与排气",
+    "positive_pids": 35,
+    "includes_unassigned": false,
+    "nodes": 7607,
+    "examples": [
+      {
+        "pid": 2000385,
+        "name": "432_enginemountrightmain"
+      },
+      {
+        "pid": 2000006,
+        "name": "395_enginemountrightblock"
+      },
+      {
+        "pid": 2000389,
+        "name": "390_enginemountbracket"
+      }
+    ]
+  },
+  {
+    "group": "发动机、传动与进气附件",
+    "original": "燃油、动力与排气",
+    "positive_pids": 12,
+    "includes_unassigned": false,
+    "nodes": 20551,
+    "examples": [
+      {
+        "pid": 2000382,
+        "name": "195_enginetransmission"
+      },
+      {
+        "pid": 2000515,
+        "name": "638_intakemanifold"
+      },
+      {
+        "pid": 2000383,
+        "name": "190_alternator"
+      }
+    ]
+  },
+  {
+    "group": "前后保险杠及支架",
+    "original": "前后保险杠",
+    "positive_pids": 13,
+    "includes_unassigned": false,
+    "nodes": 52639,
+    "examples": [
+      {
+        "pid": 2000003,
+        "name": "2_bumperplastic"
+      },
+      {
+        "pid": 2000037,
+        "name": "47_bumperplasticrear"
+      },
+      {
+        "pid": 2000088,
+        "name": "63_bumperrearsteel"
+      }
+    ]
+  },
+  {
+    "group": "副车架及连接件",
+    "original": "悬架、副车架与制动",
+    "positive_pids": 16,
+    "includes_unassigned": false,
+    "nodes": 14091,
+    "examples": [
+      {
+        "pid": 2000333,
+        "name": "302_subramebottom"
+      },
+      {
+        "pid": 2000335,
+        "name": "305_subframetop"
+      },
+      {
+        "pid": 2000329,
+        "name": "299_subframeconnector2"
+      }
+    ]
+  },
+  {
+    "group": "制动鼓、助力器与驻车机构",
+    "original": "悬架、副车架与制动",
+    "positive_pids": 11,
+    "includes_unassigned": false,
+    "nodes": 8290,
+    "examples": [
+      {
+        "pid": 2000546,
+        "name": "653_brakebooster"
+      },
+      {
+        "pid": 2000066,
+        "name": "397_drumrearleft"
+      },
+      {
+        "pid": 2000369,
+        "name": "527_drumrearright"
+      }
+    ]
+  },
+  {
+    "group": "后悬架、后桥及后减振器",
+    "original": "悬架、副车架与制动",
+    "positive_pids": 29,
+    "includes_unassigned": false,
+    "nodes": 19019,
+    "examples": [
+      {
+        "pid": 2000069,
+        "name": "402_suspensionrearaxel"
+      },
+      {
+        "pid": 2000373,
+        "name": "532_suspensionreararmL"
+      },
+      {
+        "pid": 2000070,
+        "name": "403_suspensionreararmR"
+      }
+    ]
+  },
+  {
+    "group": "前悬架、减振塔与稳定杆",
+    "original": "悬架、副车架与制动",
+    "positive_pids": 47,
+    "includes_unassigned": false,
+    "nodes": 26302,
+    "examples": [
+      {
+        "pid": 2000009,
+        "name": "181_shockhousingmainR"
+      },
+      {
+        "pid": 2000160,
+        "name": "168_housingsupportfrontR"
+      },
+      {
+        "pid": 2000159,
+        "name": "167_housingsupportfront"
+      }
+    ]
+  },
+  {
+    "group": "后地板、行李厢地板及横梁",
+    "original": "地板、通道与横梁",
+    "positive_pids": 31,
+    "includes_unassigned": false,
+    "nodes": 63963,
+    "examples": [
+      {
+        "pid": 2000256,
+        "name": "124_trunkfloor"
+      },
+      {
+        "pid": 2000251,
+        "name": "143_floorrear"
+      },
+      {
+        "pid": 2000230,
+        "name": "272_floorrearrail"
+      }
+    ]
+  },
+  {
+    "group": "前中地板、中央通道及横梁",
+    "original": "地板、通道与横梁",
+    "positive_pids": 30,
+    "includes_unassigned": false,
+    "nodes": 71196,
+    "examples": [
+      {
+        "pid": 2000239,
+        "name": "259_floortunnel"
+      },
+      {
+        "pid": 2000198,
+        "name": "133_floorleft1"
+      },
+      {
+        "pid": 2000203,
+        "name": "128_floorRight"
+      }
+    ]
+  },
+  {
+    "group": "车窗玻璃及胶层",
+    "original": "车窗玻璃及胶层",
+    "positive_pids": 9,
+    "includes_unassigned": false,
+    "nodes": 35913,
+    "examples": [
+      {
+        "pid": 2000023,
+        "name": "125_windshield"
+      },
+      {
+        "pid": 2000062,
+        "name": "45_windshieldrear"
+      },
+      {
+        "pid": 2000977,
+        "name": "Windshield_Adhesive"
+      }
+    ]
+  },
+  {
+    "group": "前围板及上部托盘",
+    "original": "纵梁、前围与车架",
+    "positive_pids": 22,
+    "includes_unassigned": false,
+    "nodes": 32263,
+    "examples": [
+      {
+        "pid": 2000172,
+        "name": "196_firewall"
+      },
+      {
+        "pid": 2000114,
+        "name": "650_firewalltray"
+      },
+      {
+        "pid": 2000175,
+        "name": "377_firewalltraymain"
+      }
+    ]
+  },
+  {
+    "group": "车身纵梁、前端框架及拖钩",
+    "original": "纵梁、前围与车架",
+    "positive_pids": 49,
+    "includes_unassigned": false,
+    "nodes": 31625,
+    "examples": [
+      {
+        "pid": 2000164,
+        "name": "186_railinnerRight"
+      },
+      {
+        "pid": 2000166,
+        "name": "184_railinner"
+      },
+      {
+        "pid": 2000168,
+        "name": "187_railouter"
+      }
+    ]
+  },
+  {
+    "group": "顶盖、顶边梁及顶横梁",
+    "original": "车身侧围、顶盖与后围",
+    "positive_pids": 19,
+    "includes_unassigned": false,
+    "nodes": 46334,
+    "examples": [
+      {
+        "pid": 2000103,
+        "name": "90_roof"
+      },
+      {
+        "pid": 2000107,
+        "name": "98_roofrailbpillar2"
+      },
+      {
+        "pid": 2000217,
+        "name": "320_rearroofxmember"
+      }
+    ]
+  },
+  {
+    "group": "车身 A、B、C 柱与加强件",
+    "original": "车身侧围、顶盖与后围",
+    "positive_pids": 34,
+    "includes_unassigned": false,
+    "nodes": 50766,
+    "examples": [
+      {
+        "pid": 2000093,
+        "name": "74_bpillarinner"
+      },
+      {
+        "pid": 2000187,
+        "name": "233_bpillarupperinternal"
+      },
+      {
+        "pid": 2000311,
+        "name": "494_bpillarupperinternalR"
+      }
+    ]
+  },
+  {
+    "group": "侧围外板与门槛梁",
+    "original": "车身侧围、顶盖与后围",
+    "positive_pids": 18,
+    "includes_unassigned": false,
+    "nodes": 108602,
+    "examples": [
+      {
+        "pid": 2000319,
+        "name": "455_sidepanelR"
+      },
+      {
+        "pid": 2000173,
+        "name": "59_sidepanel"
+      },
+      {
+        "pid": 2000313,
+        "name": "460_rockerpanelR"
+      }
+    ]
+  },
+  {
+    "group": "后围、轮罩及其支撑",
+    "original": "车身侧围、顶盖与后围",
+    "positive_pids": 18,
+    "includes_unassigned": false,
+    "nodes": 42734,
+    "examples": [
+      {
+        "pid": 2000087,
+        "name": "58_ rearpanel"
+      },
+      {
+        "pid": 2000189,
+        "name": "251_wheelwellrearouter"
+      },
+      {
+        "pid": 2000292,
+        "name": "485_wheelwellrearouterR"
+      }
+    ]
+  },
+  {
+    "group": "车轮与轮胎",
+    "original": "车轮与轮胎",
+    "positive_pids": 20,
+    "includes_unassigned": false,
+    "nodes": 46387,
+    "examples": [
+      {
+        "pid": 2000210,
+        "name": "410_tirefrontrim"
+      },
+      {
+        "pid": 2000361,
+        "name": "522_tirerearrimleft"
+      },
+      {
+        "pid": 2000364,
+        "name": "525_tirerearrimright"
+      }
+    ]
+  },
+  {
+    "group": "散热器、风扇与冷却框架",
+    "original": "冷却、电器与灯具",
+    "positive_pids": 23,
+    "includes_unassigned": false,
+    "nodes": 25182,
+    "examples": [
+      {
+        "pid": 2000357,
+        "name": "452_radiatorfancover"
+      },
+      {
+        "pid": 2000061,
+        "name": "48_radiatorframebottom"
+      },
+      {
+        "pid": 2000063,
+        "name": "447_radiator"
+      }
+    ]
+  },
+  {
+    "group": "灯具、电器与洗涤装置",
+    "original": "冷却、电器与灯具",
+    "positive_pids": 15,
+    "includes_unassigned": false,
+    "nodes": 17561,
+    "examples": [
+      {
+        "pid": 2000526,
+        "name": "811_windshieldwashingercontainer"
+      },
+      {
+        "pid": 2000921,
+        "name": "892_headlight2"
+      },
+      {
+        "pid": 2000864,
+        "name": "headlight2l"
+      }
+    ]
+  },
+  {
+    "group": "座椅安装、滑轨调节与安全带支架",
+    "original": "座椅骨架与安装件",
+    "positive_pids": 32,
+    "includes_unassigned": false,
+    "nodes": 8899,
+    "examples": [
+      {
+        "pid": 2000670,
+        "name": "758_seatfrontslide"
+      },
+      {
+        "pid": 2000685,
+        "name": "784_seatfrontslide2"
+      },
+      {
+        "pid": 2000669,
+        "name": "761_seatfrontgliderinner"
+      }
+    ]
+  },
+  {
+    "group": "后排座椅骨架及锁止件",
+    "original": "座椅骨架与安装件",
+    "positive_pids": 53,
+    "includes_unassigned": false,
+    "nodes": 24597,
+    "examples": [
+      {
+        "pid": 2000630,
+        "name": "832_seatrearseatbacklrg"
+      },
+      {
+        "pid": 2000716,
+        "name": "776_seatrearbackplatesm"
+      },
+      {
+        "pid": 2000691,
+        "name": "732_seatrearbasebar"
+      }
+    ]
+  },
+  {
+    "group": "前排座椅骨架及头枕杆",
+    "original": "座椅骨架与安装件",
+    "positive_pids": 74,
+    "includes_unassigned": false,
+    "nodes": 22226,
+    "examples": [
+      {
+        "pid": 2000705,
+        "name": "778_seatfrontlowerframefront"
+      },
+      {
+        "pid": 2000786,
+        "name": "778_seatfrontlowerframefrontR"
+      },
+      {
+        "pid": 2000643,
+        "name": "772_seatfrontsideframeinner"
+      }
+    ]
+  },
+  {
+    "group": "车门玻璃导轨与升降机构",
+    "original": "车门与升降机构",
+    "positive_pids": 44,
+    "includes_unassigned": false,
+    "nodes": 9984,
+    "examples": [
+      {
+        "pid": 2000326,
+        "name": "427_doorrearwindowbar"
+      },
+      {
+        "pid": 2000350,
+        "name": "512_doorrearwindowbarR"
+      },
+      {
+        "pid": 2000725,
+        "name": "803_doorrearwindowrail2"
+      }
+    ]
+  },
+  {
+    "group": "后门板、加强件与铰链门锁",
+    "original": "车门与升降机构",
+    "positive_pids": 42,
+    "includes_unassigned": false,
+    "nodes": 58336,
+    "examples": [
+      {
+        "pid": 2000324,
+        "name": "292_doorrearinner"
+      },
+      {
+        "pid": 2000351,
+        "name": "514_doorrearinnerR"
+      },
+      {
+        "pid": 2000348,
+        "name": "513_doorrearouterR"
+      }
+    ]
+  },
+  {
+    "group": "前门板、加强件与铰链门锁",
+    "original": "车门与升降机构",
+    "positive_pids": 46,
+    "includes_unassigned": false,
+    "nodes": 81574,
+    "examples": [
+      {
+        "pid": 2000322,
+        "name": "255_doorfrontouter"
+      },
+      {
+        "pid": 2000345,
+        "name": "509_doorfrontouterR"
+      },
+      {
+        "pid": 2000346,
+        "name": "466_doorfrontinnerR"
+      }
+    ]
+  },
+  {
+    "group": "仪表板横梁及支架",
+    "original": "仪表台、中控与转向",
+    "positive_pids": 31,
+    "includes_unassigned": false,
+    "nodes": 7271,
+    "examples": [
+      {
+        "pid": 2000403,
+        "name": "543_ipbeamlarge"
+      },
+      {
+        "pid": 2000446,
+        "name": "553_ipbeam9"
+      },
+      {
+        "pid": 2000447,
+        "name": "561_ipbeam17"
+      }
+    ]
+  },
+  {
+    "group": "转向柱、方向盘与转向机构",
+    "original": "仪表台、中控与转向",
+    "positive_pids": 21,
+    "includes_unassigned": false,
+    "nodes": 13650,
+    "examples": [
+      {
+        "pid": 2000938,
+        "name": "912_steeringcolmwheel"
+      },
+      {
+        "pid": 2000516,
+        "name": "640_steeringmechmain"
+      },
+      {
+        "pid": 2000945,
+        "name": "919_steeringcolmairbag"
+      }
+    ]
+  },
+  {
+    "group": "仪表板、储物盒与中控台",
+    "original": "仪表台、中控与转向",
+    "positive_pids": 30,
+    "includes_unassigned": false,
+    "nodes": 54341,
+    "examples": [
+      {
+        "pid": 2000917,
+        "name": "883_dashuppermain"
+      },
+      {
+        "pid": 2000905,
+        "name": "879_dashmain"
+      },
+      {
+        "pid": 2000953,
+        "name": "927_centerconsolmodemain"
+      }
+    ]
+  },
+  {
+    "group": "立柱与后部内饰",
+    "original": "车门与立柱等内饰",
+    "positive_pids": 13,
+    "includes_unassigned": false,
+    "nodes": 38258,
+    "examples": [
+      {
+        "pid": 2000893,
+        "name": "865_trimrear"
+      },
+      {
+        "pid": 2000853,
+        "name": "bpillartrimlower"
+      },
+      {
+        "pid": 2000909,
+        "name": "871_bpillartrimlwer"
+      }
+    ]
+  },
+  {
+    "group": "车门内饰与缓冲泡沫",
+    "original": "车门与立柱等内饰",
+    "positive_pids": 28,
+    "includes_unassigned": false,
+    "nodes": 85280,
+    "examples": [
+      {
+        "pid": 2000880,
+        "name": "868_doorfronttrim"
+      },
+      {
+        "pid": 2000861,
+        "name": "doorfronttrimr"
+      },
+      {
+        "pid": 2000846,
+        "name": "doorreartrimr"
+      }
+    ]
+  },
+  {
+    "group": "座垫与靠背泡沫",
+    "original": "座垫与靠背泡沫",
+    "positive_pids": 7,
+    "includes_unassigned": false,
+    "nodes": 246201,
+    "examples": [
+      {
+        "pid": 2000871,
+        "name": "864_seatrearfoambottom"
+      },
+      {
+        "pid": 2000896,
+        "name": "856_seatfoambacklarge"
+      },
+      {
+        "pid": 2000891,
+        "name": "861_seatrearfoamsm"
+      }
+    ]
+  },
+  {
+    "group": "头枕泡沫",
+    "original": "头枕泡沫",
+    "positive_pids": 2,
+    "includes_unassigned": false,
+    "nodes": 11176,
+    "examples": [
+      {
+        "pid": 2000947,
+        "name": "921_headrestfront"
+      },
+      {
+        "pid": 2000949,
+        "name": "923_headrestfrontright"
+      }
+    ]
+  }
+]

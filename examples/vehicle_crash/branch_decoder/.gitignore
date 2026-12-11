@@ -1,0 +1,4 @@
+*.pt
+*.log
+runs/
+evaluation/

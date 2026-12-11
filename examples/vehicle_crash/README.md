@@ -2,6 +2,8 @@
 
 This example trains a spatial autoencoder, a temporal trajectory predictor and a joint dynamics correction network from scratch on 116 frontal impact cases. All stages predict the three nodal displacements U1, U2 and U3 in millimetres. The impact speed, undeformed geometry, initial state and target times condition the open-loop trajectory.
 
+The [branch decoder training recipe](branch_decoder/README.md) includes the 36 vehicle part decoders and the Stage 3 fine-tuning run initialized from Stage 2 epoch 749.
+
 ## Prepare the example
 
 1. [Install the model in PhysicsNeMo](../../README.md#install-the-models) and install the [training requirements](../../main/training/requirements.txt) in the same Python environment. Use a Bash shell and CUDA GPUs supporting bfloat16 for this recipe.
