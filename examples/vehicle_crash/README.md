@@ -4,6 +4,8 @@ This example trains a spatial autoencoder, a temporal trajectory predictor and a
 
 The [branch decoder training recipe](branch_decoder/README.md) includes the 36 vehicle part decoders and the Stage 3 fine-tuning run initialized from Stage 2 epoch 749.
 
+The [R11_1214 recipe](branch_decoder/recipes/R11_1214/README.md) trains from random initialization on one eight-GPU node. It adds three residual branches, joint decoder training and a learned geometry correction. It also requires the matching static mesh graph.
+
 ## Prepare the example
 
 1. [Install the model in PhysicsNeMo](../../README.md#install-the-models) and install the [training requirements](../../main/training/requirements.txt) in the same Python environment. Use a Bash shell and CUDA GPUs supporting bfloat16 for this recipe.

@@ -1,13 +1,14 @@
 # 整车分支解码器训练
 
-本目录提供 Toyota Yaris 5,055 个网格分区、36 组部件解码器的两套训练入口。两套配方共用 92 个训练工况、12 个验证工况和 12 个保留测试工况。
+本目录提供 Toyota Yaris 5,055 个网格分区、36 组部件解码器的三套训练入口。三套配方共用 92 个训练工况、12 个验证工况和 12 个保留测试工况。
 
 | 配方 | 入口 | 用途 |
 |---|---|---|
 | 原始三阶段训练 | [three_stage_v2_1209/hypertrain.sh](recipes/three_stage_v2_1209/hypertrain.sh) | 训练带部件路由的空间模型，拟合潜变量统计，再训练时序模型和联合微调模型。本次归档的 Stage2 第 749 轮由这套配方生成。 |
 | 从第 749 轮启动专项微调 | [r08_s3_e749_1211a/hypertrain.sh](recipes/r08_s3_e749_1211a/hypertrain.sh) | 在 Stage3 对前排靠背泡沫、前舱压溃区、转向机构和座椅安装件增加专项采样、损失及验证。 |
+| R11_1214 随机初始化训练 | [R11_1214/train.sh](recipes/R11_1214/train.sh) | 单机八卡训练空间与时序模型、三路局部残差、联合解码器和几何校正网络。按 [R11_1214 说明](recipes/R11_1214/README.md) 准备静态拓扑并启动，无需父权重。 |
 
-## 准备共享输入
+## R08 两套配方的共享输入
 
 按[整车示例说明](../README.md#prepare-the-example)安装配套的 PhysicsNeMo 模块、PyTorch 和 Mamba，并准备包含工况 HDF5、训练掩码及分区资产的 `vehicle_partition`。运行环境应能导入与配方中 `repo/main/physicsnemo/experimental/models/partitioned_mesh/` 一致的代码。启动器会逐文件校验。
 

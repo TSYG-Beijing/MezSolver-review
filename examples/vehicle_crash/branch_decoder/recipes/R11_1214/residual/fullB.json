@@ -1,0 +1,21 @@
+{
+  "pilot": 0,
+  "out": "runs/fullB",
+  "latent": 24,
+  "width": 32,
+  "freq": 0,
+  "steps": [
+    4200,
+    16800,
+    3600
+  ],
+  "batch": 1280,
+  "ae_lr": 0.002,
+  "dyn_lr": 0.002,
+  "state_lr": 0.024,
+  "delta": 0.1,
+  "log": 350,
+  "eval": 1400,
+  "route": "part16",
+  "jitter": 0.006
+}
