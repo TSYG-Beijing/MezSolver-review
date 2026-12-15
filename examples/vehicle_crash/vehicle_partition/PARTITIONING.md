@@ -1,0 +1,208 @@
+# How the Toyota Yaris mesh is partitioned
+
+The training mesh assigns **1,488,757 nodes to 5,055 regions**. A region's
+*core* is the set of nodes it owns. Each node has exactly one core, even where
+several parts share a joint. A graph batch can also read neighboring nodes to
+compute features without assigning them a second owner.
+
+The partition keeps 288 selected cabin parts intact and preserves six radial
+bands on each wheel. It uses the same reference geometry and solver node order
+for all 92 training, 12 validation and 12 test trajectories.
+
+![Vehicle shell regions on the undeformed mesh](figures/partition-overview.png)
+
+The view hides the barrier. Colors repeat across regions. Each triangle takes
+the region of its source shell element. Node counts throughout this document
+include nodes belonging to solids and beams as well.
+
+## Reproduce the final merge
+
+Use Python 3.11 or later and NumPy. Run the commands from the repository root
+with the assets in [the partition directory](README.md) available locally.
+The checks require no response fields, trained weights or GPU.
+
+```bash
+P=examples/vehicle_crash/vehicle_partition
+python "$P/verify_partition.py"
+python "$P/replay_partition.py" --output old_to_new_training_region.npy
+```
+
+[replay_partition.py](replay_partition.py) builds the map from the part catalog
+before reading the published overlap table. It checks all 13 asset hashes,
+compares the two maps, and verifies node order, ownership, core sizes and the
+physical labels. Omit `--output` to run without writing a file. When requested,
+the output is a new NumPy array of 5,663 signed 32-bit integers indexed by
+parent region ID. The script refuses to overwrite an existing file.
+
+If you have the original parent mesh, use the additional check below. Supply a
+path to the original archive with the SHA-256 listed at the end of this page.
+
+```bash
+python "$P/replay_partition.py" --parent /path/to/mesh_5663.npz
+```
+
+This check compares solver node IDs, parent core sizes and the region assignment
+of every node. The original parent mesh gave **zero mismatches** across all
+1,488,757 nodes. The saved map also matched the archived NumPy file byte for
+byte. The replay covers the final merge. It does not generate the parent mesh
+from a raw finite-element model.
+
+## Historical scripts and evidence
+
+The table identifies the archived files by relative name and the first 12
+hexadecimal digits of their SHA-256 hashes. The early programs describe the
+design experiments. The replay script in this directory was written from the
+recorded part assignments and checked against the original result.
+
+| Historical file | SHA-256 prefix | Evidence |
+| --- | --- | --- |
+| R02 `build_partition.py` | `6da658e4042b` | Edge stretch and local rotation measurements |
+| R02 `adaptive/build_partition.py` | `d13fc369ba80` | Connected components within topology owners and response-dependent budgets |
+| R02 `intensity_scaled/build_intensity_partition.py` | `4b66153305f5` | Spacing correction and weighted, contiguous METIS cuts |
+| `regularized.npz` | `cfa98b448a70` | Regularized node labels and solver IDs used for comparison |
+| R03 `data_tools/prepare_manifest.py` | `795e2b2e3908` | Validate the regularized assignment and append the barrier regions |
+| R03 `mesh_5663.npz` | `b886dd2bae7d` | Direct parent used by the R07 mesh link |
+| R08 `whole_parts_5055.zip` | `c9c0aaf3df1a` | December archive with the PID catalog, old-to-new map and solver labels |
+| R08 `asset_build.json` | `f63a669cb5ed` | Parent and child mesh digests, graph sizes and membership counts |
+
+The source for the final shape regularization and the original December
+merge program could not be located. The original integer labels, mapping
+and two mesh files establish the exact result of both stages. The later
+residual decoder groups consume this partition during training.
+
+## How the parent regions were built
+
+On 26 November 2026, the partition design used one training trajectory at
+55.1 km/h to allocate more regions to parts with strong local deformation.
+The design used ten snapshots at approximately 15 ms intervals through 150 ms.
+The manifest places the reference trajectory in the training split.
+At prediction time the model uses the reference geometry, prescribed speed
+and initial state. It does not need the design trajectory.
+
+The historical scripts document how the candidate partition was built.
+
+1. Measure logarithmic stretch on physical mesh edges at least 0.1 mm long.
+   Exclude invalid displacements and nodes touching deleted elements. For each
+   node, compute the root mean square over valid incident edges and frames.
+2. Normalize by the 98th percentile of positive physical-node values, about
+   0.02557. Cap the result at one. Within the same topology owner, mix 75% of
+   each node's value with 25% of its neighbors' mean.
+3. Give each node a weight of `spacing_weight * (1 + 320 * intensity**2.3)`.
+   The spacing term reduces the effect of local mesh density. Allocate 5,593
+   regions across 4,174 connected components, reserving 24 rings for the wheels.
+   Start each component with one region per 16,000 nodes, rounded up. Award
+   extra regions in order of weight per current region, skipping increments
+   that would drive the component average below 56 nodes per region.
+4. Use weighted METIS cuts within each component. The edge cost drops as the
+   normalized intensities on either side diverge, so a cut is less costly
+   across a sharp change in deformation.
+
+The intensity-based candidate differs from the regularized result at 32,427
+node rows. The archived regularized labels agree at every row with the parent
+after setting barrier rows to −1. The raw physical label array has SHA-256
+prefix `6db5559899dd`. The parent builder takes the original barrier group IDs
+in ascending order and assigns them consecutive IDs starting at 5617. This
+adds 46 training regions for the 86 barrier nodes to the 5,617 physical regions.
+Use the verified parent mesh when exact boundaries matter.
+
+## From 5,663 regions to 5,055
+
+On 7 December 2026, the cabin merge replaced 896 parent regions with 288 whole
+parts. A solver part ID (PID) determines which regions to merge. Disconnected
+pieces of a selected PID stay together. Two pieces with different PIDs remain
+separate even when they use the same material.
+
+| Cabin group | Parent regions | Final regions | Final IDs | Owned nodes |
+| --- | ---: | ---: | --- | ---: |
+| Seats, headrests and mounts | 665 | 168 | 4697–4864 | 313,099 |
+| Instrument panel and steering | 98 | 67 | 4865–4931 | 60,405 |
+| Door and pillar trim | 88 | 41 | 4932–4972 | 123,538 |
+| Floor, tunnel and crossmembers | 45 | 12 | 4973–4984 | 48,787 |
+| Total | 896 | 288 | 4697–4984 | 545,829 |
+
+The mapping uses zero-based IDs. For each record in
+[whole_cabin_parts.json](assets/whole_cabin_parts.json), assign every entry
+in `old_region_ids` to the stored `region_id`. The location and material fields
+describe each part. Sorting the translated location names changes the order.
+Keep the recorded IDs when rebuilding the map.
+
+The remaining 4,697 ordinary vehicle regions keep their relative order and
+occupy IDs 0–4696. Wheel IDs 5593–5616 become 4985–5008. Barrier IDs 5617–5662
+become 5009–5054. The 4,767 regions outside the selected cabin retain all their
+nodes. Of the 288 cabin regions, 238 already represented one part each and 50
+combine multiple parent regions. The largest core, rear seat cushion foam in
+region 4860, combines 63 parent regions and owns 61,262 nodes.
+
+![Whole cabin parts and six front-left wheel rings](figures/partition-details.png)
+
+The front-left wheel has 10,201 distinct nodes. From hub to tread, the six
+rings contain 502, 920, 4,092, 1,203, 1,206 and 2,278 nodes. The other wheels
+retain their own radial ordering. Use `ring_ids_by_wheel` in
+[manifest.json](manifest.json) to look up each sequence.
+
+Of the 5,009 physical regions, 1,697 contain shell faces, including 270 of
+the 288 cabin regions. The renderings cannot show the full inventory of beam
+and solid regions. A count of patches also gives a different picture from a
+count of nodes. The median patch has three nodes, while the 158 patches with
+at least 2,048 nodes contain 974,758 nodes, or 65.47% of the mesh.
+
+## Read node and element labels
+
+| Question | Array or file | Interpretation |
+| --- | --- | --- |
+| Which region owns node row `i`? | `mesh_5055.npz` → `node_patch[i]` | One training ID in 0–5054 |
+| Which nodes belong to region `r`? | `core_indices[core_ptr[r]:core_ptr[r+1]]` | Zero-based indices into `node_ids` |
+| Which labels are physical? | `training_region_ids.npy` | IDs 0–5008 for vehicle regions and −1 for the 46 barrier regions |
+| Which part owns a node? | `owner_region` and `material_weights.json` → `region_part_id` | Look up nonnegative topology owners only |
+| Which region should color a shell? | `solver_region_labels.npz` → `shell_region` | Use the shell row identified by `tri_element` |
+| Which parent regions contributed? | `parent_core_overlaps.npz` | `old_core`, `new_core` and `node_count` give the mapping and sizes |
+
+The 86 barrier nodes have training IDs but carry −1 in the physical node
+labels. Topology ownership uses a separate set of 1,017 possible IDs.
+All 159 nodes without a topology owner still belong to training regions.
+For example, use `node_patch` to select the nodes in a training region even
+if some of those nodes have `owner_region == -1`.
+
+**Use element labels at interfaces.** Among the selected cabin shells, 431
+elements have a PID-based assignment that differs from a corner-node vote.
+Seven additional seat covers with null material have no primary nodes. Their
+83,444 shell elements follow the supporting foam in the training view. Separate
+display groups for those covers never enter the 5,055 training IDs.
+
+## Check graph connectivity and validation coverage
+
+The reference mesh has 3,200,850 undirected edges. Of those, 29,208 cross core
+boundaries. Combining edges between the same two regions gives 1,968 region
+pairs, stored as 3,936 directed links. The seam catalog selects 22,807 physical
+edges across 1,486 region pairs with shell support and a shared topology owner.
+Barrier contact is stored separately in 4,690 oriented pairs.
+
+The base spatial validation panel selects 59,291 node rows across 166 regions.
+Those complete regions contain 158,235 nodes. The joint panel adds 27 regions
+with vehicle contact nodes, bringing its total to 193. Training recipes may
+expand the base panel to cover additional decoder groups. Check which rows a
+recipe scores before comparing validation results.
+
+## Regenerate the figures
+
+[plot_partition.py](plot_partition.py) uses NumPy, SciPy, Matplotlib, Pillow
+and VTK with offscreen OpenGL support. It renders the final shell triangulation
+and assigns the stored element labels to the triangles.
+
+```bash
+python "$P/plot_partition.py" --partition "$P" --output "$P/figures"
+```
+
+## Reference hashes
+
+The first three digests cover complete files. The final two cover contiguous
+little-endian signed 32-bit arrays in solver order. See
+[checksums.json](checksums.json) for all distributed asset hashes.
+
+| Object | SHA-256 |
+| --- | --- |
+| Parent `mesh_5663.npz` | `b886dd2bae7d12fbfdebd09348c590127c0d85c0e1486fbb5df39f765ed4ccdb` |
+| Released `mesh_5055.npz` | `0517d26faeb81fc684fd23e3b4870b0d9ee932c8fcba4cd833851143c4b501c1` |
+| Replayed `old_to_new_training_region.npy` | `d00b009ebd64e5df6ccc196cca521af14213c236e06d8b8d531f1ae1943dfe07` |
+| Solver `node_ids` | `3c55a20e076f77398a4bb0d9e4689a240d19e61e2d268fe18bd4e00aaf16d764` |
+| Released `node_patch` | `be1ceb34c4fbc50127fac124c44eb18eaf78b3039272f38cd7b67dbd2fd63db1` |

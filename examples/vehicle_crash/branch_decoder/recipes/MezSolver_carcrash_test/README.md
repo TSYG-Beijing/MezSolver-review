@@ -45,6 +45,8 @@ changes. Neither check trains the complete model.
 
 Supply the dataset and topology separately. The source distribution excludes
 the original cases, graph payloads, training caches and learned weights.
+For the trained reference model, use the separate
+[English inference package](../../../README.md#run-the-released-model).
 
 ## Launch a fresh run
 

@@ -7,35 +7,62 @@ part in fitting and model selection. The split contains 92 training, 12
 validation and 12 test trajectories.
 
 - [Training recipe and YAML options](branch_decoder/recipes/MezSolver_carcrash_test/README.md)
+- [Mesh partitioning and visualizations](vehicle_partition/PARTITIONING.md)
 - [Reference release and measured errors](MezSolver_carcrash_test.json)
 - [Data contract](../structural_mechanics/partitioned_mesh_displacement/DATA_FORMAT.md)
 - [CPU example with synthetic data](../structural_mechanics/partitioned_mesh_displacement/README.md)
 
-## Check the reference model
+## Run the released model
 
-The named record identifies an existing, frozen release by SHA-256. Its internal
-identifiers and source files remain part of its original signature. Use the
-original environment and archived sources for inference with those weights.
-Use the frozen release's original dataset manifest and part labels as well.
-The English labels in this revision preserve the decoder routing and node
-ownership, but the translated cabin metadata changes the manifest digest.
-The [original partition files](https://github.com/TSYG-Beijing/MezSolver-review/tree/e0a358172387e18b26fd8fd1e9a08a34e7e7c145/examples/vehicle_crash/vehicle_partition)
-remain available for replay with the frozen checkpoint.
-The updated recipe records its own model and configuration hashes on each run.
+[Download the English inference package][zip] (1.11 GB) or open the
+[release page][release]. Extract the ZIP and enter `MezSolver_carcrash_test`.
+It includes the backbone, three residual branches, the geometry corrector,
+the matching inference scripts, the finite-element mesh and its topology.
+The included sample uses only the initial state at **46.7 km/h**.
 
-To check a local reference release without loading any tensors, point
-`REFERENCE_MODEL` at the directory containing `model.json` and `SHA256SUMS`.
-Run from the repository root using Python 3.11 or newer.
+With Python 3.11 or newer, install PyTorch for your machine and follow
+`ENVIRONMENT.md` in the extracted directory. The sample ran on CPU with
+NVIDIA PhysicsNeMo 2.2.2. Run these commands from the extracted directory.
 
 ```bash
-python examples/vehicle_crash/verify_release.py --model "$REFERENCE_MODEL"
+python -B verify_release.py --model model --benchmark benchmark
+python -B predict.py --device cpu --check
+python -B predict.py --device cpu --out prediction.npz
 ```
 
-If you have the reference CSV files, use `--benchmark /path/to/benchmark`
-with or without `--model`. The verifier recomputes seven metrics using all 360
-frame records. Position RMSE uses the squared norm of the displacement vector
-error. Magnitude RMSE uses the squared difference of displacement lengths.
-The two quantities have different physical meanings.
+The first command checks 98 model files and recomputes the seven archived
+test metrics. The second loads the networks and verifies the mesh and node
+assignments. The third writes a new NPZ file of about 542 MB. Its
+`displacement_mm` array has shape `(30, 1488757, 3)` and follows `node_ids`
+in solver order. The first prediction is at 5 ms and the last at 150 ms.
+For GPU inference, see the CUDA and Mamba requirements in `ENVIRONMENT.md`.
+
+To verify the download before extraction, save the [SHA-256 file][checksum]
+beside the ZIP and run `sha256sum -c MezSolver_carcrash.zip.sha256`.
+On Windows, run `Get-FileHash .\MezSolver_carcrash.zip -Algorithm SHA256`
+and compare its output with the [recorded digest](reference/MezSolver_carcrash.zip.sha256).
+
+## Which checkpoint produced the benchmark?
+
+The figures and seven test metrics come from the [original evaluation](reference/original.json)
+of 12 held-out trajectories. The [English edition](MezSolver_carcrash_test.json)
+keeps the same learned weights. Translating the labels for 918 parts across 36
+groups changed the checkpoint metadata and dependent file hashes. The
+[conversion record](reference/conversion.json) lists both sets of hashes.
+All 3,433 tensor storage blocks matched byte for byte.
+
+In a separate [CPU comparison](reference/parity.json), both editions produced
+identical displacement arrays for the bundled sample. The largest difference
+across 133,988,130 components was 0 mm. This check covers one trajectory.
+The full 360-frame benchmark uses the original archived results.
+
+Use the matching `model/source` and `vehicle_partition` in the ZIP for
+inference. The training recipe below creates a new release with its own
+source hashes. The complete simulation histories must be supplied separately.
+
+[zip]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip
+[release]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test
+[checksum]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip.sha256
 
 ## Prepare the example
 

@@ -6,10 +6,12 @@
 
 | 入口 | 用途 |
 | --- | --- |
+| [下载英文权重与推理包](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip) | 1.11 GB，包含五个权重文件、网格、拓扑和 46.7 km/h 初始帧样例 · [推理说明](examples/vehicle_crash/README.md#run-the-released-model) |
 | [共享模型](physicsnemo/experimental/models/partitioned_mesh/model.py) | 分区自编码器、时序预测器和网格修正网络 |
 | [合成数据示例](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | 在 CPU 上运行三阶段训练、评估与导出 |
 | [整车训练](examples/vehicle_crash/README.md) | 准备 5,055 个网格分区、外部响应数据和静态拓扑 |
-| [基准模型记录](examples/vehicle_crash/MezSolver_carcrash_test.json) | 核对原始权重对应的发布摘要和七项测试指标 |
+| [网格分区原理与可视化](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | 追溯 5,055 区网格的生成过程，复核座舱合并，查看整车、座舱和车轮分区 |
+| [基准模型记录](examples/vehicle_crash/MezSolver_carcrash_test.json) | 核对英文版与原版的模型摘要及七项测试指标 |
 
 下文的 MezSolver 指已冻结的 `MezSolver_carcrash_test` 最佳模型。表格与图像保留了该模型的实测结果。新训练脚本的整车精度需在另一次完整训练后独立评估。
 
@@ -150,6 +152,6 @@ bash examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train
 python examples/vehicle_crash/verify_release.py --benchmark docs/benchmarks/yaris-1214
 ```
 
-若本地已有冻结模型，可将 `--model /path/to/model` 加到最后一条命令。该目录应包含 `SHA256SUMS` 和 `model.json`。本仓库不分发原始训练响应与模型权重。
+将 `--model /path/to/MezSolver_carcrash_test/model` 加到最后一条命令，可校验[英文权重包](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test)。在随包提供的 46.7 km/h 样例上，原版与英文版的 [CPU 推理结果](examples/vehicle_crash/reference/parity.json) 在全部 30 帧中逐分量一致。12 个测试工况的指标沿用原始评测记录。完整仿真时序数据需另行准备。
 
 参见[许可证](LICENSE.txt)和[第三方声明](THIRD_PARTY_NOTICES.md)。

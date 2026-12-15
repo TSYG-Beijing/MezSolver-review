@@ -1,0 +1,53 @@
+{
+  "model": "MezSolver_carcrash_test",
+  "original_model_sha256": "0cfe3c29d13676bd21bb7e093b4c475a92645d8d53f4460bc88d5c14d54a8bc8",
+  "original_package_inventory_sha256": "3bd2c522ecb20edfc9c494d7333c158cc7ccbe9f493e3b1c2c3944248aadd635",
+  "parts": 918,
+  "groups": 36,
+  "files": {
+    "backbone.pt": {
+      "tensors": 2657,
+      "values": 67180034,
+      "identical_storage_blocks": 2657,
+      "original_sha256": "18a52b875eae4914adf067e5beddc21ab029ec74110ad8f1287c648028eb9e7c",
+      "english_sha256": "2d3a7aaca9701f141797f825de842e26230fe988f8fc07b8d4078c61d7ece5cb",
+      "bytes": 269786461
+    },
+    "fullAqs2.pt": {
+      "tensors": 256,
+      "values": 144406316,
+      "identical_storage_blocks": 256,
+      "original_sha256": "2f06c7642d582cc9a68019c0766a3b9530de1e0efb3a06f4b93b7ad5ed70e1f2",
+      "english_sha256": "c3c0666812233d73af3e091fb65e42ad648ada0351ac5a6664ec663d3f0630c7",
+      "bytes": 154512069
+    },
+    "fullBqs2.pt": {
+      "tensors": 256,
+      "values": 101819907,
+      "identical_storage_blocks": 256,
+      "original_sha256": "6cf9ae5be82f405119a845f022f3424b7cf3fcf61b9fd773fc470196bdee2e52",
+      "english_sha256": "f8609c9065ef52088f0586a67b499f97ee350a0963bbb8b3860de42f6c8a8df4",
+      "bytes": 111936453
+    },
+    "fullCqs2.pt": {
+      "tensors": 256,
+      "values": 283866284,
+      "identical_storage_blocks": 256,
+      "original_sha256": "8346b6c5a6b4f4ef63c0ba06a10a03440ac6a6e12ff1a88be57d7e5b15fabc79",
+      "english_sha256": "61c64d4cdc101d2303c4b3b43317542d3a28e8e7bc34841e5d99e2bb1740a25a",
+      "bytes": 294953669
+    },
+    "geometry.pt": {
+      "tensors": 8,
+      "values": 11911,
+      "identical_storage_blocks": 8,
+      "original_sha256": "424b5beb815aed3bd7d5b329ecb4b937a445f1684b248002745277a8645b888a",
+      "english_sha256": "9ccbfbcdf5f2ad0aef0f054cedde8dda3b5f3ef48a855497ff5536618eb6e7f8",
+      "bytes": 62299
+    }
+  },
+  "model_sha256": "d12b21e1208c66da96c4606b1ea3c66087ca054c5627a68bea2f219d1008cdf7",
+  "source_test_frames": 360,
+  "input_manifest_signature": "afc216a583d9d33538191b7214504a199640b4a4c667ad93fce0ce9639b08966",
+  "original_validation_record_sha256": "de1a08f502ce7cb94b1262218ab5731d3bdc0d1cc64ed4c80f9983abff6176cd"
+}

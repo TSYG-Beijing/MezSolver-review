@@ -1,0 +1,12 @@
+{
+  "device": "CPU",
+  "scan": "parallel",
+  "frames": 30,
+  "nodes": 1488757,
+  "speed_kmh": 46.667,
+  "components": 133988130,
+  "reference_sha256": "f13d4d747b1958e2b6eb6584c32409065d75413b45cb55321b5f72ff8372e95d",
+  "english_sha256": "f13d4d747b1958e2b6eb6584c32409065d75413b45cb55321b5f72ff8372e95d",
+  "max_abs_diff_mm": 0.0,
+  "changed_values": 0
+}

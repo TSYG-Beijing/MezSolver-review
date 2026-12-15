@@ -6,10 +6,12 @@
 
 | Entry point | Purpose |
 | --- | --- |
+| [Download weights and inference code](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip) | 1.11 GB ZIP with five checkpoints, the mesh, topology and a 46.7 km/h sample · [Run the example](examples/vehicle_crash/README.md#run-the-released-model) |
 | [Shared models](physicsnemo/experimental/models/partitioned_mesh/model.py) | Partitioned autoencoder, trajectory predictor and mesh correction network |
 | [Synthetic example](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | Run three training stages, evaluation and export on CPU |
 | [Vehicle example](examples/vehicle_crash/README.md) | Prepare the 5,055-region mesh, external trajectories and topology |
-| [Reference record](examples/vehicle_crash/MezSolver_carcrash_test.json) | Match the frozen checkpoint digest to seven measured test metrics |
+| [Mesh partitioning](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | Trace the 5,055 regions, replay the cabin merge and inspect the vehicle and wheel partitions |
+| [Model record](examples/vehicle_crash/MezSolver_carcrash_test.json) | English checkpoint hashes, the original model digest and seven benchmark metrics |
 
 MezSolver in the figures and tables refers to the frozen `MezSolver_carcrash_test` reference. A full vehicle run is still needed to measure the accuracy of the revised training recipe.
 
@@ -142,6 +144,6 @@ bash examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train
 python examples/vehicle_crash/verify_release.py --benchmark docs/benchmarks/yaris-1214
 ```
 
-If you have the frozen release, add `--model /path/to/model` to the last command. The directory must contain `SHA256SUMS` and `model.json`. Simulation responses and trained weights are supplied separately.
+To verify the [English release](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test), add `--model /path/to/MezSolver_carcrash_test/model` to the last command. The [CPU comparison](examples/vehicle_crash/reference/parity.json) found identical predictions for the original and English labels across all 30 frames of the bundled sample. The 12-test benchmark comes from the original evaluation. Full simulation histories are supplied separately.
 
 See [LICENSE.txt](LICENSE.txt) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,11 +1,15 @@
 # Whole-part vehicle partition
 
 The partition covers 1,488,757 nodes in 5,055 training regions. It assigns each
-of 288 physical cabin parts a single region using part ID, material and location.
+of 288 cabin parts a single region by its part ID. Material and location
+describe each part.
 Shared nodes have a unique owner. Seven attached null-material seat covers use
 their supporting node owners. Each of the four wheels retains six concentric
 rings. The 5,009 physical regions and 46 barrier regions have separate contiguous
 ranges.
+
+See [How the Toyota Yaris mesh is partitioned](PARTITIONING.md) for the
+original construction, verified merge algorithm and shell renderings.
 
 | File in `assets/` | Use |
 | --- | --- |
