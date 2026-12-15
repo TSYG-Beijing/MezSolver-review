@@ -23,10 +23,6 @@ MezSolver learns three displacement components on a fixed finite-element mesh. T
 | HMGN | 41.551 | 8.8930 | 56.067 | 2.4753 | 12.0940 |
 | GNN + Temporal | 85.864 | 17.6821 | 98.990 | 4.2522 | 20.7116 |
 
-### Error evolution over time
-
-![Displacement magnitude, position and hood response errors over time](docs/benchmarks/yaris-1214/figures/errors-vs-time-en.png)
-
 ### Full-vehicle 3D contour maps
 
 The FE reference and both models share a camera and true deformation scale. The displacement maps use 0–1,000 mm. Each signed error map shows **prediction minus FE** on the FE surface. We compare displacement lengths for magnitude and subtract matching X, Y and Z coordinates for position. The full-vehicle coolwarm scale runs from −100 to +100 mm, with blue for negative values, gray for zero and red for positive values.
@@ -93,6 +89,10 @@ The time histories compare dihedral angle errors on the beam and at the central 
 ![Bumper beam and hood bend errors over time and across the 12 impact cases](docs/benchmarks/yaris-1214/figures/bend-history.png)
 
 [Frame-level bending data](docs/benchmarks/yaris-1214/selected-angle-time.csv) · [Comparison by case](docs/benchmarks/yaris-1214/bend-comparison.csv)
+
+### Error evolution over time
+
+![Displacement magnitude, position and hood response errors over time](docs/benchmarks/yaris-1214/figures/errors-vs-time-en.png)
 
 ## Install the models
 

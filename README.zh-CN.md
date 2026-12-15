@@ -25,10 +25,6 @@ MezSolver 在固定的有限元网格上预测 X、Y、Z 三个方向的位移�
 | HMGN | 41.551 | 8.8930 | 56.067 | 2.4753 | 12.0940 |
 | GNN + Temporal | 85.864 | 17.6821 | 98.990 | 4.2522 | 20.7116 |
 
-### 时序误差演化
-
-![整车合位移、三维位置、前盖外板位置和整体倾角的误差随时间变化](docs/benchmarks/yaris-1214/figures/errors-vs-time.png)
-
 ### 整车三维云图
 
 有限元（FE）结果、MezSolver 和 GeoTransolver 的预测结果采用相同视角，按真实比例显示变形。整车合位移云图的色标范围为 0–1,000 mm。
@@ -103,6 +99,10 @@ MezSolver 在固定的有限元网格上预测 X、Y、Z 三个方向的位移�
 ![前保险杠横梁与前盖板中央弯折区的逐帧折角误差及 12 个测试工况对比](docs/benchmarks/yaris-1214/figures/bend-history.png)
 
 [逐帧折角数据](docs/benchmarks/yaris-1214/selected-angle-time.csv) · [逐工况对比](docs/benchmarks/yaris-1214/bend-comparison.csv)
+
+### 时序误差演化
+
+![整车合位移、三维位置、前盖外板位置和整体倾角的误差随时间变化](docs/benchmarks/yaris-1214/figures/errors-vs-time.png)
 
 ## 安装模型
 
