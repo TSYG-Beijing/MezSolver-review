@@ -100,13 +100,15 @@ MezSolver 在固定的有限元网格上预测 X、Y、Z 三个方向的位移�
 
 同一行从左到右依次为 **40.2、46.0、57.6 km/h** 下同一部件在 **150 ms** 的变形轮廓。深色虚线为 FE，绿色为 MezSolver，蓝色为 GeoTransolver。每行共用相同的车辆坐标范围，保留部件的移动、转动和弯曲。
 
-![十个部件在三种碰撞车速下的实际变形轮廓，FE 与两种模型对比](docs/benchmarks/yaris-1214/figures/material-sections.png)
+![四个部件在三种碰撞车速下的实际变形轮廓，FE 与两种模型对比](docs/benchmarks/yaris-1214/figures/material-sections.png)
 
-三种车速中，前盖外板剖面的最低点出现在 46.0 km/h，FE、MezSolver 和 GeoTransolver 的高度分别为 806.9、809.8 和 810.6 mm。点击[前盖外板](docs/benchmarks/yaris-1214/figures/profiles/hood-outer.png)或[前保险杠横梁](docs/benchmarks/yaris-1214/figures/profiles/bumper-beam.png)可查看全部 12 个车速。
+三种车速中，前盖外板剖面的最低点出现在 46.0 km/h，FE、MezSolver 和 GeoTransolver 的高度分别为 806.9、809.8 和 810.6 mm。
 
-比较全部 120 组部件与车速组合，MezSolver 在 **98 组**的剖面位置 RMSE 和 **117 组**的去平移形状 RMSE 上低于 GeoTransolver。
+四个部件在 12 个测试车速下共得到 48 组剖面。与 GeoTransolver 相比，MezSolver 的剖面位置 RMSE 在 **44 组**中更低，去平移形状 RMSE 在 **46 组**中更低。
 
-[十个部件的完整轮廓图与评估方法](docs/benchmarks/yaris-1214/README.md#不同车速下的部件变形轮廓) · [120 组剖面数据](docs/benchmarks/yaris-1214/section-candidates.csv)
+**各部件在 12 个车速下的轮廓**　[前盖外板](docs/benchmarks/yaris-1214/figures/profiles/hood-outer.png) · [前盖内板](docs/benchmarks/yaris-1214/figures/profiles/hood-inner.png) · [前保险杠外皮](docs/benchmarks/yaris-1214/figures/profiles/front-fascia.png) · [前保险杠横梁](docs/benchmarks/yaris-1214/figures/profiles/bumper-beam.png)
+
+[评估方法与统计结果](docs/benchmarks/yaris-1214/README.md#不同车速下的部件变形轮廓) · [48 组剖面数据](docs/benchmarks/yaris-1214/section-candidates.csv)
 
 ### 横梁与前盖弯折区的时序变化
 

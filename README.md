@@ -90,13 +90,15 @@ At 46.0 km/h, hood displacement magnitude RMSE was **4.077 mm** for MezSolver an
 
 Read across each row to compare the same component at **40.2, 46.0 and 57.6 km/h** at **150 ms**. The dark dashed line shows FE, green shows MezSolver and blue shows GeoTransolver. Each row uses the same vehicle coordinates and axis limits across speeds, preserving translation, rotation and bending.
 
-![Final profiles of ten components at three impact speeds for FE, MezSolver and GeoTransolver](docs/benchmarks/yaris-1214/figures/material-sections.png)
+![Final profiles of four components at three impact speeds for FE, MezSolver and GeoTransolver](docs/benchmarks/yaris-1214/figures/material-sections.png)
 
-Of the three speeds shown, the outer hood profile reached its lowest point at 46.0 km/h. Its height was 806.9 mm for FE, 809.8 mm for MezSolver and 810.6 mm for GeoTransolver. Open the [hood outer panel](docs/benchmarks/yaris-1214/figures/profiles/hood-outer.png) or [front bumper beam](docs/benchmarks/yaris-1214/figures/profiles/bumper-beam.png) for all 12 speeds.
+Of the three speeds shown, the outer hood profile reached its lowest point at 46.0 km/h. Its height was 806.9 mm for FE, 809.8 mm for MezSolver and 810.6 mm for GeoTransolver.
 
-Across all 120 combinations of component and speed, MezSolver had lower profile position RMSE than GeoTransolver in **98** and lower shape RMSE after removing translation in **117**.
+Across the four components and 12 test speeds, MezSolver had a lower profile position RMSE than GeoTransolver in **44 of 48** comparisons and a lower shape RMSE after removing translation in **46 of 48**.
 
-[All ten components and methods](docs/benchmarks/yaris-1214/README.en.md#component-profiles-by-impact-speed) · [All 120 section results](docs/benchmarks/yaris-1214/section-candidates.csv)
+**Profiles at all 12 speeds**　[Hood outer panel](docs/benchmarks/yaris-1214/figures/profiles/hood-outer.png) · [Hood inner panel](docs/benchmarks/yaris-1214/figures/profiles/hood-inner.png) · [Front fascia](docs/benchmarks/yaris-1214/figures/profiles/front-fascia.png) · [Front bumper beam](docs/benchmarks/yaris-1214/figures/profiles/bumper-beam.png)
+
+[Methods and results](docs/benchmarks/yaris-1214/README.en.md#component-profiles-by-impact-speed) · [All 48 section results](docs/benchmarks/yaris-1214/section-candidates.csv)
 
 ### Bending through time
 

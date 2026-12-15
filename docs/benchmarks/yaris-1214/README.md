@@ -304,17 +304,15 @@ MezSolver 的整车位置 RMSE 在 30 帧合并计分时为 2.286 mm，末帧为
 
 ### 不同车速下的部件变形轮廓
 
-下图在 **150 ms** 对比十个部件。每一行跟踪同一条材料剖面，三列车速依次为 **40.2、46.0、57.6 km/h**。深色虚线为 FE，绿色实线为 MezSolver，蓝色实线为 GeoTransolver。曲线给出变形后各材料点在车辆坐标系中的实际位置，单位为 mm。每行的坐标范围固定，横纵轴等比例绘制。
+下图在 **150 ms** 对比前盖外板、前盖内板、前保险杠外皮和前保险杠横梁。每一行跟踪同一条材料剖面，三列车速依次为 **40.2、46.0、57.6 km/h**。深色虚线为 FE，绿色实线为 MezSolver，蓝色实线为 GeoTransolver。曲线给出变形后各材料点在车辆坐标系中的实际位置，单位为 mm。每行的坐标范围固定，横纵轴等比例绘制。
 
-![150 ms 下十个部件的实际变形轮廓，按行对比 40.2、46.0、57.6 km/h 的 FE、MezSolver 和 GeoTransolver](figures/material-sections.png)
+![150 ms 下四个部件的实际变形轮廓，按行对比 40.2、46.0、57.6 km/h 的 FE、MezSolver 和 GeoTransolver](figures/material-sections.png)
 
 #### 每个部件的 12 个测试车速
 
 点击部件名称可放大查看同一剖面在全部车速下的变形轮廓。
 
-**车身与前舱**　[前盖外板](figures/profiles/hood-outer.png) · [前盖内板](figures/profiles/hood-inner.png) · [前保险杠外皮](figures/profiles/front-fascia.png) · [前保险杠横梁](figures/profiles/bumper-beam.png) · [前风挡](figures/profiles/windshield.png) · [车顶板](figures/profiles/roof.png)
-
-**座舱与转向机构**　[转向机构主体](figures/profiles/steering.png) · [左前头枕泡沫](figures/profiles/headrest.png) · [左前靠背泡沫](figures/profiles/seatback.png) · [左前座垫泡沫](figures/profiles/seat-cushion.png)
+[前盖外板](figures/profiles/hood-outer.png) · [前盖内板](figures/profiles/hood-inner.png) · [前保险杠外皮](figures/profiles/front-fascia.png) · [前保险杠横梁](figures/profiles/bumper-beam.png)
 
 #### 轮廓随车速的变化
 
@@ -326,18 +324,18 @@ MezSolver 的整车位置 RMSE 在 30 帧合并计分时为 2.286 mm，末帧为
 | 46.0 | 806.9 / 809.8 / 810.6 | 44.3 / 29.2 / −20.1 |
 | 57.6 | 846.2 / 847.1 / 842.4 | −5.9 / 4.5 / −22.4 |
 
-**剖面取样。** 从每个部件初始包围盒的中面截取最长连续交线，沿初始弧长等距采样 121 个材料点，固定插值权重。前保险杠外皮、横梁和转向机构取 Z 中面，横轴为 Y、纵轴为 X。其余部件取 Y 中面，横轴为 X、纵轴为 Z。同一部件的三种结果使用相同的材料点。第 3 节的前盖中线单独跟踪 58 个原始节点。
+**剖面取样。** 从每个部件初始包围盒的中面截取最长连续交线，沿初始弧长等距采样 121 个材料点，固定插值权重。前保险杠外皮和横梁取 Z 中面，横轴为 Y、纵轴为 X。前盖外板和内板取 Y 中面，横轴为 X、纵轴为 Z。同一部件的三种结果使用相同的材料点。第 3 节的前盖中线单独跟踪 58 个原始节点。
 
-#### 全部 120 组剖面的统计结果
+#### 四个部件在 12 个车速下的剖面误差
 
 位置 RMSE 比较投影面内对应点的坐标，形状 RMSE 则先减去各自轮廓的形心，再比较旋转和弯曲。图中的轮廓保留原始平移。
 
-| 全部 120 组剖面，不作筛选 | 位置 RMSE (mm) | 位置误差最低次数 | 去平移形状 RMSE (mm) | 形状误差最低次数 |
+| 模型（共 48 组剖面） | 位置 RMSE (mm) | 位置误差最低次数 | 去平移形状 RMSE (mm) | 形状误差最低次数 |
 | --- | ---: | ---: | ---: | ---: |
-| MezSolver | **8.224** | **98** | **5.770** | **117** |
-| GeoTransolver | 14.183 | 22 | 9.931 | 3 |
+| MezSolver | **11.472** | **44** | **9.035** | **46** |
+| GeoTransolver | 18.925 | 4 | 14.682 | 2 |
 
-合并 RMSE 让每个剖面点等权，误差较大的样例影响更大。按组合统计时，每组只计一次。MezSolver 在 98 组的位置误差和 117 组的形状误差上更低。[全部剖面结果](section-candidates.csv) · [每个部件的跨工况汇总](section-summary.csv)
+合并 RMSE 对全部 5,808 个剖面采样点等权计分。按部件和车速逐组比较，MezSolver 在 48 组中的 44 组位置误差更低，46 组去平移形状误差更低。[48 组剖面结果](section-candidates.csv) · [四个部件的跨车速汇总](section-summary.csv)
 
 ### 横梁与前盖弯折区的时间演化
 
@@ -397,8 +395,8 @@ MezSolver 的整车位置 RMSE 在 30 帧合并计分时为 2.286 mm，末帧为
 | [focus-parts.csv](focus-parts.csv) | 160 | 两工况十个部件的整段与末帧误差 |
 | [frames.csv](frames.csv) | 1,440 | 每个模型、工况、时刻的误差平方和、参考平方和、有效节点数和前盖板响应 |
 | [half-section.csv](half-section.csv) | 30 | 46.0 km/h 下驾驶员侧半车的逐帧有效节点数和三维位置 RMSE |
-| [section-candidates.csv](section-candidates.csv) | 120 | 十个部件在全部车速下的末帧剖面指标。旧版筛选字段 `eligible` 和 `figure_rank` 不参与本版绘图 |
-| [section-summary.csv](section-summary.csv) | 10 | 各部件剖面跨工况的合并误差与最低误差次数 |
+| [section-candidates.csv](section-candidates.csv) | 48 | 四个部件在 12 个车速下的末帧剖面指标。旧版筛选字段 `eligible` 和 `figure_rank` 不参与本版绘图 |
+| [section-summary.csv](section-summary.csv) | 4 | 各部件剖面跨工况的合并误差与最低误差次数 |
 | [local-angles.csv](local-angles.csv) | 1,968 | 1,848 条网格区域结果及 120 条整部件结果，含强折叠子集 |
 | [selected-angle-time.csv](selected-angle-time.csv) | 720 | 12 个工况下横梁及弯折区的逐帧折角、误差与超限比例 |
 | [bend-comparison.csv](bend-comparison.csv) | 48 | 横梁及前盖中央弯折区的全时段和 150 ms 统计 |

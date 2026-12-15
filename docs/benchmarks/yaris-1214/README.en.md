@@ -304,17 +304,15 @@ Across all frames of the 12 cases, MezSolver had the lowest position RMSE on all
 
 ### Component profiles by impact speed
 
-Each row follows the same material section at **150 ms**. The three columns show **40.2, 46.0 and 57.6 km/h**. The dark dashed line represents FE, green represents MezSolver and blue represents GeoTransolver. The curves show the final positions of the material points in vehicle coordinates (mm). Each row uses fixed axis limits across speeds and equal scaling along both axes.
+The rows show the hood outer panel, hood inner panel, front fascia and front bumper beam at **150 ms**. The three columns show **40.2, 46.0 and 57.6 km/h**. The dark dashed line represents FE, green represents MezSolver and blue represents GeoTransolver. The curves show the final positions of the material points in vehicle coordinates (mm). Each row uses fixed axis limits across speeds and equal scaling along both axes.
 
-![Final profiles for ten components at 40.2, 46.0 and 57.6 km/h, comparing FE, MezSolver and GeoTransolver at 150 ms](figures/material-sections.png)
+![Final profiles for four components at 40.2, 46.0 and 57.6 km/h, comparing FE, MezSolver and GeoTransolver at 150 ms](figures/material-sections.png)
 
 #### All 12 test speeds by component
 
 Open a component to compare its full set of profiles at high resolution.
 
-**Body and front structure**　[Hood outer panel](figures/profiles/hood-outer.png) · [Hood inner panel](figures/profiles/hood-inner.png) · [Front fascia](figures/profiles/front-fascia.png) · [Front bumper beam](figures/profiles/bumper-beam.png) · [Windshield](figures/profiles/windshield.png) · [Roof panel](figures/profiles/roof.png)
-
-**Cabin and steering**　[Steering mechanism](figures/profiles/steering.png) · [Left front headrest](figures/profiles/headrest.png) · [Left front seatback](figures/profiles/seatback.png) · [Left front seat cushion](figures/profiles/seat-cushion.png)
+[Hood outer panel](figures/profiles/hood-outer.png) · [Hood inner panel](figures/profiles/hood-inner.png) · [Front fascia](figures/profiles/front-fascia.png) · [Front bumper beam](figures/profiles/bumper-beam.png)
 
 #### How the profiles change with speed
 
@@ -326,18 +324,18 @@ Of these three speeds, the hood outer panel profile reached its lowest point at 
 | 46.0 | 806.9 / 809.8 / 810.6 | 44.3 / 29.2 / −20.1 |
 | 57.6 | 846.2 / 847.1 / 842.4 | −5.9 / 4.5 / −22.4 |
 
-**Sampling.** We took the longest continuous intersection between each part and the midplane of its initial bounding box. We sampled 121 points at equal intervals of initial arc length and held their interpolation weights fixed. The front fascia, bumper beam and steering mechanism use the Z midplane, with Y horizontal and X vertical. The other parts use the Y midplane, with X horizontal and Z vertical. All three curves follow the same material points. The hood centerline in Section 3 separately tracks 58 original nodes.
+**Sampling.** We took the longest continuous intersection between each part and the midplane of its initial bounding box. We sampled 121 points at equal intervals of initial arc length and held their interpolation weights fixed. The front fascia and bumper beam use the Z midplane, with Y horizontal and X vertical. Both hood panels use the Y midplane, with X horizontal and Z vertical. All three curves follow the same material points. The hood centerline in Section 3 separately tracks 58 original nodes.
 
-#### Results across all 120 sections
+#### Profile errors across four components and 12 speeds
 
 Position RMSE compares corresponding points in the projection plane. Shape RMSE subtracts each profile’s centroid before comparison, retaining rotation and bending. The plotted profiles retain translation.
 
-| All 120 sections,<br>unfiltered | Position RMSE<br>(mm) | Position<br>wins | Centered shape<br>RMSE (mm) | Shape<br>wins |
+| Model (48 profiles) | Position RMSE<br>(mm) | Position<br>wins | Centered shape<br>RMSE (mm) | Shape<br>wins |
 | --- | ---: | ---: | ---: | ---: |
-| MezSolver | **8.224** | **98** | **5.770** | **117** |
-| GeoTransolver | 14.183 | 22 | 9.931 | 3 |
+| MezSolver | **11.472** | **44** | **9.035** | **46** |
+| GeoTransolver | 18.925 | 4 | 14.682 | 2 |
 
-Pooled RMSE weights all section points equally, so cases with larger errors have more influence. Each combination counts once when tallying wins. MezSolver had lower position error in 98 combinations and lower shape error in 117. [All section results](section-candidates.csv) · [Summary by component across cases](section-summary.csv)
+Pooled RMSE gives equal weight to all 5,808 sampled points. Of the 48 comparisons, MezSolver had a lower position error in 44 and a lower shape error after removing translation in 46. [All 48 section results](section-candidates.csv) · [Summary by component](section-summary.csv)
 
 ### How the beam and hood bend evolve over time
 
@@ -397,8 +395,8 @@ Let `x₀` denote the initial coordinates, `u` the FE displacement and `û` the 
 | [focus-parts.csv](focus-parts.csv) | 160 | Full-sequence and final-frame errors for ten parts in two cases |
 | [frames.csv](frames.csv) | 1,440 | Sums of squared errors and squared reference values, valid node counts and hood response by model, case and time step |
 | [half-section.csv](half-section.csv) | 30 | Valid node counts and 3D position RMSE by frame for the driver’s half at 46.0 km/h |
-| [section-candidates.csv](section-candidates.csv) | 120 | Final section metrics across all speeds. The legacy `eligible` and `figure_rank` fields do not control the new plots. |
-| [section-summary.csv](section-summary.csv) | 10 | Pooled cross-section errors and counts of lowest errors across cases for each part |
+| [section-candidates.csv](section-candidates.csv) | 48 | Final section metrics for four components at 12 speeds. The legacy `eligible` and `figure_rank` fields do not control the new plots. |
+| [section-summary.csv](section-summary.csv) | 4 | Pooled cross-section errors and counts of lowest errors across cases for each part |
 | [local-angles.csv](local-angles.csv) | 1,968 | 1,848 mesh-region results and 120 whole-part results, including the strong-fold subset |
 | [selected-angle-time.csv](selected-angle-time.csv) | 720 | Per-frame dihedral angles, errors and exceedance rates for the front bumper beam and hood bend across 12 cases |
 | [bend-comparison.csv](bend-comparison.csv) | 48 | Full-sequence and 150 ms statistics for the front bumper beam and central hood bend |
