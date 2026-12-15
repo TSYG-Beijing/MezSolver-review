@@ -7,7 +7,7 @@
       "material_id": 2000234,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 236,
       "old_region_ids": [
         637
@@ -24,7 +24,7 @@
       "material_id": 2000244,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 219,
       "old_region_ids": [
         625
@@ -41,7 +41,7 @@
       "material_id": 2000732,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 87,
       "old_region_ids": [
         3907
@@ -58,7 +58,7 @@
       "material_id": 2000734,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 168,
       "old_region_ids": [
         3899,
@@ -76,7 +76,7 @@
       "material_id": 2000735,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 868,
       "old_region_ids": [
         3888
@@ -93,7 +93,7 @@
       "material_id": 2000737,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 136,
       "old_region_ids": [
         3910
@@ -110,7 +110,7 @@
       "material_id": 2000739,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 300,
       "old_region_ids": [
         3891
@@ -127,7 +127,7 @@
       "material_id": 2000741,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 61,
       "old_region_ids": [
         3738
@@ -144,7 +144,7 @@
       "material_id": 2000743,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 255,
       "old_region_ids": [
         3914
@@ -161,7 +161,7 @@
       "material_id": 2000745,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 54,
       "old_region_ids": [
         3735
@@ -178,7 +178,7 @@
       "material_id": 2000748,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 486,
       "old_region_ids": [
         3881
@@ -195,7 +195,7 @@
       "material_id": 2000749,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 29,
       "old_region_ids": [
         3886
@@ -212,7 +212,7 @@
       "material_id": 2000751,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 637,
       "old_region_ids": [
         3894
@@ -229,7 +229,7 @@
       "material_id": 2000753,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 66,
       "old_region_ids": [
         3744
@@ -246,7 +246,7 @@
       "material_id": 2000754,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 486,
       "old_region_ids": [
         3882
@@ -263,7 +263,7 @@
       "material_id": 2000756,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 451,
       "old_region_ids": [
         3746
@@ -280,7 +280,7 @@
       "material_id": 2000757,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 278,
       "old_region_ids": [
         3890
@@ -297,7 +297,7 @@
       "material_id": 2000758,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 83,
       "old_region_ids": [
         3730
@@ -314,7 +314,7 @@
       "material_id": 2000761,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 495,
       "old_region_ids": [
         3885
@@ -331,7 +331,7 @@
       "material_id": 2000764,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 41,
       "old_region_ids": [
         3887
@@ -348,7 +348,7 @@
       "material_id": 2000765,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 49,
       "old_region_ids": [
         3741
@@ -365,7 +365,7 @@
       "material_id": 2000766,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 53,
       "old_region_ids": [
         3884
@@ -382,7 +382,7 @@
       "material_id": 2000768,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 57,
       "old_region_ids": [
         3736
@@ -399,7 +399,7 @@
       "material_id": 2000769,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 115,
       "old_region_ids": [
         3742
@@ -416,7 +416,7 @@
       "material_id": 2000771,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 140,
       "old_region_ids": [
         3883
@@ -433,7 +433,7 @@
       "material_id": 2000772,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 60,
       "old_region_ids": [
         3897
@@ -450,7 +450,7 @@
       "material_id": 2000774,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 742,
       "old_region_ids": [
         3880
@@ -467,7 +467,7 @@
       "material_id": 2000776,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 637,
       "old_region_ids": [
         3879
@@ -484,7 +484,7 @@
       "material_id": 2000777,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 779,
       "old_region_ids": [
         3905
@@ -501,7 +501,7 @@
       "material_id": 2000778,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 769,
       "old_region_ids": [
         3784
@@ -518,7 +518,7 @@
       "material_id": 2000779,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 40,
       "old_region_ids": [
         3740
@@ -535,7 +535,7 @@
       "material_id": 2000780,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 66,
       "old_region_ids": [
         3893
@@ -552,7 +552,7 @@
       "material_id": 2000782,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 943,
       "old_region_ids": [
         3769
@@ -569,7 +569,7 @@
       "material_id": 2000783,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 74,
       "old_region_ids": [
         3766
@@ -586,7 +586,7 @@
       "material_id": 2000784,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 190,
       "old_region_ids": [
         3906
@@ -603,7 +603,7 @@
       "material_id": 2000785,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 70,
       "old_region_ids": [
         3889
@@ -620,7 +620,7 @@
       "material_id": 2000786,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 1617,
       "old_region_ids": [
         3902
@@ -637,7 +637,7 @@
       "material_id": 2000787,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 115,
       "old_region_ids": [
         3892
@@ -654,7 +654,7 @@
       "material_id": 2000788,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 742,
       "old_region_ids": [
         3895
@@ -671,7 +671,7 @@
       "material_id": 2000789,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 140,
       "old_region_ids": [
         3896
@@ -688,7 +688,7 @@
       "material_id": 2000791,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 769,
       "old_region_ids": [
         3904
@@ -705,7 +705,7 @@
       "material_id": 2000793,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 318,
       "old_region_ids": [
         3898
@@ -722,7 +722,7 @@
       "material_id": 2000795,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 65,
       "old_region_ids": [
         3901
@@ -739,7 +739,7 @@
       "material_id": 2000802,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 47,
       "old_region_ids": [
         3954
@@ -756,7 +756,7 @@
       "material_id": 2000810,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 192,
       "old_region_ids": [
         4639
@@ -773,7 +773,7 @@
       "material_id": 2000811,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 192,
       "old_region_ids": [
         4640
@@ -790,7 +790,7 @@
       "material_id": 2000950,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 71,
       "old_region_ids": [
         5468
@@ -807,7 +807,7 @@
       "material_id": 2000752,
       "material_group": "M052",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 112,
       "old_region_ids": [
         3908
@@ -824,7 +824,7 @@
       "material_id": 2000857,
       "material_group": "M064",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 30841,
       "old_region_ids": [
         5053,
@@ -960,7 +960,7 @@
       "material_id": 2000858,
       "material_group": "M064",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 28835,
       "old_region_ids": [
         5173,
@@ -1024,7 +1024,7 @@
       "material_id": 2000949,
       "material_group": "M064",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前排 / 右侧",
+      "location": "Front row / Right",
       "node_count": 5588,
       "old_region_ids": [
         5458,
@@ -1050,7 +1050,7 @@
       "material_id": 2000102,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 195,
       "old_region_ids": [
         634
@@ -1067,7 +1067,7 @@
       "material_id": 2000631,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 83,
       "old_region_ids": [
         3772
@@ -1084,7 +1084,7 @@
       "material_id": 2000632,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 54,
       "old_region_ids": [
         3935
@@ -1101,7 +1101,7 @@
       "material_id": 2000633,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 57,
       "old_region_ids": [
         3770
@@ -1118,7 +1118,7 @@
       "material_id": 2000634,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 61,
       "old_region_ids": [
         3768
@@ -1135,7 +1135,7 @@
       "material_id": 2000635,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 40,
       "old_region_ids": [
         3934
@@ -1152,7 +1152,7 @@
       "material_id": 2000636,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 49,
       "old_region_ids": [
         3943
@@ -1169,7 +1169,7 @@
       "material_id": 2000637,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 115,
       "old_region_ids": [
         3764
@@ -1186,7 +1186,7 @@
       "material_id": 2000638,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 66,
       "old_region_ids": [
         3767
@@ -1203,7 +1203,7 @@
       "material_id": 2000639,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 451,
       "old_region_ids": [
         3760
@@ -1220,7 +1220,7 @@
       "material_id": 2000640,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 74,
       "old_region_ids": [
         3940
@@ -1237,7 +1237,7 @@
       "material_id": 2000643,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 943,
       "old_region_ids": [
         3747
@@ -1254,7 +1254,7 @@
       "material_id": 2000644,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 769,
       "old_region_ids": [
         3720
@@ -1271,7 +1271,7 @@
       "material_id": 2000669,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 637,
       "old_region_ids": [
         3750
@@ -1288,7 +1288,7 @@
       "material_id": 2000670,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 742,
       "old_region_ids": [
         3753
@@ -1305,7 +1305,7 @@
       "material_id": 2000671,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 486,
       "old_region_ids": [
         3938
@@ -1322,7 +1322,7 @@
       "material_id": 2000672,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 486,
       "old_region_ids": [
         3939
@@ -1339,7 +1339,7 @@
       "material_id": 2000673,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 140,
       "old_region_ids": [
         3941
@@ -1356,7 +1356,7 @@
       "material_id": 2000674,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 53,
       "old_region_ids": [
         3942
@@ -1373,7 +1373,7 @@
       "material_id": 2000675,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 495,
       "old_region_ids": [
         3771
@@ -1390,7 +1390,7 @@
       "material_id": 2000676,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 29,
       "old_region_ids": [
         3775
@@ -1407,7 +1407,7 @@
       "material_id": 2000677,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 41,
       "old_region_ids": [
         3774
@@ -1424,7 +1424,7 @@
       "material_id": 2000678,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 868,
       "old_region_ids": [
         3773
@@ -1441,7 +1441,7 @@
       "material_id": 2000679,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 70,
       "old_region_ids": [
         3778
@@ -1458,7 +1458,7 @@
       "material_id": 2000680,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 278,
       "old_region_ids": [
         3777
@@ -1475,7 +1475,7 @@
       "material_id": 2000681,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 300,
       "old_region_ids": [
         3776
@@ -1492,7 +1492,7 @@
       "material_id": 2000682,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 115,
       "old_region_ids": [
         3782
@@ -1509,7 +1509,7 @@
       "material_id": 2000683,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 66,
       "old_region_ids": [
         3783
@@ -1526,7 +1526,7 @@
       "material_id": 2000684,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 637,
       "old_region_ids": [
         3785
@@ -1543,7 +1543,7 @@
       "material_id": 2000685,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 742,
       "old_region_ids": [
         3786
@@ -1560,7 +1560,7 @@
       "material_id": 2000686,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 140,
       "old_region_ids": [
         3788
@@ -1577,7 +1577,7 @@
       "material_id": 2000687,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 60,
       "old_region_ids": [
         3787
@@ -1594,7 +1594,7 @@
       "material_id": 2000688,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 168,
       "old_region_ids": [
         3789,
@@ -1612,7 +1612,7 @@
       "material_id": 2000689,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 318,
       "old_region_ids": [
         3844
@@ -1629,7 +1629,7 @@
       "material_id": 2000704,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 65,
       "old_region_ids": [
         3781
@@ -1646,7 +1646,7 @@
       "material_id": 2000705,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 1617,
       "old_region_ids": [
         3745
@@ -1663,7 +1663,7 @@
       "material_id": 2000706,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 255,
       "old_region_ids": [
         3743
@@ -1680,7 +1680,7 @@
       "material_id": 2000708,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 769,
       "old_region_ids": [
         3713
@@ -1697,7 +1697,7 @@
       "material_id": 2000709,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 779,
       "old_region_ids": [
         3725
@@ -1714,7 +1714,7 @@
       "material_id": 2000710,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 190,
       "old_region_ids": [
         3936
@@ -1731,7 +1731,7 @@
       "material_id": 2000711,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 87,
       "old_region_ids": [
         3779
@@ -1748,7 +1748,7 @@
       "material_id": 2000714,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 136,
       "old_region_ids": [
         3748
@@ -1765,7 +1765,7 @@
       "material_id": 2000801,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 47,
       "old_region_ids": [
         3955
@@ -1782,7 +1782,7 @@
       "material_id": 2000805,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 305,
       "old_region_ids": [
         3956
@@ -1799,7 +1799,7 @@
       "material_id": 2000808,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 192,
       "old_region_ids": [
         4637
@@ -1816,7 +1816,7 @@
       "material_id": 2000809,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 192,
       "old_region_ids": [
         4638
@@ -1833,7 +1833,7 @@
       "material_id": 2000948,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 71,
       "old_region_ids": [
         5457
@@ -1850,7 +1850,7 @@
       "material_id": 2000712,
       "material_group": "M052",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 112,
       "old_region_ids": [
         3780
@@ -1867,7 +1867,7 @@
       "material_id": 2000869,
       "material_group": "M064",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 30845,
       "old_region_ids": [
         4826,
@@ -1996,7 +1996,7 @@
       "material_id": 2000870,
       "material_group": "M064",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 28835,
       "old_region_ids": [
         3808,
@@ -2048,7 +2048,7 @@
       "material_id": 2000947,
       "material_group": "M064",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前排 / 左侧",
+      "location": "Front row / Left",
       "node_count": 5588,
       "old_region_ids": [
         5450,
@@ -2071,7 +2071,7 @@
       "material_id": 2000606,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 中央",
+      "location": "Rear row / Center",
       "node_count": 160,
       "old_region_ids": [
         3763,
@@ -2089,7 +2089,7 @@
       "material_id": 2000612,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 中央",
+      "location": "Rear row / Center",
       "node_count": 521,
       "old_region_ids": [
         3712
@@ -2106,7 +2106,7 @@
       "material_id": 2000613,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 中央",
+      "location": "Rear row / Center",
       "node_count": 47,
       "old_region_ids": [
         3726
@@ -2123,7 +2123,7 @@
       "material_id": 2000618,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 中央",
+      "location": "Rear row / Center",
       "node_count": 513,
       "old_region_ids": [
         3759
@@ -2140,7 +2140,7 @@
       "material_id": 2000621,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 中央",
+      "location": "Rear row / Center",
       "node_count": 200,
       "old_region_ids": [
         3727
@@ -2157,7 +2157,7 @@
       "material_id": 2000627,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 中央",
+      "location": "Rear row / Center",
       "node_count": 295,
       "old_region_ids": [
         3751
@@ -2174,7 +2174,7 @@
       "material_id": 2000221,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 387,
       "old_region_ids": [
         691
@@ -2191,7 +2191,7 @@
       "material_id": 2000605,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 236,
       "old_region_ids": [
         3718
@@ -2208,7 +2208,7 @@
       "material_id": 2000608,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 114,
       "old_region_ids": [
         3756
@@ -2225,7 +2225,7 @@
       "material_id": 2000610,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 122,
       "old_region_ids": [
         3722
@@ -2242,7 +2242,7 @@
       "material_id": 2000614,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 176,
       "old_region_ids": [
         3758
@@ -2259,7 +2259,7 @@
       "material_id": 2000616,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 110,
       "old_region_ids": [
         3757
@@ -2276,7 +2276,7 @@
       "material_id": 2000617,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 162,
       "old_region_ids": [
         3728
@@ -2293,7 +2293,7 @@
       "material_id": 2000619,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 107,
       "old_region_ids": [
         3723
@@ -2310,7 +2310,7 @@
       "material_id": 2000620,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 85,
       "old_region_ids": [
         3755
@@ -2327,7 +2327,7 @@
       "material_id": 2000625,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 133,
       "old_region_ids": [
         3754
@@ -2344,7 +2344,7 @@
       "material_id": 2000626,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 144,
       "old_region_ids": [
         3761,
@@ -2362,7 +2362,7 @@
       "material_id": 2000628,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 78,
       "old_region_ids": [
         3749
@@ -2379,7 +2379,7 @@
       "material_id": 2000629,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 302,
       "old_region_ids": [
         3752
@@ -2396,7 +2396,7 @@
       "material_id": 2000630,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 7221,
       "old_region_ids": [
         3711
@@ -2413,7 +2413,7 @@
       "material_id": 2000690,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 54,
       "old_region_ids": [
         3923
@@ -2430,7 +2430,7 @@
       "material_id": 2000692,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 179,
       "old_region_ids": [
         3926
@@ -2447,7 +2447,7 @@
       "material_id": 2000693,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 261,
       "old_region_ids": [
         3924
@@ -2464,7 +2464,7 @@
       "material_id": 2000700,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 76,
       "old_region_ids": [
         3921
@@ -2481,7 +2481,7 @@
       "material_id": 2000702,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 101,
       "old_region_ids": [
         3922
@@ -2498,7 +2498,7 @@
       "material_id": 2000722,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 54,
       "old_region_ids": [
         3953
@@ -2515,7 +2515,7 @@
       "material_id": 2000728,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 97,
       "old_region_ids": [
         3717
@@ -2532,7 +2532,7 @@
       "material_id": 2000750,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 817,
       "old_region_ids": [
         3903
@@ -2549,7 +2549,7 @@
       "material_id": 2000763,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 247,
       "old_region_ids": [
         3909
@@ -2566,7 +2566,7 @@
       "material_id": 2000896,
       "material_group": "M068",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "后排 / 右侧",
+      "location": "Rear row / Right",
       "node_count": 33257,
       "old_region_ids": [
         4695,
@@ -2649,7 +2649,7 @@
       "material_id": 2000607,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 102,
       "old_region_ids": [
         3719
@@ -2666,7 +2666,7 @@
       "material_id": 2000609,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 214,
       "old_region_ids": [
         3721
@@ -2683,7 +2683,7 @@
       "material_id": 2000611,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 162,
       "old_region_ids": [
         3724
@@ -2700,7 +2700,7 @@
       "material_id": 2000615,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 114,
       "old_region_ids": [
         3734
@@ -2717,7 +2717,7 @@
       "material_id": 2000642,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 132,
       "old_region_ids": [
         3917
@@ -2734,7 +2734,7 @@
       "material_id": 2000694,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 77,
       "old_region_ids": [
         3925
@@ -2751,7 +2751,7 @@
       "material_id": 2000695,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 273,
       "old_region_ids": [
         3933
@@ -2768,7 +2768,7 @@
       "material_id": 2000696,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 220,
       "old_region_ids": [
         3915
@@ -2785,7 +2785,7 @@
       "material_id": 2000697,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 54,
       "old_region_ids": [
         3916
@@ -2802,7 +2802,7 @@
       "material_id": 2000698,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 81,
       "old_region_ids": [
         3918
@@ -2819,7 +2819,7 @@
       "material_id": 2000699,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 47,
       "old_region_ids": [
         3919
@@ -2836,7 +2836,7 @@
       "material_id": 2000701,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 58,
       "old_region_ids": [
         3920
@@ -2853,7 +2853,7 @@
       "material_id": 2000703,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 48,
       "old_region_ids": [
         3932
@@ -2870,7 +2870,7 @@
       "material_id": 2000707,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 817,
       "old_region_ids": [
         3715
@@ -2887,7 +2887,7 @@
       "material_id": 2000713,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 247,
       "old_region_ids": [
         3937
@@ -2904,7 +2904,7 @@
       "material_id": 2000715,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 145,
       "old_region_ids": [
         3944
@@ -2921,7 +2921,7 @@
       "material_id": 2000716,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 4928,
       "old_region_ids": [
         3714
@@ -2938,7 +2938,7 @@
       "material_id": 2000717,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 113,
       "old_region_ids": [
         3946
@@ -2955,7 +2955,7 @@
       "material_id": 2000718,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 104,
       "old_region_ids": [
         3947,
@@ -2973,7 +2973,7 @@
       "material_id": 2000719,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 73,
       "old_region_ids": [
         3716
@@ -2990,7 +2990,7 @@
       "material_id": 2000720,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 121,
       "old_region_ids": [
         3949,
@@ -3008,7 +3008,7 @@
       "material_id": 2000721,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 317,
       "old_region_ids": [
         3951
@@ -3025,7 +3025,7 @@
       "material_id": 2000723,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 88,
       "old_region_ids": [
         3952
@@ -3042,7 +3042,7 @@
       "material_id": 2000727,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 39,
       "old_region_ids": [
         3945
@@ -3059,7 +3059,7 @@
       "material_id": 2000729,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 113,
       "old_region_ids": [
         3729
@@ -3076,7 +3076,7 @@
       "material_id": 2000891,
       "material_group": "M068",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "后排 / 左侧",
+      "location": "Rear row / Left",
       "node_count": 32326,
       "old_region_ids": [
         4604,
@@ -3125,7 +3125,7 @@
       "material_id": 2000622,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 跨中线",
+      "location": "Rear row / Across centerline",
       "node_count": 618,
       "old_region_ids": [
         3731
@@ -3142,7 +3142,7 @@
       "material_id": 2000623,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 跨中线",
+      "location": "Rear row / Across centerline",
       "node_count": 606,
       "old_region_ids": [
         3732
@@ -3159,7 +3159,7 @@
       "material_id": 2000624,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 跨中线",
+      "location": "Rear row / Across centerline",
       "node_count": 1280,
       "old_region_ids": [
         3733
@@ -3176,7 +3176,7 @@
       "material_id": 2000641,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 跨中线",
+      "location": "Rear row / Across centerline",
       "node_count": 105,
       "old_region_ids": [
         3928,
@@ -3196,7 +3196,7 @@
       "material_id": 2000691,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后排 / 跨中线",
+      "location": "Rear row / Across centerline",
       "node_count": 1692,
       "old_region_ids": [
         3927
@@ -3213,7 +3213,7 @@
       "material_id": 2000871,
       "material_group": "M068",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "后排 / 跨中线",
+      "location": "Rear row / Across centerline",
       "node_count": 61262,
       "old_region_ids": [
         4762,
@@ -3292,7 +3292,7 @@
       "material_id": 2000840,
       "material_group": "M057",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "安全带安装区 / 右侧",
+      "location": "Seat belt mounts / Right",
       "node_count": 145,
       "old_region_ids": [
         4679
@@ -3309,7 +3309,7 @@
       "material_id": 2000841,
       "material_group": "M057",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "安全带安装区 / 右侧",
+      "location": "Seat belt mounts / Right",
       "node_count": 100,
       "old_region_ids": [
         4680
@@ -3326,7 +3326,7 @@
       "material_id": 2000828,
       "material_group": "M057",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "安全带安装区 / 左侧",
+      "location": "Seat belt mounts / Left",
       "node_count": 145,
       "old_region_ids": [
         4669
@@ -3343,7 +3343,7 @@
       "material_id": 2000829,
       "material_group": "M057",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "安全带安装区 / 左侧",
+      "location": "Seat belt mounts / Left",
       "node_count": 100,
       "old_region_ids": [
         4670
@@ -3360,7 +3360,7 @@
       "material_id": 2000424,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 中央",
+      "location": "Instrument panel / Center",
       "node_count": 36,
       "old_region_ids": [
         847
@@ -3377,7 +3377,7 @@
       "material_id": 2000848,
       "material_group": "M059",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 中央",
+      "location": "Instrument panel / Center",
       "node_count": 1605,
       "old_region_ids": [
         5028,
@@ -3397,7 +3397,7 @@
       "material_id": 2000875,
       "material_group": "M059",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 中央",
+      "location": "Instrument panel / Center",
       "node_count": 2415,
       "old_region_ids": [
         5011
@@ -3414,7 +3414,7 @@
       "material_id": 2000888,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 中央",
+      "location": "Instrument panel / Center",
       "node_count": 1223,
       "old_region_ids": [
         5026,
@@ -3432,7 +3432,7 @@
       "material_id": 2000889,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 中央",
+      "location": "Instrument panel / Center",
       "node_count": 1276,
       "old_region_ids": [
         4992,
@@ -3450,7 +3450,7 @@
       "material_id": 2000914,
       "material_group": "M075",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 中央",
+      "location": "Instrument panel / Center",
       "node_count": 4427,
       "old_region_ids": [
         5001,
@@ -3468,7 +3468,7 @@
       "material_id": 2000404,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 76,
       "old_region_ids": [
         853
@@ -3485,7 +3485,7 @@
       "material_id": 2000431,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 48,
       "old_region_ids": [
         855
@@ -3502,7 +3502,7 @@
       "material_id": 2000433,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 46,
       "old_region_ids": [
         857
@@ -3519,7 +3519,7 @@
       "material_id": 2000434,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 121,
       "old_region_ids": [
         858
@@ -3536,7 +3536,7 @@
       "material_id": 2000435,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 69,
       "old_region_ids": [
         859
@@ -3553,7 +3553,7 @@
       "material_id": 2000436,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 114,
       "old_region_ids": [
         860
@@ -3570,7 +3570,7 @@
       "material_id": 2000443,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 112,
       "old_region_ids": [
         867,
@@ -3588,7 +3588,7 @@
       "material_id": 2000444,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 153,
       "old_region_ids": [
         869
@@ -3605,7 +3605,7 @@
       "material_id": 2000449,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 230,
       "old_region_ids": [
         880
@@ -3622,7 +3622,7 @@
       "material_id": 2000874,
       "material_group": "M059",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 1114,
       "old_region_ids": [
         5032
@@ -3639,7 +3639,7 @@
       "material_id": 2000872,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 850,
       "old_region_ids": [
         5010
@@ -3656,7 +3656,7 @@
       "material_id": 2000899,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 748,
       "old_region_ids": [
         5016
@@ -3673,7 +3673,7 @@
       "material_id": 2000915,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 428,
       "old_region_ids": [
         5017,
@@ -3694,7 +3694,7 @@
       "material_id": 2000873,
       "material_group": "M070",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 119,
       "old_region_ids": [
         5037,
@@ -3712,7 +3712,7 @@
       "material_id": 2000877,
       "material_group": "M070",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 490,
       "old_region_ids": [
         5036
@@ -3729,7 +3729,7 @@
       "material_id": 2000876,
       "material_group": "M071",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 1766,
       "old_region_ids": [
         5033,
@@ -3748,7 +3748,7 @@
       "material_id": 2000916,
       "material_group": "M076",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 右侧",
+      "location": "Instrument panel / Right",
       "node_count": 3736,
       "old_region_ids": [
         5003
@@ -3765,7 +3765,7 @@
       "material_id": 2000405,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 40,
       "old_region_ids": [
         844
@@ -3782,7 +3782,7 @@
       "material_id": 2000422,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 92,
       "old_region_ids": [
         845
@@ -3799,7 +3799,7 @@
       "material_id": 2000423,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 119,
       "old_region_ids": [
         846
@@ -3816,7 +3816,7 @@
       "material_id": 2000425,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 53,
       "old_region_ids": [
         848
@@ -3833,7 +3833,7 @@
       "material_id": 2000426,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 70,
       "old_region_ids": [
         849
@@ -3850,7 +3850,7 @@
       "material_id": 2000427,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 132,
       "old_region_ids": [
         850
@@ -3867,7 +3867,7 @@
       "material_id": 2000429,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 186,
       "old_region_ids": [
         852
@@ -3884,7 +3884,7 @@
       "material_id": 2000430,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 204,
       "old_region_ids": [
         854
@@ -3901,7 +3901,7 @@
       "material_id": 2000432,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 64,
       "old_region_ids": [
         856
@@ -3918,7 +3918,7 @@
       "material_id": 2000437,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 44,
       "old_region_ids": [
         861
@@ -3935,7 +3935,7 @@
       "material_id": 2000438,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 113,
       "old_region_ids": [
         862
@@ -3952,7 +3952,7 @@
       "material_id": 2000439,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 168,
       "old_region_ids": [
         863
@@ -3969,7 +3969,7 @@
       "material_id": 2000440,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 122,
       "old_region_ids": [
         864
@@ -3986,7 +3986,7 @@
       "material_id": 2000441,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 160,
       "old_region_ids": [
         865
@@ -4003,7 +4003,7 @@
       "material_id": 2000442,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 342,
       "old_region_ids": [
         866
@@ -4020,7 +4020,7 @@
       "material_id": 2000445,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 204,
       "old_region_ids": [
         870
@@ -4037,7 +4037,7 @@
       "material_id": 2000446,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 484,
       "old_region_ids": [
         871
@@ -4054,7 +4054,7 @@
       "material_id": 2000447,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 482,
       "old_region_ids": [
         873,
@@ -4072,7 +4072,7 @@
       "material_id": 2000448,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 230,
       "old_region_ids": [
         879
@@ -4089,7 +4089,7 @@
       "material_id": 2000902,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 731,
       "old_region_ids": [
         5013
@@ -4106,7 +4106,7 @@
       "material_id": 2000904,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 481,
       "old_region_ids": [
         4994,
@@ -4127,7 +4127,7 @@
       "material_id": 2000906,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 1078,
       "old_region_ids": [
         5014,
@@ -4145,7 +4145,7 @@
       "material_id": 2000907,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 189,
       "old_region_ids": [
         5022,
@@ -4163,7 +4163,7 @@
       "material_id": 2000913,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 828,
       "old_region_ids": [
         5024,
@@ -4181,7 +4181,7 @@
       "material_id": 2000918,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 左侧",
+      "location": "Instrument panel / Left",
       "node_count": 255,
       "old_region_ids": [
         5012
@@ -4198,7 +4198,7 @@
       "material_id": 2000403,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 跨中线",
+      "location": "Instrument panel / Across centerline",
       "node_count": 2890,
       "old_region_ids": [
         727,
@@ -4216,7 +4216,7 @@
       "material_id": 2000428,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 跨中线",
+      "location": "Instrument panel / Across centerline",
       "node_count": 67,
       "old_region_ids": [
         851,
@@ -4234,7 +4234,7 @@
       "material_id": 2000917,
       "material_group": "M059",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 跨中线",
+      "location": "Instrument panel / Across centerline",
       "node_count": 10416,
       "old_region_ids": [
         5004,
@@ -4256,7 +4256,7 @@
       "material_id": 2000905,
       "material_group": "M069",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "仪表台 / 跨中线",
+      "location": "Instrument panel / Across centerline",
       "node_count": 8989,
       "old_region_ids": [
         4999,
@@ -4274,7 +4274,7 @@
       "material_id": 2000933,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 120,
       "old_region_ids": [
         5440
@@ -4291,7 +4291,7 @@
       "material_id": 2000934,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 417,
       "old_region_ids": [
         5436
@@ -4308,7 +4308,7 @@
       "material_id": 2000935,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 1437,
       "old_region_ids": [
         5437
@@ -4325,7 +4325,7 @@
       "material_id": 2000936,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 167,
       "old_region_ids": [
         5438
@@ -4342,7 +4342,7 @@
       "material_id": 2000937,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 170,
       "old_region_ids": [
         5439
@@ -4359,7 +4359,7 @@
       "material_id": 2000940,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 743,
       "old_region_ids": [
         5442
@@ -4376,7 +4376,7 @@
       "material_id": 2000944,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 1126,
       "old_region_ids": [
         5435
@@ -4393,7 +4393,7 @@
       "material_id": 2000942,
       "material_group": "M070",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 464,
       "old_region_ids": [
         5444
@@ -4410,7 +4410,7 @@
       "material_id": 2000943,
       "material_group": "M070",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 105,
       "old_region_ids": [
         5446
@@ -4427,7 +4427,7 @@
       "material_id": 2000946,
       "material_group": "M070",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 204,
       "old_region_ids": [
         5448,
@@ -4445,7 +4445,7 @@
       "material_id": 2000932,
       "material_group": "M079",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 200,
       "old_region_ids": [
         5443
@@ -4462,7 +4462,7 @@
       "material_id": 2000941,
       "material_group": "M079",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 151,
       "old_region_ids": [
         5445
@@ -4479,7 +4479,7 @@
       "material_id": 2000938,
       "material_group": "M080",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 2694,
       "old_region_ids": [
         5441
@@ -4496,7 +4496,7 @@
       "material_id": 2000939,
       "material_group": "M081",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 520,
       "old_region_ids": [
         5434
@@ -4513,7 +4513,7 @@
       "material_id": 2000945,
       "material_group": "M082",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "转向柱 / 左侧",
+      "location": "Steering column / Left",
       "node_count": 1452,
       "old_region_ids": [
         5447
@@ -4530,7 +4530,7 @@
       "material_id": 2000553,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 右侧",
+      "location": "Front door trim / Right",
       "node_count": 184,
       "old_region_ids": [
         3309
@@ -4547,7 +4547,7 @@
       "material_id": 2000556,
       "material_group": "M053",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前门内饰 / 右侧",
+      "location": "Front door trim / Right",
       "node_count": 1791,
       "old_region_ids": [
         3312,
@@ -4569,7 +4569,7 @@
       "material_id": 2000855,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 右侧",
+      "location": "Front door trim / Right",
       "node_count": 2379,
       "old_region_ids": [
         5047
@@ -4586,7 +4586,7 @@
       "material_id": 2000863,
       "material_group": "M063",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前门内饰 / 右侧",
+      "location": "Front door trim / Right",
       "node_count": 4163,
       "old_region_ids": [
         5229,
@@ -4608,7 +4608,7 @@
       "material_id": 2000865,
       "material_group": "M063",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前门内饰 / 右侧",
+      "location": "Front door trim / Right",
       "node_count": 2402,
       "old_region_ids": [
         5251,
@@ -4631,7 +4631,7 @@
       "material_id": 2000860,
       "material_group": "M066",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 右侧",
+      "location": "Front door trim / Right",
       "node_count": 951,
       "old_region_ids": [
         5225
@@ -4648,7 +4648,7 @@
       "material_id": 2000862,
       "material_group": "M066",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 右侧",
+      "location": "Front door trim / Right",
       "node_count": 1579,
       "old_region_ids": [
         5228
@@ -4665,7 +4665,7 @@
       "material_id": 2000861,
       "material_group": "M067",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 右侧",
+      "location": "Front door trim / Right",
       "node_count": 10836,
       "old_region_ids": [
         5226,
@@ -4683,7 +4683,7 @@
       "material_id": 2000543,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 左侧",
+      "location": "Front door trim / Left",
       "node_count": 184,
       "old_region_ids": [
         3302
@@ -4700,7 +4700,7 @@
       "material_id": 2000540,
       "material_group": "M053",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前门内饰 / 左侧",
+      "location": "Front door trim / Left",
       "node_count": 1791,
       "old_region_ids": [
         3289,
@@ -4722,7 +4722,7 @@
       "material_id": 2000911,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 左侧",
+      "location": "Front door trim / Left",
       "node_count": 2379,
       "old_region_ids": [
         5284
@@ -4739,7 +4739,7 @@
       "material_id": 2000890,
       "material_group": "M063",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前门内饰 / 左侧",
+      "location": "Front door trim / Left",
       "node_count": 2402,
       "old_region_ids": [
         4943,
@@ -4762,7 +4762,7 @@
       "material_id": 2000922,
       "material_group": "M063",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "前门内饰 / 左侧",
+      "location": "Front door trim / Left",
       "node_count": 4159,
       "old_region_ids": [
         4950,
@@ -4783,7 +4783,7 @@
       "material_id": 2000880,
       "material_group": "M067",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 左侧",
+      "location": "Front door trim / Left",
       "node_count": 10841,
       "old_region_ids": [
         4939,
@@ -4801,7 +4801,7 @@
       "material_id": 2000879,
       "material_group": "M072",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 左侧",
+      "location": "Front door trim / Left",
       "node_count": 946,
       "old_region_ids": [
         4941
@@ -4818,7 +4818,7 @@
       "material_id": 2000923,
       "material_group": "M072",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "前门内饰 / 左侧",
+      "location": "Front door trim / Left",
       "node_count": 1579,
       "old_region_ids": [
         4942
@@ -4835,7 +4835,7 @@
       "material_id": 2000868,
       "material_group": "M059",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后侧内饰 / 右侧",
+      "location": "Rear side trim / Right",
       "node_count": 3354,
       "old_region_ids": [
         5264
@@ -4852,7 +4852,7 @@
       "material_id": 2000894,
       "material_group": "M059",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后侧内饰 / 左侧",
+      "location": "Rear side trim / Left",
       "node_count": 3351,
       "old_region_ids": [
         5282
@@ -4869,7 +4869,7 @@
       "material_id": 2000893,
       "material_group": "M073",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "后侧内饰 / 跨中线",
+      "location": "Rear side trim / Across centerline",
       "node_count": 4815,
       "old_region_ids": [
         5263
@@ -4886,7 +4886,7 @@
       "material_id": 2000850,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 右侧",
+      "location": "Pillar trim / Right",
       "node_count": 2356,
       "old_region_ids": [
         5042
@@ -4903,7 +4903,7 @@
       "material_id": 2000852,
       "material_group": "M059",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 右侧",
+      "location": "Pillar trim / Right",
       "node_count": 2951,
       "old_region_ids": [
         5044
@@ -4920,7 +4920,7 @@
       "material_id": 2000849,
       "material_group": "M060",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 右侧",
+      "location": "Pillar trim / Right",
       "node_count": 1663,
       "old_region_ids": [
         5041
@@ -4937,7 +4937,7 @@
       "material_id": 2000853,
       "material_group": "M061",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 右侧",
+      "location": "Pillar trim / Right",
       "node_count": 3825,
       "old_region_ids": [
         5045
@@ -4954,7 +4954,7 @@
       "material_id": 2000854,
       "material_group": "M062",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 右侧",
+      "location": "Pillar trim / Right",
       "node_count": 2587,
       "old_region_ids": [
         5046
@@ -4971,7 +4971,7 @@
       "material_id": 2000901,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 左侧",
+      "location": "Pillar trim / Left",
       "node_count": 2355,
       "old_region_ids": [
         5283
@@ -4988,7 +4988,7 @@
       "material_id": 2000908,
       "material_group": "M059",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 左侧",
+      "location": "Pillar trim / Left",
       "node_count": 2951,
       "old_region_ids": [
         4825
@@ -5005,7 +5005,7 @@
       "material_id": 2000900,
       "material_group": "M060",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 左侧",
+      "location": "Pillar trim / Left",
       "node_count": 1653,
       "old_region_ids": [
         5280
@@ -5022,7 +5022,7 @@
       "material_id": 2000909,
       "material_group": "M061",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 左侧",
+      "location": "Pillar trim / Left",
       "node_count": 3815,
       "old_region_ids": [
         5281
@@ -5039,7 +5039,7 @@
       "material_id": 2000910,
       "material_group": "M062",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车柱内饰 / 左侧",
+      "location": "Pillar trim / Left",
       "node_count": 2582,
       "old_region_ids": [
         5266
@@ -5056,7 +5056,7 @@
       "material_id": 2000762,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车门内饰 / 右侧",
+      "location": "Door trim / Right",
       "node_count": 79,
       "old_region_ids": [
         3845
@@ -5073,7 +5073,7 @@
       "material_id": 2000846,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车门内饰 / 右侧",
+      "location": "Door trim / Right",
       "node_count": 9345,
       "old_region_ids": [
         5039
@@ -5090,7 +5090,7 @@
       "material_id": 2000847,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车门内饰 / 右侧",
+      "location": "Door trim / Right",
       "node_count": 1139,
       "old_region_ids": [
         5040
@@ -5107,7 +5107,7 @@
       "material_id": 2000851,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车门内饰 / 右侧",
+      "location": "Door trim / Right",
       "node_count": 1527,
       "old_region_ids": [
         5043
@@ -5124,7 +5124,7 @@
       "material_id": 2000856,
       "material_group": "M063",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "车门内饰 / 右侧",
+      "location": "Door trim / Right",
       "node_count": 3670,
       "old_region_ids": [
         5048,
@@ -5145,7 +5145,7 @@
       "material_id": 2000866,
       "material_group": "M063",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "车门内饰 / 右侧",
+      "location": "Door trim / Right",
       "node_count": 2597,
       "old_region_ids": [
         5258,
@@ -5166,7 +5166,7 @@
       "material_id": 2000650,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车门内饰 / 左侧",
+      "location": "Door trim / Left",
       "node_count": 79,
       "old_region_ids": [
         3794
@@ -5183,7 +5183,7 @@
       "material_id": 2000897,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车门内饰 / 左侧",
+      "location": "Door trim / Left",
       "node_count": 9342,
       "old_region_ids": [
         5265
@@ -5200,7 +5200,7 @@
       "material_id": 2000898,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车门内饰 / 左侧",
+      "location": "Door trim / Left",
       "node_count": 1142,
       "old_region_ids": [
         5285
@@ -5217,7 +5217,7 @@
       "material_id": 2000903,
       "material_group": "M058",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "车门内饰 / 左侧",
+      "location": "Door trim / Left",
       "node_count": 1527,
       "old_region_ids": [
         5279
@@ -5234,7 +5234,7 @@
       "material_id": 2000892,
       "material_group": "M063",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "车门内饰 / 左侧",
+      "location": "Door trim / Left",
       "node_count": 2597,
       "old_region_ids": [
         5286,
@@ -5254,7 +5254,7 @@
       "material_id": 2000919,
       "material_group": "M063",
       "material_law": "*MAT_LOW_DENSITY_FOAM",
-      "location": "车门内饰 / 左侧",
+      "location": "Door trim / Left",
       "node_count": 3670,
       "old_region_ids": [
         5290,
@@ -5274,7 +5274,7 @@
       "material_id": 2000293,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 右侧",
+      "location": "Floor and crossmembers / Right",
       "node_count": 429,
       "old_region_ids": [
         394
@@ -5291,7 +5291,7 @@
       "material_id": 2000294,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 右侧",
+      "location": "Floor and crossmembers / Right",
       "node_count": 160,
       "old_region_ids": [
         395
@@ -5308,7 +5308,7 @@
       "material_id": 2000237,
       "material_group": "M021",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 右侧",
+      "location": "Floor and crossmembers / Right",
       "node_count": 2238,
       "old_region_ids": [
         352
@@ -5325,7 +5325,7 @@
       "material_id": 2000236,
       "material_group": "M022",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 右侧",
+      "location": "Floor and crossmembers / Right",
       "node_count": 1718,
       "old_region_ids": [
         396
@@ -5342,7 +5342,7 @@
       "material_id": 2000203,
       "material_group": "M027",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 右侧",
+      "location": "Floor and crossmembers / Right",
       "node_count": 11463,
       "old_region_ids": [
         376,
@@ -5371,7 +5371,7 @@
       "material_id": 2000007,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 左侧",
+      "location": "Floor and crossmembers / Left",
       "node_count": 160,
       "old_region_ids": [
         392
@@ -5388,7 +5388,7 @@
       "material_id": 2000266,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 左侧",
+      "location": "Floor and crossmembers / Left",
       "node_count": 427,
       "old_region_ids": [
         391
@@ -5405,7 +5405,7 @@
       "material_id": 2000194,
       "material_group": "M021",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 左侧",
+      "location": "Floor and crossmembers / Left",
       "node_count": 2256,
       "old_region_ids": [
         390
@@ -5422,7 +5422,7 @@
       "material_id": 2000146,
       "material_group": "M022",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 左侧",
+      "location": "Floor and crossmembers / Left",
       "node_count": 1654,
       "old_region_ids": [
         294
@@ -5439,7 +5439,7 @@
       "material_id": 2000198,
       "material_group": "M027",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板与横梁 / 左侧",
+      "location": "Floor and crossmembers / Left",
       "node_count": 11681,
       "old_region_ids": [
         356,
@@ -5463,7 +5463,7 @@
       "material_id": 2000235,
       "material_group": "M002",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板通道 / 中央",
+      "location": "Floor tunnel / Center",
       "node_count": 849,
       "old_region_ids": [
         629,
@@ -5483,7 +5483,7 @@
       "material_id": 2000239,
       "material_group": "M025",
       "material_law": "*MAT_PIECEWISE_LINEAR_PLASTICITY",
-      "location": "地板通道 / 跨中线",
+      "location": "Floor tunnel / Across centerline",
       "node_count": 15752,
       "old_region_ids": [
         364,

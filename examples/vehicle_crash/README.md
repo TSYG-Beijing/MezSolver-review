@@ -16,6 +16,11 @@ validation and 12 test trajectories.
 The named record identifies an existing, frozen release by SHA-256. Its internal
 identifiers and source files remain part of its original signature. Use the
 original environment and archived sources for inference with those weights.
+Use the frozen release's original dataset manifest and part labels as well.
+The English labels in this revision preserve the decoder routing and node
+ownership, but the translated cabin metadata changes the manifest digest.
+The [original partition files](https://github.com/TSYG-Beijing/MezSolver-review/tree/e0a358172387e18b26fd8fd1e9a08a34e7e7c145/examples/vehicle_crash/vehicle_partition)
+remain available for replay with the frozen checkpoint.
 The updated recipe records its own model and configuration hashes on each run.
 
 To check a local reference release without loading any tensors, point
@@ -34,7 +39,8 @@ The two quantities have different physical meanings.
 
 ## Prepare the example
 
-Use the [review installation guide](../../README.md#install-the-models). Use the synthetic training example for CPU development. Full vehicle
+Use the [review installation guide](../../README.md#install-the-models).
+Use the synthetic training example for CPU development. Full vehicle
 training requires a Linux host with eight CUDA GPUs, NCCL, BF16 support, a
 suitable CUDA toolkit and the matching selective scan extension.
 

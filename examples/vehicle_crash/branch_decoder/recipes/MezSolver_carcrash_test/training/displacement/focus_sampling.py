@@ -120,6 +120,7 @@ def validate_focus(args):
 def target_labels(pids, mapping, xyz):
     """Split by physical PID, avoiding rear bumper/rail parts in mixed decoder groups."""
     unique, inverse = np.unique(pids, return_inverse=True)
+    # Numeric prefixes retain the original sorted decoder indices.
     group = np.array([mapping[str(k)] for k in unique])
     classes = np.full(len(unique), -1, np.int8)
     classes[unique == 2000857] = 0
@@ -127,10 +128,10 @@ def target_labels(pids, mapping, xyz):
     front = np.isin(
         group,
         [
-            "前后保险杠及支架",
-            "车身纵梁、前端框架及拖钩",
-            "散热器、风扇与冷却框架",
-            "前舱盖与翼子板",
+            "06_front_and_rear_bumpers_and_brackets",
+            "30_longitudinal_rails_front_end_frame_and_tow_hooks",
+            "24_radiator_fans_and_cooling_frame",
+            "10_hood_and_fenders",
         ],
     )
     # Front is +X in this pinned reference mesh; only classify complete parts.
@@ -138,9 +139,10 @@ def target_labels(pids, mapping, xyz):
         inverse.ravel()
     )
     classes[front & (mean_x > -1200.0)] = 2
-    classes[group == "转向柱、方向盘与转向机构"] = 3
+    classes[group == "34_steering_column_wheel_and_gear"] = 3
     classes[
-        (group == "座椅安装、滑轨调节与安全带支架") | np.isin(unique, MOUNT_RAILS)
+        (group == "22_seat_mounts_slide_adjusters_and_seat_belt_brackets")
+        | np.isin(unique, MOUNT_RAILS)
     ] = 4
     return classes[inverse.ravel()]
 

@@ -16,6 +16,7 @@
 
 """Small CPU checks for the training launcher and release provenance."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -26,9 +27,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 with patch.object(sys, "path", [str(ROOT), *sys.path]):
     from training.displacement import recipe
+    from training.displacement.focus_sampling import target_labels
 
 
 class RecipeTest(unittest.TestCase):
@@ -47,6 +51,44 @@ class RecipeTest(unittest.TestCase):
         content = file.read_text(encoding="utf-8")
         self.assertIn(before, content)
         file.write_text(content.replace(before, after), encoding="utf-8")
+
+    def test_decoder_routing(self):
+        """Keep the physical part to decoder mapping stable across label changes."""
+        mapping = json.loads((ROOT / "part_groups.json").read_bytes())
+        names = sorted(set(mapping.values()))
+        self.assertEqual(len(names), 36)
+        self.assertEqual(len(mapping), 918)
+        for index, name in enumerate(names):
+            self.assertTrue(name.startswith(f"{index:02d}_"))
+        pids = sorted(map(int, mapping))
+        routing = np.array(
+            [(pid, names.index(mapping[str(pid)])) for pid in pids], dtype="<i4"
+        )
+        # Only integer IDs enter the reference digest, independent of display text.
+        self.assertEqual(
+            hashlib.sha256(routing.tobytes()).hexdigest(),
+            "3333a0e5dcef70c4f35a1b760ed84cfd63559e69d4763b1bdcd43329ac819dd1",
+        )
+
+    def test_focus_targets(self):
+        """Check the selected physical parts on both sides of the front cutoff."""
+        mapping = json.loads((ROOT / "part_groups.json").read_bytes())
+        pids = np.array(sorted(map(int, mapping)))
+        groups = np.array([int(mapping[str(pid)][:2]) for pid in pids])
+        xyz = np.zeros((len(pids), 3))
+        for x in (0.0, -1200.0):
+            with self.subTest(x=x):
+                xyz[:, 0] = x
+                expected = np.full(len(pids), -1, dtype=np.int8)
+                expected[pids == 2000857] = 0
+                expected[pids == 2000869] = 1
+                if x > -1200.0:
+                    expected[np.isin(groups, [6, 10, 24, 30])] = 2
+                expected[groups == 34] = 3
+                expected[(groups == 22) | np.isin(pids, [2000774, 2000788])] = 4
+                np.testing.assert_array_equal(
+                    target_labels(pids, mapping, xyz), expected
+                )
 
     def test_all_configs(self):
         """Check all configs."""

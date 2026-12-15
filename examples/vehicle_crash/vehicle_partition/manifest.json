@@ -4413,7 +4413,7 @@
     "parent_core_overlaps": "assets/parent_core_overlaps.npz",
     "parent_core_overlaps_sha256": "151e77e045606975f18801b4d82455f19aacc5e2199e42f31cdfb91cdd19c05d",
     "whole_parts": "assets/whole_cabin_parts.json",
-    "whole_parts_sha256": "73107db99aff920924e1bd500a7828633e175b41e9bcb424de5017f9e7ac31e0",
+    "whole_parts_sha256": "2654fc4290e56d9955ad76dc0a09712372b93f01c3b40a10587fe3e20e1fff27",
     "solver_element_semantics": "Physical elements of the selected primary-owned cabin PIDs use the whole-part training core, including shared interfaces. Other retained part labels follow the parent-to-child mapping. Seven MAT_NULL shells without primary nodes follow their attached nodes in this training view; the separate display view keeps those seven parts individually. Node cores use unique primary ownership.",
     "parent_ring_ids_by_wheel": {
       "front_left": [
