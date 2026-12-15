@@ -12,6 +12,10 @@ MezSolver learns three displacement components on a fixed finite-element mesh. T
 
 ## MezSolver Vehicle Crash Case Study
 
+![FE and MezSolver side by side at 46.0 km/h from 0 to 150 ms, with the full vehicle, longitudinal half-section and front end](docs/benchmarks/yaris-1214/figures/46.0-kmh-crash.gif)
+
+**46.0 km/h · 0–150 ms** — The finite element (FE) simulation is on the left and MezSolver is on the right. The three views show the full vehicle, a longitudinal half-section and the front end. Both columns follow the initial state and all 30 original frames in sync. Color shows displacement magnitude.
+
 [Full report in English](docs/benchmarks/yaris-1214/README.en.md) · [中文完整报告](docs/benchmarks/yaris-1214/README.md) · [Per-case results](docs/benchmarks/yaris-1214/cases.csv) · [Per-frame results](docs/benchmarks/yaris-1214/frames.csv)
 
 **MezSolver** had the lowest displacement magnitude and 3D position RMSE in each of the 12 held-out cases. Compared with GeoTransolver, the pooled errors were **66.67%** and **56.33%** lower. The four models used the same finite element mesh and the same training, validation and test split. Test speeds covered the 40–60 km/h range. Each case had 30 output times from 5 to 150 ms. Each model was evaluated on 535,915,751 valid node-frames. Each test speed was within 0.2 km/h of a training speed. Displayed speeds are rounded to one decimal place.
@@ -36,6 +40,14 @@ The FE reference and both models share a camera and true deformation scale. The 
 ![57.6 km/h · 150 ms · full-vehicle displacement for FE, MezSolver and GeoTransolver](docs/benchmarks/yaris-1214/figures/57.6-kmh-150ms.png)
 
 Across the two speeds shown, MezSolver had the lowest magnitude and position RMSE at **all 30 time steps**. At 57.6 km/h its full-trajectory position RMSE was 4.369 mm, compared with 10.715 mm for GeoTransolver.
+
+### Longitudinal half-section comparison
+
+![FE, MezSolver and GeoTransolver at 46.0 km/h in three longitudinal half-section views taken at 35, 75 and 150 ms](docs/benchmarks/yaris-1214/figures/46.0-kmh-half-section.png)
+
+**46.0 km/h** — Rows show 35, 75 and 150 ms. Compare the driver’s side of the front compartment, steering wheel and seats in the FE, MezSolver and GeoTransolver columns. All nine views use the same camera and a 0–1,250 mm displacement scale.
+
+Across 30 prediction times, 3D position RMSE on the retained half was **2.219 mm** for MezSolver and **7.777 mm** for GeoTransolver. MezSolver had the lower RMSE at every time step. [Half-vehicle data by frame](docs/benchmarks/yaris-1214/half-section.csv)
 
 ### Error distributions across both cases
 
@@ -74,13 +86,17 @@ At 46.0 km/h, hood displacement magnitude RMSE was **4.077 mm** for MezSolver an
 
 [Signed beam angle error](docs/benchmarks/yaris-1214/figures/beam-error.png) · [Hood position errors by axis](docs/benchmarks/yaris-1214/figures/hood-error.png) · [Per-case bending metrics](docs/benchmarks/yaris-1214/bend-comparison.csv)
 
-### Selected component profiles
+### Component profiles by impact speed
 
-These four examples were selected after scoring to show where MezSolver performed well against GeoTransolver. Across all 120 component–case pairs at 150 ms, MezSolver had lower in-plane position RMSE in **98 pairs** and lower shape RMSE after removing translation in **117 pairs**. Pooled position RMSE was 8.224 mm for MezSolver and 14.183 mm for GeoTransolver.
+Read across each row to compare the same component at **40.2, 46.0 and 57.6 km/h** at **150 ms**. The dark dashed line shows FE, green shows MezSolver and blue shows GeoTransolver. Each row uses the same vehicle coordinates and axis limits across speeds, preserving translation, rotation and bending.
 
-![Selected outer hood, inner hood, bumper beam and front fascia sections with signed component errors](docs/benchmarks/yaris-1214/figures/material-sections.png)
+![Final profiles of ten components at three impact speeds for FE, MezSolver and GeoTransolver](docs/benchmarks/yaris-1214/figures/material-sections.png)
 
-[All profiles](docs/benchmarks/yaris-1214/section-candidates.csv) · [Methods and component metrics](docs/benchmarks/yaris-1214/README.en.md)
+Of the three speeds shown, the outer hood profile reached its lowest point at 46.0 km/h. Its height was 806.9 mm for FE, 809.8 mm for MezSolver and 810.6 mm for GeoTransolver. Open the [hood outer panel](docs/benchmarks/yaris-1214/figures/profiles/hood-outer.png) or [front bumper beam](docs/benchmarks/yaris-1214/figures/profiles/bumper-beam.png) for all 12 speeds.
+
+Across all 120 combinations of component and speed, MezSolver had lower profile position RMSE than GeoTransolver in **98** and lower shape RMSE after removing translation in **117**.
+
+[All ten components and methods](docs/benchmarks/yaris-1214/README.en.md#component-profiles-by-impact-speed) · [All 120 section results](docs/benchmarks/yaris-1214/section-candidates.csv)
 
 ### Bending through time
 

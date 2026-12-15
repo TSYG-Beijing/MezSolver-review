@@ -84,6 +84,24 @@ Over all 30 frames, MezSolver’s position RMSE for the full vehicle was 2.286 m
 
 ![57.6 km/h · 150 ms · Signed X, Y and Z position errors](figures/57.6-kmh-150ms-error.png)
 
+### Longitudinal half-section at 46.0 km/h
+
+[Play the full vehicle, half-section and front end for FE and MezSolver](figures/46.0-kmh-crash.gif)
+
+We cut the initial mesh along the longitudinal center plane (Y = 0) and retained the driver’s side. The cut follows the material as it moves. Compare front compartment crush and the positions of the steering wheel and front seat. The columns show FE, MezSolver and GeoTransolver at true scale from a fixed viewpoint. The snapshots at 35, 75 and 150 ms share a 0–1,250 mm displacement magnitude scale.
+
+![Driver-side longitudinal half-section at 46.0 km/h for FE, MezSolver and GeoTransolver at 35, 75 and 150 ms](figures/46.0-kmh-half-section.png)
+
+The table reports 3D position RMSE over all valid original nodes with initial Y ≥ 0, including interior nodes. We excluded the barrier and points introduced by the cut. Color represents displacement magnitude. The table measures how far the predicted positions are from FE in 3D.
+
+| Time (ms) | Valid nodes | MezSolver (mm) | GeoTransolver (mm) |
+| ---: | ---: | ---: | ---: |
+| 35 | 744,175 | **1.071** | 6.484 |
+| 75 | 744,175 | **2.125** | 8.433 |
+| 150 | 744,173 | **3.520** | 10.134 |
+
+Across 22,325,240 valid node-frame pairs at 30 prediction times, half-vehicle position RMSE was **2.219 mm** for MezSolver and **7.777 mm** for GeoTransolver. MezSolver had the lower RMSE at every time step. [Half-vehicle results by frame](half-section.csv)
+
 ### Frame-by-frame errors and directional components at both speeds
 
 The table compares raw predictions from all four models over 30 frames. The plots show the two models with the lowest position RMSE for the full vehicle. At 46.0 km/h and 57.6 km/h, there were 44,659,980 and 44,659,184 valid node-frame pairs, respectively. Bold marks the smallest error at each speed. Signed biases are compared by absolute value.
@@ -263,7 +281,7 @@ At 46.0 km/h, MezSolver’s centerline RMSE was 3.608 mm over the full time hist
 
 At 57.6 km/h and 150 ms, the maximum rise of the hood outer panel was 243.05 mm for FE, 238.14 mm for MezSolver, and 235.43 mm for GeoTransolver. Final-frame centerline RMSE was 4.298 mm for MezSolver and 9.167 mm for GeoTransolver.
 
-## 4. Component errors and selected comparisons
+## 4. Component errors and deformed profiles
 
 The ten components span the front compartment, passenger compartment, and interior trim. Values are 3D position RMSE in mm across all cases and time steps. For each PID, we count each surface node once and retain only nodes valid at that frame. Components can share nodes, so their results cannot be added to obtain full-vehicle metrics.
 
@@ -284,28 +302,35 @@ Across all frames of the 12 cases, MezSolver had the lowest position RMSE on all
 
 [Full-history and final-frame errors for four models on ten components](focus-parts.csv)
 
-### Deformed profiles of four components
+### Component profiles by impact speed
 
-The section plots compare MezSolver and GeoTransolver, the two models with the lowest full-vehicle position RMSE. We selected these four examples after scoring to illustrate where MezSolver performed well. A summary of all 120 combinations follows to show overall performance.
+Each row follows the same material section at **150 ms**. The three columns show **40.2, 46.0 and 57.6 km/h**. The dark dashed line represents FE, green represents MezSolver and blue represents GeoTransolver. The curves show the final positions of the material points in vehicle coordinates (mm). Each row uses fixed axis limits across speeds and equal scaling along both axes.
 
-**Profiles at 150 ms** track deformation along the same initial material section. Each cell reports **position RMSE / shape RMSE after removing translation** in the projection plane, in mm. Subtracting each profile’s own centroid preserves rotation and bending.
+![Final profiles for ten components at 40.2, 46.0 and 57.6 km/h, comparing FE, MezSolver and GeoTransolver at 150 ms](figures/material-sections.png)
 
-| Speed (km/h) | Component | Projection | MezSolver | GeoTransolver |
-| --- | ---: | ---: | ---: | ---: |
-| 40.2 | Hood outer panel | XZ | **7.998** / **2.777** | 15.206 / 9.561 |
-| 40.2 | Hood inner panel | XZ | **7.618** / **4.082** | 11.553 / 9.985 |
-| 57.6 | Front bumper beam | YX | **3.116** / **1.000** | 12.106 / 7.212 |
-| 46.0 | Front fascia | YX | **14.681** / **13.518** | 34.066 / 28.068 |
+#### All 12 test speeds by component
 
-![Final profiles of four parts and signed component errors along the initial arc, prediction minus FE](figures/material-sections.png)
+Open a component to compare its full set of profiles at high resolution.
 
-- The **hood inner and outer panels at 40.2 km/h** show a clear gap even after removing translation. Outer panel shape RMSE was 2.777 mm for MezSolver and 9.561 mm for GeoTransolver. The insets enlarge the first 20% of the initial arc length.
-- For the **front bumper beam at 57.6 km/h**, profile position RMSE was 3.116 mm for MezSolver and 12.106 mm for GeoTransolver. After removing translation, shape RMSE was 1.000 mm and 7.212 mm, respectively.
-- **Front fascia at 46.0 km/h.** Between 45% and 55% of the initial arc length, both models show negative X and positive Y errors. MezSolver’s minimum ΔX occurs at 49.2% and reaches −43.860 mm. GeoTransolver’s minimum occurs at 56.7% and reaches −82.002 mm.
+**Body and front structure**　[Hood outer panel](figures/profiles/hood-outer.png) · [Hood inner panel](figures/profiles/hood-inner.png) · [Front fascia](figures/profiles/front-fascia.png) · [Front bumper beam](figures/profiles/bumper-beam.png) · [Windshield](figures/profiles/windshield.png) · [Roof panel](figures/profiles/roof.png)
 
-**Sampling and selection.** We cut each of the ten components through the center of its initial bounding box. The front fascia, bumper beam, and steering mechanism use the Z midplane. The others use the Y midplane. We take the longest continuous intersection with the triangular mesh, sample 121 material points at equal intervals of initial arc length, and keep the interpolation weights fixed. This definition applies across components. We score it separately from the hood centerline in Section 3, which tracks 58 original nodes.
+**Cabin and steering**　[Steering mechanism](figures/profiles/steering.png) · [Left front headrest](figures/profiles/headrest.png) · [Left front seatback](figures/profiles/seatback.png) · [Left front seat cushion](figures/profiles/seat-cushion.png)
 
-Of the 120 component and case combinations, 70 met both conditions. The FE displacement RMS after removing translation was at least 10 mm, and MezSolver had lower position and shape RMSE than GeoTransolver. All four examples qualify and show the hood inner and outer panels, beam, and fascia. In the CSV, `eligible` records the selection result and `figure_rank` gives only the display order.
+#### How the profiles change with speed
+
+Of these three speeds, the hood outer panel profile reached its lowest point at 46.0 km/h. The shapes near the center of the front fascia also differ at that speed. The table lists **final coordinates** of the sampled sections in mm, in the order **FE / MezSolver / GeoTransolver**.
+
+| Speed (km/h) | Minimum Z on the outer hood | Maximum X on the front fascia |
+| ---: | ---: | ---: |
+| 40.2 | 843.2 / 845.8 / 849.2 | 33.9 / 34.9 / −14.4 |
+| 46.0 | 806.9 / 809.8 / 810.6 | 44.3 / 29.2 / −20.1 |
+| 57.6 | 846.2 / 847.1 / 842.4 | −5.9 / 4.5 / −22.4 |
+
+**Sampling.** We took the longest continuous intersection between each part and the midplane of its initial bounding box. We sampled 121 points at equal intervals of initial arc length and held their interpolation weights fixed. The front fascia, bumper beam and steering mechanism use the Z midplane, with Y horizontal and X vertical. The other parts use the Y midplane, with X horizontal and Z vertical. All three curves follow the same material points. The hood centerline in Section 3 separately tracks 58 original nodes.
+
+#### Results across all 120 sections
+
+Position RMSE compares corresponding points in the projection plane. Shape RMSE subtracts each profile’s centroid before comparison, retaining rotation and bending. The plotted profiles retain translation.
 
 | All 120 sections,<br>unfiltered | Position RMSE<br>(mm) | Position<br>wins | Centered shape<br>RMSE (mm) | Shape<br>wins |
 | --- | ---: | ---: | ---: | ---: |
@@ -371,7 +396,8 @@ Let `x₀` denote the initial coordinates, `u` the FE displacement and `û` the 
 | [focus-time.csv](focus-time.csv) | 240 | Per-frame position and component errors, exceedance rates and deviations in hood response curves for two cases |
 | [focus-parts.csv](focus-parts.csv) | 160 | Full-sequence and final-frame errors for ten parts in two cases |
 | [frames.csv](frames.csv) | 1,440 | Sums of squared errors and squared reference values, valid node counts and hood response by model, case and time step |
-| [section-candidates.csv](section-candidates.csv) | 120 | All final-frame cross-section errors and selection flags |
+| [half-section.csv](half-section.csv) | 30 | Valid node counts and 3D position RMSE by frame for the driver’s half at 46.0 km/h |
+| [section-candidates.csv](section-candidates.csv) | 120 | Final section metrics across all speeds. The legacy `eligible` and `figure_rank` fields do not control the new plots. |
 | [section-summary.csv](section-summary.csv) | 10 | Pooled cross-section errors and counts of lowest errors across cases for each part |
 | [local-angles.csv](local-angles.csv) | 1,968 | 1,848 mesh-region results and 120 whole-part results, including the strong-fold subset |
 | [selected-angle-time.csv](selected-angle-time.csv) | 720 | Per-frame dihedral angles, errors and exceedance rates for the front bumper beam and hood bend across 12 cases |
