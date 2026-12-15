@@ -1,6 +1,11 @@
 # Whole-part vehicle partition
 
-The partition covers 1,488,757 nodes in 5,055 training regions. It assigns each of 288 physical cabin parts a single region using part ID, material and location. Shared nodes have a unique owner. Seven attached null-material seat covers use their supporting node owners. Each of the four wheels retains six concentric rings. The 5,009 physical regions and 46 barrier regions have separate contiguous ranges.
+The partition covers 1,488,757 nodes in 5,055 training regions. It assigns each
+of 288 physical cabin parts a single region using part ID, material and location.
+Shared nodes have a unique owner. Seven attached null-material seat covers use
+their supporting node owners. Each of the four wheels retains six concentric
+rings. The 5,009 physical regions and 46 barrier regions have separate contiguous
+ranges.
 
 | File in `assets/` | Use |
 | --- | --- |
@@ -12,10 +17,20 @@ The partition covers 1,488,757 nodes in 5,055 training regions. It assigns each 
 | `validation_patches.json`, `validation_node_rows.npy` | Fixed validation patch and node panels |
 | `joint_validation_patches.json` | Joint validation panel with additional contact-support regions |
 
-The manifest records the partition provenance, the train-only reference case used for the deformation-informed partition, asset hashes, simulation file identities and split membership. The included contact catalog has 4,690 pairs. To reproduce the pairs from the reference mesh, run the generator with a separate destination.
+The manifest records the partition provenance, the train-only reference case used
+for the deformation-informed partition, asset hashes, simulation file identities
+and split membership. The included contact catalog has 4,690 pairs. To reproduce
+the pairs from the reference mesh, run the generator with a separate destination.
 
 ```bash
-python examples/vehicle_crash/vehicle_partition/build_barrier_contacts.py --output barrier_contacts.regenerated.npz
+python examples/vehicle_crash/vehicle_partition/build_barrier_contacts.py \
+    --output barrier_contacts.regenerated.npz
 ```
 
-Run `python examples/vehicle_crash/vehicle_partition/verify_partition.py` from the repository root after fetching the Git LFS objects. The verifier reads only the distributed partition. See the [vehicle example](../README.md) to attach your simulation data and train.
+Run the verifier from the repository root after preparing the mesh files.
+It reads only the partition. Follow the [vehicle example](../README.md) to
+connect your simulation data and launch training.
+
+```bash
+python examples/vehicle_crash/vehicle_partition/verify_partition.py
+```

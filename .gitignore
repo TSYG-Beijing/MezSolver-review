@@ -6,3 +6,9 @@ training_hdf5
 demo_data/
 runs/
 exports/
+
+.coverage*
+/build/
+.venv/
+**/release_staging/
+**/demo_output/

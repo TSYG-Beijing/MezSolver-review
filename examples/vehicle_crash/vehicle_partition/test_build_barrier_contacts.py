@@ -1,4 +1,18 @@
+# SPDX-FileCopyrightText: Copyright (c) 2023 - 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-FileCopyrightText: All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 """Geometric support, master orientation and reproducibility of the barrier catalog."""
 
@@ -11,6 +25,7 @@ from build_barrier_contacts import build_contacts, write_catalog
 
 def example_mesh():
     # One YZ triangle at X=50 and an irrelevant rear triangle at X=60.
+    """Construct a small mesh with vehicle and barrier elements."""
     wall_yz = [[0, 0], [4, 0], [0, 4]]
     coordinates = [[x, *yz] for x in (50, 60) for yz in wall_yz]
     coordinates.extend(
@@ -30,6 +45,7 @@ def example_mesh():
 
 
 def test_actual_triangle_support_slab_limits_and_deterministic_tie():
+    """Check actual triangle support slab limits and deterministic tie."""
     xyz, triangles, wall = example_mesh()
     expected = [[0, 6], [0, 7], [2, 11]]
     for order in (triangles, triangles[::-1, ::-1]):
@@ -39,6 +55,7 @@ def test_actual_triangle_support_slab_limits_and_deterministic_tie():
 
 
 def test_overlapping_projected_faces_match_a_covering_vertex():
+    """Check overlapping projected faces match a covering vertex."""
     xyz, triangles, wall = example_mesh()
     # A second, smaller face covers only slave 6 and offers a closer master.
     extension = np.array([[50, 0.5, 0.5], [50, 1, 0.5], [50, 0.5, 1]])
@@ -51,6 +68,7 @@ def test_overlapping_projected_faces_match_a_covering_vertex():
 
 
 def test_reproducible_schema_normal_orientation_and_clearance(tmp_path):
+    """Check reproducible schema normal orientation and clearance."""
     xyz, triangles, wall = example_mesh()
     mesh = tmp_path / "mesh.npz"
     np.savez(mesh, xyz=xyz, triangles=triangles, wall=wall)
@@ -78,6 +96,7 @@ def test_reproducible_schema_normal_orientation_and_clearance(tmp_path):
 
 
 def test_missing_or_degenerate_front_fails():
+    """Check missing or degenerate front fails."""
     xyz, triangles, wall = example_mesh()
     with pytest.raises(ValueError, match="No wall triangle"):
         build_contacts(xyz, triangles, wall, 30, 0.1, 10)

@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Copyright (c) 2023 - 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-FileCopyrightText: All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+training:
+  seed: 20261215
+  steps: 10000
+  warmup: 240
+  lr: 0.00055
+  groups: 4
+  log: 100
+  evaluate: 400
+  smoke: false
+  bf16: true
+  weight_decay: 1.0e-05
+  grad_clip: 1.0
+model:
+  latent_dim: 256
+  part_count: 1018
+  patch_feature_dim: 70
+  hidden_dim: 192
+  spatial_layers: 2
+  temporal_layers: 4
+  state_dim: 32
+  scan_backend: mamba
+  region_attention_heads: 4
+  region_attention_width: 64
+  dynamic_region_exchange: true
+  kinematic_residual: true

@@ -1,14 +1,17 @@
 **English** · [简体中文](README.zh-CN.md)
 
-# MezSolver contribution review
+# MezSolver vehicle crash prediction
 
-MezSolver learns three displacement components on a fixed finite-element mesh. The spatial model reconstructs a field and predicts one step ahead. The temporal model forecasts a trajectory from the initial observation and known conditions. Joint training can refine both models and the mesh-edge correction network.
+[`MezSolver_carcrash_test`](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md) predicts the three displacement components at 5 ms intervals through 150 ms. A partitioned mesh encoder and a temporal model predict motion from the initial mesh, initial state and prescribed speed. Part decoders and a geometry correction network refine local deformation.
 
-| Location | Contents |
+| Entry point | Purpose |
 | --- | --- |
-| [main/physicsnemo](main/physicsnemo/experimental/models/partitioned_mesh) | Reusable PhysicsNeMo model implementations |
-| [main/training](main/training/README.md) | Three training entry points, mesh and time-series objectives, evaluation, export, synthetic data and tests |
-| [examples/vehicle_crash](examples/vehicle_crash/README.md) | Toyota collision training recipe and the 5,055-region whole-part mesh partition |
+| [Shared models](physicsnemo/experimental/models/partitioned_mesh/model.py) | Partitioned autoencoder, trajectory predictor and mesh correction network |
+| [Synthetic example](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | Run three training stages, evaluation and export on CPU |
+| [Vehicle example](examples/vehicle_crash/README.md) | Prepare the 5,055-region mesh, external trajectories and topology |
+| [Reference record](examples/vehicle_crash/MezSolver_carcrash_test.json) | Match the frozen checkpoint digest to seven measured test metrics |
+
+MezSolver in the figures and tables refers to the frozen `MezSolver_carcrash_test` reference. A full vehicle run is still needed to measure the accuracy of the revised training recipe.
 
 ## MezSolver Vehicle Crash Case Study
 
@@ -116,21 +119,29 @@ The time histories compare dihedral angle errors on the beam and at the central 
 
 ## Install the models
 
-From the review repository root, use a Linux environment with a PyTorch build suited to your CPU or GPU. Install the model sources in a dedicated PhysicsNeMo checkout at the reviewed base revision.
+Use a clean environment with Python 3.11–3.14 and a compatible PyTorch build. Run these commands from the review repository root. Use a fresh PhysicsNeMo directory to isolate the experimental package.
 
 ```bash
 git clone https://github.com/NVIDIA/physicsnemo.git ../physicsnemo-mezsolver
-git -C ../physicsnemo-mezsolver checkout f32f11b3c63b683af3b2af1afce49a105019974c
-cp -R main/physicsnemo/experimental/models/partitioned_mesh ../physicsnemo-mezsolver/physicsnemo/experimental/models/
+git -C ../physicsnemo-mezsolver checkout f894513090064ca1181f074c5e7a4ce454de4a14
+cp -R physicsnemo/experimental/models/partitioned_mesh ../physicsnemo-mezsolver/physicsnemo/experimental/models/
 python -m pip install -e ../physicsnemo-mezsolver
-python -m pip install -r main/training/requirements.txt
-python -c "from physicsnemo.experimental.models.partitioned_mesh import PartitionAutoencoder"
+GEN=examples/structural_mechanics/partitioned_mesh_displacement
+python -m pip install -r "$GEN/requirements.txt"
+python -m pip install pytest
+python -c "from physicsnemo.experimental.models.partitioned_mesh.model import PartitionAutoencoder, TemporalPredictor"
 ```
 
-The [CPU example](main/training/README.md#run-all-three-stages-on-cpu) creates its own analytic data. The [vehicle example](examples/vehicle_crash/README.md) includes the spatial partition and requires the matching simulation responses. Run the training tests from the repository root with `python -m pytest -q main/training/tests`.
+## Run the checks
 
-## Earlier review snapshot
+The tests use synthetic data. The last command recomputes the reference metrics from 360 frame records across 12 test speeds. These checks work without the vehicle trajectories or a GPU.
 
-The original [source archive](MezSolver_public.zip), [upstream patch](partitioned-mesh-displacement.patch), [file manifest](manifest.json), [source tree](changes) and [maintainer note](MezSolver_Maintainer_Review.docx) record the earlier submission against the same PhysicsNeMo revision. Its installation instructions are in [APPLY.md](APPLY.md). The current three-stage implementation and vehicle example are in the directories listed above.
+```bash
+python -m pytest -q test/experimental/models/partitioned_mesh "$GEN/tests" examples/vehicle_crash
+bash examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.sh check
+python examples/vehicle_crash/verify_release.py --benchmark docs/benchmarks/yaris-1214
+```
 
-See [LICENSE.txt](LICENSE.txt) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for source licensing and attribution.
+If you have the frozen release, add `--model /path/to/model` to the last command. The directory must contain `SHA256SUMS` and `model.json`. Simulation responses and trained weights are supplied separately.
+
+See [LICENSE.txt](LICENSE.txt) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

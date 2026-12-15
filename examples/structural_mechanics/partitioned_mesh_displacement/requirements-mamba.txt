@@ -1,0 +1,3 @@
+# Optional fused selective scan for CUDA training and inference.
+# Build against the installed CUDA-enabled PyTorch and matching toolkit.
+mamba-ssm>=2.2.6.post3,<3

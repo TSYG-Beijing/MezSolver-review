@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright (c) 2023 - 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-FileCopyrightText: All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Small CPU smoke-test recipe; run after stage2.yaml.
+manifest: demo_data/manifest.json
+initial_checkpoint: runs/stage2/best.pt
+output: runs/stage3
+device: cpu
+epochs: 1
+steps_per_epoch: 2
+patches_per_batch: 6
+frames_per_step: 2
+unfreeze: decoder
+circular_assembly_groups: demo_data/wheels.npz
+circular_assembly_sampling_prob: 0.4
+circular_assembly_edge_weight: 0.2
+circular_assembly_interface_weight: 0.1
+seam_edges: demo_data/seams.npz
+seam_batch_fraction: 0.4
+seam_gradient_weight: 0.005
+dynamics_correction: true
+contact_pairs: demo_data/contacts.npz
+contact_batch_fraction: 0.2
+penetration_weight: 0.01

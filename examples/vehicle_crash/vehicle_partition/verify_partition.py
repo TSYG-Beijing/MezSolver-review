@@ -1,4 +1,19 @@
+# SPDX-FileCopyrightText: Copyright (c) 2023 - 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-FileCopyrightText: All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Verify the training partition without opening any response fields."""
 
 import hashlib
@@ -9,16 +24,19 @@ import numpy as np
 
 
 def digest(path):
+    """Compute the SHA-256 digest of a file without loading model tensors."""
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def require(condition, message):
+    """Raise an exception with the supplied context when an invariant fails."""
     if not condition:
         raise ValueError(message)
 
 
 def verify(root):
+    """Check mesh ownership, asset digests and fixed validation panels."""
     manifest = json.loads((root / "manifest.json").read_text())
     assets = root / "assets"
     for name, expected in json.loads((root / "checksums.json").read_text()).items():

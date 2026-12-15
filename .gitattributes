@@ -1,5 +1,7 @@
 *.sh text eol=lf
-main/**/*.py text eol=lf
+*.py text eol=lf
+*.yaml text eol=lf
+*.csv -text
 examples/vehicle_crash/vehicle_partition/*.json -text whitespace=cr-at-eol
 examples/vehicle_crash/vehicle_partition/assets/** -text
 examples/vehicle_crash/vehicle_partition/assets/*.json -text whitespace=cr-at-eol

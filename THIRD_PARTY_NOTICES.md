@@ -88,7 +88,7 @@ the code was added, so it is not listed here.
 - Upstream: <https://github.com/facebookresearch/fairchem>
 - Copyright (c) Meta, Inc. and its affiliates.
 - License: MIT (full text in
-  [`physicsnemo/experimental/nn/symmetry/THIRD_PARTY.txt`](physicsnemo/experimental/nn/symmetry/THIRD_PARTY.txt))
+  [`physicsnemo/experimental/nn/symmetry/THIRD_PARTY.txt`](https://github.com/NVIDIA/physicsnemo/blob/f894513090064ca1181f074c5e7a4ce454de4a14/physicsnemo/experimental/nn/symmetry/THIRD_PARTY.txt))
 - Files: the files under `physicsnemo/experimental/nn/symmetry/` and
   `test/experimental/nn/symmetry/` that carry the fairchem notice.
 
@@ -160,5 +160,5 @@ of Apache-2.0. Each carries the MIT text in its header.
 
 PhysicsNeMo's runtime and optional dependencies are not included in this
 repository or in its packages. They are installed separately and remain under
-their own licenses. They are listed in [pyproject.toml](pyproject.toml), and
+their own licenses. They are listed in [pyproject.toml](https://github.com/NVIDIA/physicsnemo/blob/f894513090064ca1181f074c5e7a4ce454de4a14/pyproject.toml), and
 the resolved versions are in `uv.lock`.

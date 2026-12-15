@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Copyright (c) 2023 - 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-FileCopyrightText: All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+training:
+  epochs: 20
+objective:
+  width: 64
+  seed: 20261214
+  world: 8
+  lr: 0.0016
+  warmup: 120
+  weight_decay: 0.0001
+  grad_clip: 1
+  log: 50
+  samples:
+    node: 196608
+    edges: 131072
+    quad: 98304
+    shared: 49152
+  fractions:
+  - 0.52
+  - 0.18
+  - 0.17
+  - 0.13
+  scales:
+    node: 3
+    length: 0.6
+    normal: 0.17
+    gradient: 0.13
+    shared: 0.75
+  weights:
+    node: 1
+    length: 0.26
+    normal: 0.2
+    gradient: 0.22
+    shared: 0.28
+  max_vehicle_regression: 0.002

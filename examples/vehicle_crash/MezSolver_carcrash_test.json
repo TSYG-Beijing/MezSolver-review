@@ -1,0 +1,53 @@
+{
+  "name": "MezSolver_carcrash_test",
+  "release_sha256": "0cfe3c29d13676bd21bb7e093b4c475a92645d8d53f4460bc88d5c14d54a8bc8",
+  "manifest_sha256": "3bd2c522ecb20edfc9c494d7333c158cc7ccbe9f493e3b1c2c3944248aadd635",
+  "dataset": "Toyota Yaris frontal impact",
+  "input_frames": [
+    0
+  ],
+  "prediction_ms": [
+    5,
+    10,
+    15,
+    20,
+    25,
+    30,
+    35,
+    40,
+    45,
+    50,
+    55,
+    60,
+    65,
+    70,
+    75,
+    80,
+    85,
+    90,
+    95,
+    100,
+    105,
+    110,
+    115,
+    120,
+    125,
+    130,
+    135,
+    140,
+    145,
+    150
+  ],
+  "test_cases": 12,
+  "node_frames": 535915751,
+  "frame_count": 360,
+  "test_metrics": {
+    "mag_rmse_mm": 2.60498234955,
+    "mag_mean_rel_pct": 0.464910871852,
+    "pos_rmse_mm": 3.947784172,
+    "pos_mean_rel_pct": 0.153566441187,
+    "u_mean_rel_pct": 0.727769252164,
+    "u_pooled_rel_pct": 0.868342240843,
+    "last_pos_rmse_mm": 6.33504675537
+  }
+}

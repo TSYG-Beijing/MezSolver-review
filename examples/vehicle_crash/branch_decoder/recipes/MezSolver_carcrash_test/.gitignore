@@ -1,0 +1,15 @@
+/artifacts/
+/logs/
+/provenance/
+/geometry/topology/
+/release/
+/release_staging/
+/cold_validation/
+/result.json
+/runtime/
+*.npz
+*.npy
+*.h5
+*.pt
+*.pth
+*.ckpt

@@ -1,14 +1,17 @@
 [English](README.md) · **简体中文**
 
-# MezSolver 代码贡献评审
+# MezSolver 汽车碰撞预测
 
-MezSolver 在固定的有限元网格上预测 X、Y、Z 三个方向的位移。空间模型重建当前位移场，并预测下一时刻的位移场。时序模型根据初始观测和已知条件预测完整的位移轨迹。联合训练可以同时优化这两个模型和网格边修正网络。
+[`MezSolver_carcrash_test`](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md) 根据初始有限元网格、初始状态与车速预测碰撞后 150 ms 内的三维位移，每隔 5 ms 输出一帧。通过分区编码器和时序预测器学习整车运动，再用部件解码器和几何校正网络细化局部变形。
 
-| 目录 | 内容 |
+| 入口 | 用途 |
 | --- | --- |
-| [main/physicsnemo](main/physicsnemo/experimental/models/partitioned_mesh) | 可复用的 PhysicsNeMo 模型实现 |
-| [main/training](main/training/README.md) | 三个训练入口、网格与时序损失函数、评估、导出、合成数据和测试 |
-| [examples/vehicle_crash](examples/vehicle_crash/README.md) | 丰田汽车碰撞训练示例和整车网格分区方案。网格划分为 5,055 个训练区域，保留了座舱部件的完整性 |
+| [共享模型](physicsnemo/experimental/models/partitioned_mesh/model.py) | 分区自编码器、时序预测器和网格修正网络 |
+| [合成数据示例](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | 在 CPU 上运行三阶段训练、评估与导出 |
+| [整车训练](examples/vehicle_crash/README.md) | 准备 5,055 个网格分区、外部响应数据和静态拓扑 |
+| [基准模型记录](examples/vehicle_crash/MezSolver_carcrash_test.json) | 核对原始权重对应的发布摘要和七项测试指标 |
+
+下文的 MezSolver 指已冻结的 `MezSolver_carcrash_test` 最佳模型。表格与图像保留了该模型的实测结果。新训练脚本的整车精度需在另一次完整训练后独立评估。
 
 ## MezSolver汽车碰撞案例
 
@@ -124,21 +127,29 @@ GeoTransolver、HMGN 和 GNN + Temporal 三个对比模型均基于 NVIDIA Physi
 
 ## 安装模型
 
-请在 Linux 环境中安装与所用 CPU 或 GPU 匹配的 PyTorch。从本仓库根目录执行以下命令，将模型源码安装到单独的 PhysicsNeMo 目录中。命令会将 PhysicsNeMo 切换到本次评审使用的基准版本。
+使用 Python 3.11 至 3.14 及与硬件匹配的 PyTorch，在独立虚拟环境中从本仓库根目录执行。为避免与其他项目混用模型，以下命令使用新的 PhysicsNeMo 目录。
 
 ```bash
 git clone https://github.com/NVIDIA/physicsnemo.git ../physicsnemo-mezsolver
-git -C ../physicsnemo-mezsolver checkout f32f11b3c63b683af3b2af1afce49a105019974c
-cp -R main/physicsnemo/experimental/models/partitioned_mesh ../physicsnemo-mezsolver/physicsnemo/experimental/models/
+git -C ../physicsnemo-mezsolver checkout f894513090064ca1181f074c5e7a4ce454de4a14
+cp -R physicsnemo/experimental/models/partitioned_mesh ../physicsnemo-mezsolver/physicsnemo/experimental/models/
 python -m pip install -e ../physicsnemo-mezsolver
-python -m pip install -r main/training/requirements.txt
-python -c "from physicsnemo.experimental.models.partitioned_mesh import PartitionAutoencoder"
+GEN=examples/structural_mechanics/partitioned_mesh_displacement
+python -m pip install -r "$GEN/requirements.txt"
+python -m pip install pytest
+python -c "from physicsnemo.experimental.models.partitioned_mesh.model import PartitionAutoencoder, TemporalPredictor"
 ```
 
-[CPU 示例](main/training/README.md#run-all-three-stages-on-cpu)会根据解析公式生成测试数据。[整车碰撞示例](examples/vehicle_crash/README.md)包含空间网格分区，运行时需配套的仿真响应数据。在仓库根目录运行 `python -m pytest -q main/training/tests` 即可执行训练模块测试。
+## 运行检查
 
-## 早期评审版本
+前两条命令使用合成数据，最后一条从 12 个车速的 360 帧统计复算基准指标。无需车辆原始响应数据或 GPU。
 
-早期提交采用相同的 PhysicsNeMo 基准版本，相关资料包括[源码压缩包](MezSolver_public.zip)、[上游补丁](partitioned-mesh-displacement.patch)、[文件清单](manifest.json)、[源码目录](changes)和[维护者评审说明](MezSolver_Maintainer_Review.docx)。安装步骤见 [APPLY.md](APPLY.md)。当前的三阶段训练实现和整车碰撞示例位于本页开头列出的目录中。
+```bash
+python -m pytest -q test/experimental/models/partitioned_mesh "$GEN/tests" examples/vehicle_crash
+bash examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.sh check
+python examples/vehicle_crash/verify_release.py --benchmark docs/benchmarks/yaris-1214
+```
 
-源码许可与第三方署名信息见 [LICENSE.txt](LICENSE.txt) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+若本地已有冻结模型，可将 `--model /path/to/model` 加到最后一条命令。该目录应包含 `SHA256SUMS` 和 `model.json`。本仓库不分发原始训练响应与模型权重。
+
+参见[许可证](LICENSE.txt)和[第三方声明](THIRD_PARTY_NOTICES.md)。
