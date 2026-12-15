@@ -18,7 +18,9 @@ MezSolver learns three displacement components on a fixed finite-element mesh. T
 
 [Full report in English](docs/benchmarks/yaris-1214/README.en.md) · [中文完整报告](docs/benchmarks/yaris-1214/README.md) · [Per-case results](docs/benchmarks/yaris-1214/cases.csv) · [Per-frame results](docs/benchmarks/yaris-1214/frames.csv)
 
-**MezSolver** had the lowest displacement magnitude and 3D position RMSE in each of the 12 held-out cases. Compared with GeoTransolver, the pooled errors were **66.67%** and **56.33%** lower. The four models used the same finite element mesh and the same training, validation and test split. Test speeds covered the 40–60 km/h range. Each case had 30 output times from 5 to 150 ms. Each model was evaluated on 535,915,751 valid node-frames. Each test speed was within 0.2 km/h of a training speed. Displayed speeds are rounded to one decimal place.
+**MezSolver** had the lowest displacement magnitude and 3D position RMSE in each of the 12 held-out cases. Compared with GeoTransolver, the pooled errors were **66.67%** and **56.33%** lower.
+
+The GeoTransolver, HMGN and GNN + Temporal baselines all used NVIDIA PhysicsNeMo’s native model code. The four models used the same finite element mesh and the same training, validation and test split. Test speeds covered the 40–60 km/h range. Each case had 30 output times from 5 to 150 ms. Each model was evaluated on 535,915,751 valid node-frames. Each test speed was within 0.2 km/h of a training speed. Displayed speeds are rounded to one decimal place.
 
 | Model | Magnitude<br>RMSE (mm) | Magnitude<br>mean rel. L2 (%) | Position<br>RMSE (mm) | Position<br>mean rel. L2 (%) | Displacement vector<br>mean rel. L2 (%) |
 | --- | ---: | ---: | ---: | ---: | ---: |
