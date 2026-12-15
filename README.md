@@ -1,3 +1,5 @@
+**English** · [简体中文](README.zh-CN.md)
+
 # MezSolver contribution review
 
 MezSolver learns three displacement components on a fixed finite-element mesh. The spatial model reconstructs a field and predicts one step ahead. The temporal model forecasts a trajectory from the initial observation and known conditions. Joint training can refine both models and the mesh-edge correction network.
@@ -11,8 +13,6 @@ MezSolver learns three displacement components on a fixed finite-element mesh. T
 ## MezSolver Vehicle Crash Case Study
 
 [Full report in English](docs/benchmarks/yaris-1214/README.en.md) · [中文完整报告](docs/benchmarks/yaris-1214/README.md) · [Per-case results](docs/benchmarks/yaris-1214/cases.csv) · [Per-frame results](docs/benchmarks/yaris-1214/frames.csv)
-
-[English PDF](docs/benchmarks/yaris-1214/pdf/MezSolver-Vehicle-Crash-en.pdf) · [中文版 PDF](docs/benchmarks/yaris-1214/pdf/MezSolver-Vehicle-Crash-zh.pdf)
 
 **MezSolver** had the lowest displacement magnitude and 3D position RMSE in each of the 12 held-out cases. Compared with GeoTransolver, the pooled errors were **66.67%** and **56.33%** lower. The four models used the same finite element mesh and the same training, validation and test split. Test speeds covered the 40–60 km/h range. Each case had 30 output times from 5 to 150 ms. Each model was evaluated on 535,915,751 valid node-frames. Each test speed was within 0.2 km/h of a training speed. Displayed speeds are rounded to one decimal place.
 

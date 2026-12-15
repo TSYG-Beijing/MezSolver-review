@@ -2,7 +2,7 @@
 
 **MezSolver 的整车合位移 RMSE 为 2.605 mm，三维位置 RMSE 为 3.948 mm。** 与 GeoTransolver 相比，两项误差分别降低 **66.67%** 和 **56.33%**。分车速比较，MezSolver 在 12 个测试工况中均取得这两项指标的最低值。
 
-[返回仓库主页](../../../README.md) · [数据划分](../../../examples/vehicle_crash/vehicle_partition/manifest.json) · [总表 CSV](overall.csv) · [逐工况 CSV](cases.csv) · [逐帧 CSV](frames.csv)
+[返回中文主页](../../../README.zh-CN.md) · [数据划分](../../../examples/vehicle_crash/vehicle_partition/manifest.json) · [总表 CSV](overall.csv) · [逐工况 CSV](cases.csv) · [逐帧 CSV](frames.csv)
 
 ## 1. 整车误差
 

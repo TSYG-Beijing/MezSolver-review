@@ -1,0 +1,126 @@
+[English](README.md) · **简体中文**
+
+# MezSolver 代码贡献评审
+
+MezSolver 在固定的有限元网格上预测 X、Y、Z 三个方向的位移。空间模型重建当前位移场，并预测下一时刻的位移场。时序模型根据初始观测和已知条件预测完整的位移轨迹。联合训练可以同时优化这两个模型和网格边修正网络。
+
+| 目录 | 内容 |
+| --- | --- |
+| [main/physicsnemo](main/physicsnemo/experimental/models/partitioned_mesh) | 可复用的 PhysicsNeMo 模型实现 |
+| [main/training](main/training/README.md) | 三个训练入口、网格与时序损失函数、评估、导出、合成数据和测试 |
+| [examples/vehicle_crash](examples/vehicle_crash/README.md) | 丰田汽车碰撞训练示例和整车网格分区方案。网格划分为 5,055 个训练区域，保留了座舱部件的完整性 |
+
+## MezSolver汽车碰撞案例
+
+[中文完整报告](docs/benchmarks/yaris-1214/README.md) · [Full report in English](docs/benchmarks/yaris-1214/README.en.md) · [逐工况结果](docs/benchmarks/yaris-1214/cases.csv) · [逐帧结果](docs/benchmarks/yaris-1214/frames.csv)
+
+**MezSolver 在 12 个测试工况中的整车合位移 RMSE 和三维位置 RMSE 均最低。** 汇总全部测试工况后，与 GeoTransolver 相比，两项误差分别降低 **66.67%** 和 **56.33%**。
+
+四种模型使用同一有限元网格和相同的训练、验证、测试划分，测试车速覆盖 40–60 km/h。每个工况从 5 ms 到 150 ms 共输出 30 帧，每个模型共评估 535,915,751 个有效节点帧。每个测试车速与最近训练车速的差值均小于 0.2 km/h。图表中的车速保留一位小数。
+
+| 模型 | 合位移<br>RMSE (mm) | 合位移<br>平均相对 L2 (%) | 三维位置<br>RMSE (mm) | 三维位置<br>平均相对 L2 (%) | 位移矢量<br>平均相对 L2 (%) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| MezSolver | **2.605** | **0.4649** | **3.948** | **0.1536** | **0.7278** |
+| GeoTransolver | 7.816 | 1.9267 | 9.039 | 0.4067 | 2.2026 |
+| HMGN | 41.551 | 8.8930 | 56.067 | 2.4753 | 12.0940 |
+| GNN + Temporal | 85.864 | 17.6821 | 98.990 | 4.2522 | 20.7116 |
+
+### 时序误差演化
+
+![整车合位移、三维位置、前盖外板位置和整体倾角的误差随时间变化](docs/benchmarks/yaris-1214/figures/errors-vs-time.png)
+
+### 整车三维云图
+
+有限元（FE）结果、MezSolver 和 GeoTransolver 的预测结果采用相同视角，按真实比例显示变形。整车合位移云图的色标范围为 0–1,000 mm。
+
+误差云图在有限元变形表面上显示**预测值减去有限元真值**的结果。合位移误差取两个位移矢量的长度之差，位置误差分别计算 X、Y、Z 三个方向的坐标差。整车误差云图统一采用 −100 至 +100 mm 的 coolwarm 色标，蓝色表示负值，灰色表示零，红色表示正值。
+
+**46.0 km/h · 150 ms** — [合位移有符号误差](docs/benchmarks/yaris-1214/figures/46.0-kmh-150ms-mag-error.png) · [X、Y、Z 位置分量误差](docs/benchmarks/yaris-1214/figures/46.0-kmh-150ms-error.png) · [前盖板轮廓](docs/benchmarks/yaris-1214/figures/46.0-kmh-profile.png) · [前盖板时序曲线](docs/benchmarks/yaris-1214/figures/46.0-kmh-history.png)
+
+![46.0 km/h · 150 ms · 有限元、MezSolver 和 GeoTransolver 的整车合位移云图](docs/benchmarks/yaris-1214/figures/46.0-kmh-150ms.png)
+
+**57.6 km/h · 150 ms** — [合位移有符号误差](docs/benchmarks/yaris-1214/figures/57.6-kmh-150ms-mag-error.png) · [X、Y、Z 位置分量误差](docs/benchmarks/yaris-1214/figures/57.6-kmh-150ms-error.png) · [前盖板轮廓](docs/benchmarks/yaris-1214/figures/57.6-kmh-profile.png) · [前盖板时序曲线](docs/benchmarks/yaris-1214/figures/57.6-kmh-history.png)
+
+![57.6 km/h · 150 ms · 有限元、MezSolver 和 GeoTransolver 的整车合位移云图](docs/benchmarks/yaris-1214/figures/57.6-kmh-150ms.png)
+
+两个车速各有 30 帧。逐帧比较四种模型，MezSolver 在**全部 60 帧**的整车合位移和三维位置 RMSE 上均最低。在 57.6 km/h 下，MezSolver 全时段的三维位置 RMSE 为 4.369 mm，GeoTransolver 为 10.715 mm。
+
+### 两个车速下的误差分布
+
+下表和曲线对比整车三维位置 RMSE 最低的两个模型。表中的 P95 和 P99 分别是每个车速下全部 30 帧有效节点三维位置误差的第 95 和第 99 百分位数。曲线图则逐帧计算各项指标。
+
+| 车速 (km/h) | 模型 | 合位移<br>RMSE (mm) | 位置<br>RMSE (mm) | 平均点距<br>(mm) | P95<br>(mm) | P99<br>(mm) | 超过 10 mm<br>占比 (%) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 46.0 | MezSolver | **1.099** | **2.286** | **1.464** | **4.407** | **7.613** | **0.444** |
+| 46.0 | GeoTransolver | 6.775 | 7.756 | 5.738 | 15.456 | 25.744 | 13.503 |
+| 57.6 | MezSolver | **2.884** | **4.369** | **2.919** | **8.046** | **15.622** | **3.213** |
+| 57.6 | GeoTransolver | 9.397 | 10.715 | 8.331 | 21.247 | 33.013 | 27.736 |
+
+![逐帧对比整车合位移 RMSE、三维位置 RMSE 和点距 P95](docs/benchmarks/yaris-1214/figures/focus-errors.png)
+
+在 57.6 km/h 下，与 GeoTransolver 相比，MezSolver 在 X、Y、Z 三个方向的 RMSE 分别降低 68.87%、22.27% 和 42.63%。三维位置误差超过 20 mm 的节点帧占比，MezSolver 为 0.415%，GeoTransolver 为 5.953%。
+
+[四种模型误差汇总](docs/benchmarks/yaris-1214/focus-errors.csv) · [逐帧误差](docs/benchmarks/yaris-1214/focus-time.csv) · [部件数据](docs/benchmarks/yaris-1214/focus-parts.csv)
+
+### 前保险杠横梁与前盖板变形
+
+以下云图均按真实比例显示 150 ms 时的变形，左列为 46.0 km/h，右列为 57.6 km/h。前保险杠横梁位于保险杠外皮后方。前盖板云图展示完整的前盖外板。
+
+#### 前保险杠横梁的合位移
+
+在 150 ms 时，MezSolver 在 46.0 km/h 和 57.6 km/h 下的横梁合位移 RMSE 分别为 1.276 mm 和 1.971 mm。
+
+![46.0 km/h 和 57.6 km/h 下前保险杠横梁的合位移云图，150 ms](docs/benchmarks/yaris-1214/figures/beam-displacement.png)
+
+#### 前保险杠横梁的局部折角
+
+颜色表示二面角相对初始网格的变化幅度，色标范围为 0–30°。计算 RMSE 时，在 5,408 条共边上逐一比较模型预测与有限元仿真的有符号折角变化量。超过 30° 的数值仍按实际值计入统计。
+
+![46.0 km/h 和 57.6 km/h 下前保险杠横梁的局部折角变化，150 ms](docs/benchmarks/yaris-1214/figures/beam-angles.png)
+
+#### 前盖板变形云图
+
+前盖外板按合位移着色，各行共用 0–400 mm 的色标。
+
+![46.0 km/h 和 57.6 km/h 下完整前盖外板的合位移与变形轮廓，150 ms](docs/benchmarks/yaris-1214/figures/hood-displacement.png)
+
+在 46.0 km/h 下，前盖外板合位移 RMSE 分别为 MezSolver **4.077 mm**、GeoTransolver 9.869 mm。在 57.6 km/h 下，分别为 **5.949 mm** 和 13.226 mm。
+
+[横梁折角有符号误差](docs/benchmarks/yaris-1214/figures/beam-error.png) · [前盖板分方向位置误差](docs/benchmarks/yaris-1214/figures/hood-error.png) · [各工况折角指标](docs/benchmarks/yaris-1214/bend-comparison.csv)
+
+### 不同部件的变形轮廓
+
+下图选取了四组评估结果，展示 MezSolver 相对 GeoTransolver 表现较好的部件和工况。对比 150 ms 时全部 120 组部件与工况组合，MezSolver 有 **98 组**的剖面内位置 RMSE 更低，有 **117 组**的去平移形状 RMSE 更低。合并所有剖面点后，MezSolver 的位置 RMSE 为 8.224 mm，GeoTransolver 为 14.183 mm。
+
+![前盖外板、前盖内板、前保险杠横梁及前保险杠外皮的变形剖面和有符号分量误差](docs/benchmarks/yaris-1214/figures/material-sections.png)
+
+[全部剖面结果](docs/benchmarks/yaris-1214/section-candidates.csv) · [评估方法与部件指标](docs/benchmarks/yaris-1214/README.md)
+
+### 横梁与前盖弯折区的时序变化
+
+时序曲线展示前保险杠横梁和前盖板中央弯折区在 30 帧内的折角误差。右侧图按碰撞车速排列全部 12 个测试工况，突出标记了 46.0 km/h 和 57.6 km/h 两列。
+
+![前保险杠横梁与前盖板中央弯折区的逐帧折角误差及 12 个测试工况对比](docs/benchmarks/yaris-1214/figures/bend-history.png)
+
+[逐帧折角数据](docs/benchmarks/yaris-1214/selected-angle-time.csv) · [逐工况对比](docs/benchmarks/yaris-1214/bend-comparison.csv)
+
+## 安装模型
+
+请在 Linux 环境中安装与所用 CPU 或 GPU 匹配的 PyTorch。从本仓库根目录执行以下命令，将模型源码安装到单独的 PhysicsNeMo 目录中。命令会将 PhysicsNeMo 切换到本次评审使用的基准版本。
+
+```bash
+git clone https://github.com/NVIDIA/physicsnemo.git ../physicsnemo-mezsolver
+git -C ../physicsnemo-mezsolver checkout f32f11b3c63b683af3b2af1afce49a105019974c
+cp -R main/physicsnemo/experimental/models/partitioned_mesh ../physicsnemo-mezsolver/physicsnemo/experimental/models/
+python -m pip install -e ../physicsnemo-mezsolver
+python -m pip install -r main/training/requirements.txt
+python -c "from physicsnemo.experimental.models.partitioned_mesh import PartitionAutoencoder"
+```
+
+[CPU 示例](main/training/README.md#run-all-three-stages-on-cpu)会根据解析公式生成测试数据。[整车碰撞示例](examples/vehicle_crash/README.md)包含空间网格分区，运行时需配套的仿真响应数据。在仓库根目录运行 `python -m pytest -q main/training/tests` 即可执行训练模块测试。
+
+## 早期评审版本
+
+早期提交采用相同的 PhysicsNeMo 基准版本，相关资料包括[源码压缩包](MezSolver_public.zip)、[上游补丁](partitioned-mesh-displacement.patch)、[文件清单](manifest.json)、[源码目录](changes)和[维护者评审说明](MezSolver_Maintainer_Review.docx)。安装步骤见 [APPLY.md](APPLY.md)。当前的三阶段训练实现和整车碰撞示例位于本页开头列出的目录中。
+
+源码许可与第三方署名信息见 [LICENSE.txt](LICENSE.txt) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
