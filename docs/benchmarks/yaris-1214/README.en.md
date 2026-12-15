@@ -283,7 +283,7 @@ At 57.6 km/h and 150 ms, the maximum rise of the hood outer panel was 243.05 mm 
 
 ## 4. Component errors and deformed profiles
 
-The ten components span the front compartment, passenger compartment, and interior trim. Values are 3D position RMSE in mm across all cases and time steps. For each PID, we count each surface node once and retain only nodes valid at that frame. Components can share nodes, so their results cannot be added to obtain full-vehicle metrics.
+The table compares four components of the hood and front bumper. We calculated 3D position RMSE (mm) by pooling valid nodes across all 360 frames at 12 test speeds. Bold marks the lowest value in each row. For each PID, we count each surface node once per frame and include only valid nodes. Components can share nodes, so their errors cannot be added to obtain the full-vehicle error.
 
 | Component | PID | MezSolver | GeoTransolver | HMGN | GNN + Temporal |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -291,16 +291,10 @@ The ten components span the front compartment, passenger compartment, and interi
 | Hood inner panel | 2000100 | **9.875** | 16.643 | 130.909 | 151.788 |
 | Front fascia | 2000003 | **9.541** | 18.694 | 58.088 | 182.549 |
 | Front bumper beam | 2000132 | **4.161** | 14.113 | 37.570 | 188.155 |
-| Windshield | 2000023 | **3.748** | 6.286 | 32.712 | 91.984 |
-| Roof panel | 2000103 | **3.114** | 4.829 | 24.684 | 92.577 |
-| Steering mechanism body | 2000516 | **5.810** | 10.540 | 39.070 | 74.055 |
-| Left front headrest foam | 2000947 | **5.907** | 14.009 | 71.265 | 167.190 |
-| Left front seatback foam | 2000869 | **3.736** | 8.612 | 42.732 | 113.711 |
-| Left front seat cushion foam | 2000870 | **3.048** | 6.699 | 33.385 | 83.646 |
 
-Across all frames of the 12 cases, MezSolver had the lowest position RMSE on all ten components. The hood outer and inner panels remained harder to predict than the roof and windshield. The [component results](parts.csv) also report final-frame errors, displacement magnitude, relative vector L2 error, and the number of valid node-frame pairs scored.
+MezSolver had the lowest 3D position RMSE of the four models on each component. Its smallest error was **4.161 mm** on the front bumper beam.
 
-[Full-history and final-frame errors for four models on ten components](focus-parts.csv)
+[Component errors across all test speeds](parts.csv) · [Full-sequence and final-frame errors at 46.0 and 57.6 km/h](focus-parts.csv)
 
 ### Component profiles by impact speed
 
@@ -388,11 +382,11 @@ Let `x₀` denote the initial coordinates, `u` the FE displacement and `û` the 
 | [overall.csv](overall.csv) | 4 | Whole-vehicle metrics, component errors along all three axes, exceedance rates, temporal second differences, and the node and time of peak error |
 | [cases.csv](cases.csv) | 48 | Whole-vehicle and hood metrics at each speed |
 | [time.csv](time.csv) | 120 | Whole-vehicle and hood statistics at each time step across 12 cases |
-| [parts.csv](parts.csv) | 80 | Full-sequence and 150 ms results for 10 parts |
+| [parts.csv](parts.csv) | 80 | Full-sequence and 150 ms results for all components pooled across 12 test speeds |
 | [hood.csv](hood.csv) | 8 | Hood outer panel position, centroid, shape, centerline, dihedral angles and edge lengths |
 | [focus-errors.csv](focus-errors.csv) | 16 | Full-sequence and final-frame component errors, bias, percentiles, exceedance rates and hood response errors for two cases and four models |
 | [focus-time.csv](focus-time.csv) | 240 | Per-frame position and component errors, exceedance rates and deviations in hood response curves for two cases |
-| [focus-parts.csv](focus-parts.csv) | 160 | Full-sequence and final-frame errors for ten parts in two cases |
+| [focus-parts.csv](focus-parts.csv) | 160 | Full-sequence and final-frame errors for all components at 46.0 and 57.6 km/h |
 | [frames.csv](frames.csv) | 1,440 | Sums of squared errors and squared reference values, valid node counts and hood response by model, case and time step |
 | [half-section.csv](half-section.csv) | 30 | Valid node counts and 3D position RMSE by frame for the driver’s half at 46.0 km/h |
 | [section-candidates.csv](section-candidates.csv) | 48 | Final section metrics for four components at 12 speeds. The legacy `eligible` and `figure_rank` fields do not control the new plots. |
