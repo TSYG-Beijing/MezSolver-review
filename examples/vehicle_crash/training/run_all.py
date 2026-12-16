@@ -27,18 +27,22 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from engine.hardware import (
-    batch_size,
+from engine.execution import (
     describe_devices,
+    global_batch_size,
+    gpu_count,
     inspect_devices,
     resolve_precision,
     settings_env,
+    workers,
 )
+from engine.field_cache import cache_workers
 from engine.pipeline import (
-    SCAN_ARGS,
     Pipeline,
     distributed_command,
+    scan_args,
     sha256,
+    show_progress,
     verify_release,
 )
 from train_stage_3 import run_stage_3
@@ -50,41 +54,15 @@ PYTHON = [sys.executable, "-B"]
 DEFAULT_OUTPUT = EXAMPLE / "runs" / TASK
 
 
-def count(value):
-    """Validate an explicit worker count before touching CUDA."""
-    if not str(value).isascii() or not str(value).isdecimal() or int(value) < 1:
-        raise ValueError(f"Expected a positive GPU count, got {value!r}")
-    return int(value)
-
-
-def workers(requested, *, preview=False):
-    """Use only the devices made visible by the caller or job scheduler."""
-    explicit = count(requested) if requested not in (None, "auto") else None
-    if preview and explicit:
-        return explicit
-    import torch
-
-    visible = torch.cuda.device_count()
-    if preview and not visible:
-        return 1
-    if not visible or (explicit and explicit > visible):
-        raise ValueError(
-            f"Requested {explicit or 'all'} GPU(s), but CUDA reports {visible} visible. Check CUDA_VISIBLE_DEVICES. For a CPU preview use train --num-gpus 1 --dry-run."
-        )
-    return explicit or visible
-
-
 def environment(root, work, partition, num_gpus, settings=None):
     """Construct an isolated child environment without changing the caller's."""
     env = os.environ.copy()
     for key in ("PYTHONOPTIMIZE", "PARTS_WARM_START", "FINAL_LOCK"):
         env.pop(key, None)
     env.update(
-        RECIPE_DIR=str(root),
         MEZSOLVER_WORK=str(work),
         R11=str(root),
         WORK11=str(work),
-        PYTHON=sys.executable,
         VEHICLE_PARTITION=str(partition),
         PARTS_GROUP_FILE=str(root / "config/part_groups.json"),
         NUM_GPUS=str(num_gpus),
@@ -243,12 +221,18 @@ def train_spatial(job):
             distributed=True,
         )
 
+    prepare = (
+        "prepare",
+        "engine.field_cache",
+        "--cache-workers",
+        job.env.get("MEZSOLVER_CACHE_WORKERS", "auto"),
+    )
     if job.preview:
-        job.step("prepare", "engine.prepare_fields")
+        job.step(*prepare)
         spatial_step()
     else:
         with ThreadPoolExecutor(max_workers=1) as pool:
-            preparation = pool.submit(job.step, "prepare", "engine.prepare_fields")
+            preparation = pool.submit(job.step, *prepare)
             spatial_step()
             preparation.result()
     job.check_count(job.work / "arrays", "*.ok")
@@ -300,7 +284,12 @@ def run_stages(job, stage=None):
                 raise ValueError(
                     f"Complete stage {previous} first. Expected {checkpoint}"
                 )
-        job.step("scan", *SCAN_ARGS, distributed=True)
+        recipe = job.output
+        if job.preview and (
+            stage not in (2, 3) or not (recipe / "config/stage_2.yaml").is_file()
+        ):
+            recipe = ROOT
+        job.step("scan", *scan_args(recipe), distributed=True)
         if stage in (None, 1):
             with job.status("stage_1"):
                 train_spatial(job)
@@ -325,8 +314,8 @@ def resume(output, requested, stage=None):
         )
     record = json.loads(launcher.read_bytes())
     work = Path(record["work"])
-    num = count(record["num_gpus"])
-    if requested not in (None, "auto") and count(requested) != num:
+    num = gpu_count(record["num_gpus"])
+    if requested not in (None, "auto") and gpu_count(requested) != num:
         raise ValueError(f"Resume requires NUM_GPUS={num}")
     if (work / ".r11-run").read_text(encoding="utf-8").strip() != str(output):
         raise ValueError("This workspace belongs to another run")
@@ -351,7 +340,7 @@ def resume(output, requested, stage=None):
 def probe(root, env, num):
     """Run the real CUDA kernel and a collective without vehicle data."""
     subprocess.run(  # noqa: S603 - fixed probe and the selected Python executable
-        [*distributed_command(num), "--module", *SCAN_ARGS],
+        [*distributed_command(num), "--module", *scan_args(root)],
         cwd=root,
         env=env,
         check=True,
@@ -360,7 +349,7 @@ def probe(root, env, num):
 
 def training_settings(args, num):
     """Resolve the update size and precision before writing a run or downloading data."""
-    target = batch_size(args.global_batch_size, num)
+    target = global_batch_size(num, args.global_batch_size)
     precision = args.precision
     if not getattr(args, "dry_run", False):
         if not sys.platform.startswith("linux"):
@@ -372,6 +361,7 @@ def training_settings(args, num):
         global_batch_size=target,
         precision=precision,
         cache_device=args.cache_device,
+        cache_workers=args.cache_workers,
         checkpoint_encoder={True: "on", False: "off", None: "config"}[
             args.checkpoint_encoder
         ],
@@ -435,6 +425,17 @@ def main(argv=None, *, stage=None):
     preflight = commands.add_parser(
         "preflight", help="Check each selected GPU and NCCL without data or training"
     )
+    progress = commands.add_parser(
+        "progress", help="Read the latest results from a training snapshot"
+    )
+    progress.add_argument(
+        "--output-dir",
+        type=Path,
+        default=ROOT
+        if (ROOT / "logs/launcher.json").is_file()
+        else os.getenv("OUTPUT_DIR", DEFAULT_OUTPUT),
+        help="Run directory containing logs/launcher.json",
+    )
     for sub in (checks, train, restart, preflight):
         sub.add_argument(
             "--num-gpus",
@@ -451,6 +452,13 @@ def main(argv=None, *, stage=None):
             choices=("auto", "bf16", "fp32"),
             default="auto",
             help="Auto uses BF16 only if all selected devices support it natively.",
+        )
+        sub.add_argument(
+            "--cache-workers",
+            type=cache_workers,
+            default="auto",
+            metavar="auto|N",
+            help="CPU processes for field preparation. Auto uses up to eight available CPUs.",
         )
         sub.add_argument(
             "--cache-device",
@@ -497,11 +505,14 @@ def main(argv=None, *, stage=None):
         help="Print the plan without downloads, run files or training",
     )
     args = parser.parse_args(argv)
+    if args.action == "progress":
+        show_progress(args.output_dir)
+        return
     requested = (
         args.num_gpus if args.num_gpus is not None else os.environ.get("NUM_GPUS")
     )
     if args.action == "check":
-        num = count(requested if requested not in (None, "auto") else 1)
+        num = gpu_count(requested if requested not in (None, "auto") else 1)
         env = environment(ROOT, ROOT, EXAMPLE / "vehicle_partition", num)
         checked(ROOT, env, "engine.recipe", "check")
         for module in (

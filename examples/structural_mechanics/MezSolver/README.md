@@ -109,7 +109,10 @@ Both examples use the [dataset reader](../../../physicsnemo/experimental/models/
 [patch assembly](../../../physicsnemo/experimental/models/MezSolver/preprocessing/graph.py)
 and [physical losses](../../../physicsnemo/experimental/models/MezSolver/training/physical_losses.py)
 in the installed [MezSolver package](../../../physicsnemo/experimental/models/MezSolver/model.py).
-The generic example keeps its own spatial and temporal training objectives.
+They also share the [Stage 1 options](../../../physicsnemo/experimental/models/MezSolver/training/spatial_config.py),
+[spatial training loss](../../../physicsnemo/experimental/models/MezSolver/training/spatial_objective.py)
+and [trajectory prediction](../../../physicsnemo/experimental/models/MezSolver/training/trajectory.py).
+The generic example defines its own [temporal objective](displacement/temporal_objective.py).
 The vehicle example adds part-specific decoders and three residual branches.
 
 ## Optional physical losses

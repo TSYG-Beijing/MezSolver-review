@@ -28,6 +28,8 @@ import numpy as np
 import torch
 from engine import execution
 
+from physicsnemo.experimental.models.MezSolver.training.config import load_yaml
+
 with patch.dict(os.environ, WORK11=".", VEHICLE_PARTITION="."):
     import train_stage_2
     from train_stage_2 import Panels, allocate_targets, backward_cases
@@ -60,6 +62,20 @@ class Rank:
 
 class TemporalAccumulationTest(unittest.TestCase):
     """Compare DDP-averaged gradients and logged losses to one global update."""
+
+    def test_stage_2_schedule(self):
+        """Use the shipped YAML and allow explicit worker flags to override it."""
+        path = Path(__file__).resolve().parents[1] / "config" / "stage_2.yaml"
+        opts = load_yaml(path, "training")
+        args = train_stage_2.arguments([])
+        for name, value in opts.items():
+            self.assertEqual(getattr(args, name), value)
+        changed = train_stage_2.arguments(
+            ["--steps", "23", "--evaluate", "7", "--no-bf16"]
+        )
+        self.assertEqual(
+            (changed.steps, changed.evaluate, changed.bf16), (23, 7, False)
+        )
 
     @patch.dict(os.environ, MEZSOLVER_GLOBAL_BATCH_SIZE="8")
     def test_global_mean(self):

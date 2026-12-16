@@ -30,9 +30,7 @@ import torch.distributed as dist
 from engine.encode_backbone import (
     dataset,
     load_base,
-    new_dynamics,
     region,
-    sha,
     static_nodes,
     work,
 )
@@ -44,17 +42,24 @@ from engine.execution import (
     worker_info,
 )
 from engine.field_cache import load_fields
-from engine.objective import tensor_batch
 from engine.recipe import recipe_config
 from torch import nn
 from torch.nn.parallel import DistributedDataParallel as DDP
 
-from physicsnemo.experimental.models.MezSolver.model import SLOTS
-from physicsnemo.experimental.models.MezSolver.training.config import parse_args
+from physicsnemo.experimental.models.MezSolver.model import SLOTS, TemporalPredictor
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha256
+from physicsnemo.experimental.models.MezSolver.training.config import (
+    load_yaml,
+    parse_args,
+)
+from physicsnemo.experimental.models.MezSolver.training.data import tensor_batch
 from physicsnemo.experimental.models.MezSolver.training.runtime import (
     atomic_save,
     gather_objects,
     write_json,
+)
+from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
+    configure_scan_backend,
 )
 
 
@@ -354,7 +359,7 @@ def run(a, dev, rank, world):
     out = root / "trajectory"
     out.mkdir(exist_ok=True, parents=True)
     p = (root if a.smoke else work / "spatial") / "best.pt"
-    parent = sha(p)
+    parent = file_sha256(p)
     ck, ae = load_base(p, dev, decode_chunk_size=32768)
     with dataset("train", ck) as ds, dataset("val", ck) as dv:
         tc = ds.case_ids[:1] if a.smoke else list(ds.case_ids)
@@ -383,7 +388,8 @@ def run(a, dev, rank, world):
         clock = ds.temporal_reference_time
         coef = (0.7 + torch.arange(1, 31, device=dev) / 50.0).view(30, 1)
         sw = weights[None, :] * coef
-    dy = new_dynamics(dev, a.config)
+    dy = TemporalPredictor(**load_yaml(a.config, "model")).to(dev)
+    configure_scan_backend(dy)
     net = Forecast(dy)
     fingerprint = hashlib.sha256()
     for k, v in dy.state_dict().items():
@@ -398,7 +404,7 @@ def run(a, dev, rank, world):
     )
     opts = dict(
         **vars(a),
-        config_sha256=sha(a.config),
+        config_sha256=file_sha256(a.config),
         world=world,
         global_batch_size=batch_size,
         accumulation_steps=len(scales),
@@ -564,7 +570,7 @@ def run(a, dev, rank, world):
             "step": a.steps,
             "score": best,
             "seconds": round(time.monotonic() - begin, 2),
-            "sha": sha(out / "best.pt"),
+            "sha": file_sha256(out / "best.pt"),
             "ddp_world_size": world,
             "global_batch_size": batch_size,
             "accumulation_steps": len(scales),
@@ -577,17 +583,17 @@ def run(a, dev, rank, world):
 def arguments(argv=None):
     """Parse command line options for this training stage."""
     p = argparse.ArgumentParser()
-    p.add_argument("--seed", type=int, default=20261215)
-    p.add_argument("--steps", type=int, default=12000)
-    p.add_argument("--warmup", type=int, default=240)
-    p.add_argument("--lr", type=float, default=0.00055)
-    p.add_argument("--groups", type=int, default=4)
-    p.add_argument("--log", type=int, default=100)
-    p.add_argument("--evaluate", type=int, default=500)
+    p.add_argument("--seed", type=int, required=True)
+    p.add_argument("--steps", type=int, required=True)
+    p.add_argument("--warmup", type=int, required=True)
+    p.add_argument("--lr", type=float, required=True)
+    p.add_argument("--groups", type=int, required=True)
+    p.add_argument("--log", type=int, required=True)
+    p.add_argument("--evaluate", type=int, required=True)
     p.add_argument("--smoke", action="store_true")
-    p.add_argument("--bf16", action=argparse.BooleanOptionalAction, default=True)
-    p.add_argument("--weight-decay", type=float, default=1.0e-5)
-    p.add_argument("--grad-clip", type=float, default=1.0)
+    p.add_argument("--bf16", action=argparse.BooleanOptionalAction, required=True)
+    p.add_argument("--weight-decay", type=float, required=True)
+    p.add_argument("--grad-clip", type=float, required=True)
     args = parse_args(
         p, argv, default_config=recipe_config("stage_2.yaml"), section="training"
     )

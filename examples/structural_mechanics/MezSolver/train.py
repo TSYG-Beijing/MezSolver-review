@@ -24,8 +24,9 @@ from pathlib import Path
 
 import torch
 import torch.distributed as dist
-from displacement import config, spatial_training, temporal_config, temporal_training
+from displacement import spatial_training, temporal_config, temporal_training
 
+from physicsnemo.experimental.models.MezSolver.training import spatial_config
 from physicsnemo.experimental.models.MezSolver.training.config import parse_args
 
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
@@ -86,7 +87,9 @@ def parse_stages(argv=None):
         cli.error("Use --output-dir for all three stages or select one stage to resume")
     stages = []
     for stage in (1, 2, 3) if full else (int(choice.stage),):
-        parser = config.parser() if stage == 1 else temporal_config.parser(stage)
+        parser = (
+            spatial_config.parser() if stage == 1 else temporal_config.parser(stage)
+        )
         parser.prog = f"train.py --stage {stage}"
         parser.allow_abbrev = False
         if choice.help:

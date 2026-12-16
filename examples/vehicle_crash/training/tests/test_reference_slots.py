@@ -26,9 +26,14 @@ from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import numpy as np
-from engine.data import PartitionedDisplacementDataset
-from engine.part_decoder import FORMAT, bind_checkpoint, bind_labels, route_graph
-from engine.spatial_detail import load_reference_slots
+from engine.part_decoder import (
+    FORMAT,
+    PartitionedDisplacementDataset,
+    bind_checkpoint,
+    bind_labels,
+    load_reference_slots,
+    route_graph,
+)
 
 from physicsnemo.experimental.models.MezSolver.model import SLOTS
 from physicsnemo.experimental.models.MezSolver.preprocessing.graph import PartitionGraph

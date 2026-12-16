@@ -19,6 +19,7 @@
 import numpy as np
 import torch
 
+from physicsnemo.experimental.models.MezSolver.training.data import tensor_batch
 from physicsnemo.experimental.models.MezSolver.training.frame_sampling import (
     focus_frame_mask,
     sample_future_frames,
@@ -30,8 +31,13 @@ from physicsnemo.experimental.models.MezSolver.training.losses import (
 from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
     PhysicalObjective,
 )
-
-from .objective import masked_latent_mse, precision_context, tensor_batch
+from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+    masked_latent_mse,
+    precision_context,
+)
+from physicsnemo.experimental.models.MezSolver.training.trajectory import (
+    predict_trajectory,
+)
 
 DEFAULT_LATENT_VAR_FLOOR = 0.02
 
@@ -49,128 +55,6 @@ def latent_frame_weights(count, power):
     index = torch.arange(count, dtype=torch.float64)[1:].div(max(count - 1, 1))
     weights = index.pow(power)
     return weights / weights.mean()
-
-
-def predict_trajectory(
-    ae,
-    dynamics,
-    data,
-    case,
-    graph,
-    device,
-    frames=None,
-    *,
-    correction=None,
-    diagnostics=None,
-    static_tensors=None,
-    contact_frames=None,
-):
-    """Read only frame zero, evolve the entire time grid and decode the requested frames in order."""
-    scoring_graph = graph
-    if correction is not None:
-        topology = data.correction_topology
-        selected = graph["global_core_ids"][graph["selected"]]
-        expanded = topology.expand_patches(selected, data)
-        if not np.array_equal(expanded, selected):
-            graph = data.graph_batch(case, expanded)
-
-    def initial_batch(active_graph):
-        """Load the initial field and cache static inputs for the scoring graph."""
-        attached = data.attach(case, 0, active_graph)
-        batch = tensor_batch(attached, device)
-        if static_tensors is not None and active_graph is scoring_graph:
-            # The correction network may expand the prediction graph. Only the
-            # original scoring graph shares its node order with the target frames.
-            static_tensors.update(
-                {
-                    key: batch[key]
-                    for key, value in active_graph.items()
-                    if isinstance(value, np.ndarray) and attached.get(key) is value
-                }
-            )
-        return batch
-
-    initial = initial_batch(graph)
-    times = torch.as_tensor(
-        data.times[data.case_index[case]], dtype=torch.float64, device=device
-    )
-    latents = dynamics.forward_known(
-        ae.encode(initial).float(),
-        initial["patch_features"],
-        initial["patch_part_index"],
-        initial["region_edge_index"],
-        times,
-        data.trajectory_time_scale(case),
-        initial["region_in_degree"],
-    )
-    indexes = list(range(len(times)) if frames is None else frames)
-    query_frames = [frame for frame in indexes if frame != 0]
-    if query_frames:
-        predictions = ae.decode_frames(initial, latents[query_frames])
-    if len(query_frames) != len(indexes):
-        # Preserve the prescribed initial observation and caller's frame order.
-        initial_field = initial["q"][initial["decode_index"]]
-        decoded = iter(predictions.unbind()) if query_frames else iter(())
-        predictions = torch.stack(
-            [next(decoded) if frame != 0 else initial_field for frame in indexes]
-        )
-    elif not indexes:
-        raise ValueError("At least one output frame is required")
-    if correction is not None:
-        from physicsnemo.experimental.models.MezSolver.training.dynamics_correction import (
-            apply_dynamics_correction,
-        )
-
-        # Frame zero is the prescribed initial condition, including on contact nodes.
-        positive = [j for j, frame in enumerate(indexes) if frame > 0]
-        if positive:
-            # Extra frames decoded only for velocity supervision must not change
-            # the original contact sample count or penetration loss.
-            scoring_frames = (
-                None
-                if contact_frames is None
-                else [
-                    k
-                    for k, row in enumerate(positive)
-                    if indexes[row] in contact_frames
-                ]
-            )
-            corrected, contact = apply_dynamics_correction(
-                correction,
-                data,
-                graph,
-                initial,
-                predictions[positive],
-                topology,
-                scoring_nodes=scoring_graph["output_nodes"],
-                scoring_frames=scoring_frames,
-            )
-            predictions = torch.index_copy(
-                predictions.to(corrected.dtype),
-                0,
-                torch.as_tensor(positive, device=device),
-                corrected,
-            )
-            if diagnostics is not None:
-                diagnostics.update(contact)
-        if graph is not scoring_graph:
-            # Return exactly the requested nodes and the original region layout.
-            expanded_nodes = graph["output_nodes"]
-            order = np.argsort(expanded_nodes)
-            node_rows = order[
-                np.searchsorted(expanded_nodes[order], scoring_graph["output_nodes"])
-            ]
-            region_rows = np.searchsorted(
-                graph["global_core_ids"], scoring_graph["global_core_ids"]
-            )
-            predictions = predictions.index_select(
-                1, torch.as_tensor(node_rows, device=device)
-            )
-            latents = latents.index_select(
-                1, torch.as_tensor(region_rows, device=device)
-            )
-            initial = initial_batch(scoring_graph)
-    return predictions, latents, initial
 
 
 def training_loss(

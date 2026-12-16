@@ -16,6 +16,8 @@
 
 """Adapt vehicle part routing and checkpoints to the partitioned mesh models."""
 
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -36,12 +38,70 @@ from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
     file_sha256 as file_hash,
 )
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import resolve_path
+from physicsnemo.experimental.models.MezSolver.training.data import (
+    PartitionedDisplacementDataset as DisplacementDataset,
+)
 
-from .enhanced_step import restore_step
+from .enhanced_step import EnhancedOneStepPredictor, restore_step
 from .part_sampling import PartGroupSampler
-from .spatial_detail import load_reference_slots, validate_reference_slots
 
 FORMAT = "vehicle_part_specialists_v2"
+
+
+class PartitionedDisplacementDataset(DisplacementDataset):
+    """Add decoder ownership after the part groups have been bound."""
+
+    def graph_batch(self, case, selected, *, region_layers=None):
+        """Route the common graph batch to the selected part decoders."""
+        batch = super().graph_batch(case, selected, region_layers=region_layers)
+        if hasattr(self, "node_group"):
+            route_graph(self, batch)
+        return batch
+
+
+def load_reference_slots(path: Path, sha: str) -> tuple[np.ndarray, np.ndarray]:
+    """Read both routing arrays from the exact bytes recorded by the release."""
+    payload = Path(path).read_bytes()
+    if hashlib.sha256(payload).hexdigest() != sha:
+        raise ValueError("Reference slot SHA-256 mismatch")
+    with np.load(io.BytesIO(payload), allow_pickle=False) as table:
+        if sorted(table.files) != ["large", "slots"]:
+            raise ValueError("Expected exactly one large and one slots array")
+        return table["large"], table["slots"]
+
+
+def validate_reference_slots(
+    reference_slots: tuple[np.ndarray, np.ndarray],
+    core_ptr: np.ndarray,
+    core_size: int,
+    node_count: int,
+    threshold: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Check frozen routing against the checkpoint and mesh before indexing."""
+    large, slots = reference_slots
+    if (
+        core_ptr.ndim != 1
+        or core_ptr.dtype.kind not in "iu"
+        or core_ptr.size < 2
+        or core_ptr[0] != 0
+        or core_ptr[-1] != core_size
+        or np.any(core_ptr[1:] < core_ptr[:-1])
+    ):
+        raise ValueError("Invalid core offsets for the reference mesh")
+    if (
+        isinstance(threshold, bool)
+        or not isinstance(threshold, (int, np.integer))
+        or threshold < 1
+    ):
+        raise ValueError("The large-core threshold must be a positive integer")
+    expected = np.diff(core_ptr) >= threshold
+    if large.dtype != np.bool_ or not np.array_equal(large, expected):
+        raise ValueError("Large-patch mask does not match the mesh and threshold")
+    if slots.shape != (node_count,) or slots.dtype.kind not in "iu":
+        raise ValueError("Expected an integer reference slot per node")
+    if np.any(slots < 0) or np.any(slots >= SLOTS):
+        raise ValueError(f"Reference slot outside [0, {SLOTS})")
+    return large, slots.astype(np.int64, copy=False)
 
 
 def bind_groups(
@@ -222,8 +282,6 @@ def build_grouped_models(args, data, device):
         raise RuntimeError(
             "MezSolver_carcrash_test never accepts pretrained parameters"
         )
-    from .enhanced_step import EnhancedOneStepPredictor
-
     ae = PartAutoencoder(
         **data.model_kwargs(
             hidden_dim=args.hidden_dim,

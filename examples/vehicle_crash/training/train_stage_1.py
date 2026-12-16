@@ -21,28 +21,26 @@ The checkpoint includes rank-local random states for same-world-size restart.
 """
 
 import json
+import math
 import os
 import socket
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from datetime import timedelta
 from pathlib import Path
 
 import numpy as np
 import torch
 import torch.distributed as dist
-from engine.config import (
-    epoch_learning_rate,
-    parser,
-    read_validation_patches,
-    validate_training_args,
-)
-from engine.data import PartitionedDisplacementDataset
+from engine.config import parser
 from engine.execution import accumulation_plan, global_batch_size, worker_info
-from engine.objective import VERSION, build_models, sampled_training_loss
-from engine.part_decoder import build_grouped_models, share_routes
+from engine.objective import Stage1Objective
+from engine.part_decoder import (
+    PartitionedDisplacementDataset,
+    build_grouped_models,
+    share_routes,
+)
 from engine.recipe import check_seed, model_source_hashes, recipe_config
-from engine.spatial_update import accumulate_graphs, mean_metrics
 from engine.validation import evaluate_parallel
 from torch.nn.parallel import DistributedDataParallel
 
@@ -65,38 +63,57 @@ from physicsnemo.experimental.models.MezSolver.training.runtime import (
     save_history,
     write_json,
 )
+from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
+    epoch_learning_rate,
+    read_validation_patches,
+    validate_training_args,
+)
+from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+    VERSION,
+    build_models,
+)
 
 
-class Stage1Objective(torch.nn.Module):
-    """Expose both Stage 1 networks to distributed gradient reduction."""
+def mean_metrics(totals, names):
+    """Divide each reduced metric sum by its number of observations."""
+    return {key: s / n for key, (s, n) in zip(names, totals.cpu().tolist()) if n}
 
-    def __init__(self, ae, one, args, data, candidates, device, rng, prefetch=None):
-        """Bind the two networks and this rank's case sampler to a single module."""
-        super().__init__()
-        self.ae, self.one = ae, one
-        self.args, self.data, self.candidates = args, data, candidates
-        self.device, self.rng = device, rng
-        self.prefetch = prefetch
 
-    def forward(self, *, padding=False):
-        """Sample a supervised graph and return the differentiable Stage 1 loss."""
-        if padding:
-            # Synchronize via an embedding used by every real graph. Drawing a
-            # dummy graph could give otherwise idle specialist heads a zero
-            # gradient, causing AdamW to update them despite no observations.
-            return self.ae.part_embedding.weight[0, 0] * 0, {}
-        # Retried unsupervised draws stay within this rank's one DDP forward.
-        return sampled_training_loss(
-            self.args,
-            self.ae,
-            self.one,
-            self.data,
-            self.candidates,
-            self.device,
-            self.rng,
-            prefetch=self.prefetch,
-            device_metrics=True,
-        )
+@torch.no_grad()
+def pack_metrics(details, names, zero, one):
+    """Build device-side sums and counts; an absent metric has zero observations."""
+    values = torch.stack([details.get(name, zero) for name in names])
+    counts = torch.stack([one if name in details else zero for name in names])
+    return torch.stack((values, counts), dim=1).to(torch.float64)
+
+
+def accumulate_graphs(
+    model, scales, names, zero, one, *, rank, prefetch=None, last_update=False
+):
+    """Backpropagate one graph at a time and synchronize on the final graph.
+
+    Each positive scale includes compensation for DDP averaging. A zero
+    scale still participates in the final reduction without adding a graph
+    to the effective batch or to the metric sums and counts.
+    """
+    metrics = zero.new_zeros((len(names), 2), dtype=torch.float64)
+    for index, scale in enumerate(scales):
+        last_graph = index + 1 == len(scales)
+        # DDP must see the forward and backward under the same sync context.
+        sync = last_graph or not hasattr(model, "no_sync")
+        with nullcontext() if sync else model.no_sync():
+            loss, details = model() if scale else model(padding=True)
+            # A padding forward never consumes a prefetched graph.
+            draw_next = not last_update if last_graph else scales[index + 1] > 0
+            if prefetch is not None and draw_next:
+                prefetch.submit()
+            if not math.isfinite(float(loss.detach())):
+                raise FloatingPointError(f"Rank {rank}: nonfinite training loss")
+            (loss if scale == 1.0 else loss * scale).backward()
+            if scale:
+                details["loss"] = loss.detach()
+                metrics += pack_metrics(details, names, zero, one)
+    return metrics
 
 
 def check_resume(previous, config, source, world):

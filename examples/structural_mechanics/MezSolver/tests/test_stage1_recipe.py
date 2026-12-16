@@ -22,7 +22,6 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
-from displacement.config import parser
 from displacement.temporal_config import parser as temporal_parser
 from displacement.validation import fixed_validation_mask
 from evaluate import evaluate
@@ -36,6 +35,7 @@ from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
 from physicsnemo.experimental.models.MezSolver.training.data import (
     PartitionedDisplacementDataset,
 )
+from physicsnemo.experimental.models.MezSolver.training.spatial_config import parser
 
 
 @pytest.mark.parametrize("rows", [[-1, 1], [0, 4], [1, 0], [1, 1], [0, 1], [0.5, 2]])

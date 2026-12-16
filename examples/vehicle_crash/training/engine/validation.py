@@ -14,57 +14,152 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Score spatial reconstruction, causal one-step forecasts or initial-state trajectories."""
+"""Validate vehicle reconstruction and causal one-step forecasts on a shared panel."""
+
+import json
 
 import numpy as np
 import torch
-import torch.distributed as dist
 
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
     file_sha256 as file_hash,
+)
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
+    resolve_path,
 )
 from physicsnemo.experimental.models.MezSolver.training.circular_assembly_validation import (
     CircularAssemblyFields,
     CircularAssemblyValidation,
 )
+from physicsnemo.experimental.models.MezSolver.training.data import tensor_batch
+from physicsnemo.experimental.models.MezSolver.training.runtime import gather_objects
+from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+    precision_context,
+)
 
-from .focus_validation import FocusPanel, add_focus_frame, focus_history
-from .objective import precision_context, tensor_batch
-from .stage1_validation import expanded_patches, paired_fields, panel_batches
+__all__ = ["evaluate", "evaluate_parallel", "panel_batches"]
 
-__all__ = ["evaluate", "evaluate_parallel", "focus_history"]
+
+def expanded_patches(data, patches):
+    """Extend a verified panel using only initial mesh geometry and part ownership."""
+    labels = data.node_group
+    owner = data.mesh["node_patch"]
+    selected = set(map(int, patches))
+    if "material_weights" in data.manifest:
+        path = resolve_path(data.manifest["material_weights"], data.path.parent)
+        table = json.loads(path.read_text(encoding="utf-8"))
+        # Both front backrests need coverage even when another seat represents
+        # their shared foam decoder. Resolve the PIDs through the active mesh.
+        regions = np.flatnonzero(
+            np.isin(table.get("region_part_id", []), [2000857, 2000869])
+        )
+        if len(regions):
+            backrests = np.isin(data.mesh["owner_region"], regions) & (labels >= 0)
+            selected.update(np.unique(owner[backrests]).tolist())
+    physical = labels >= 0
+    n_groups = int(labels.max()) + 1
+    key = owner[physical].astype(np.int64) * n_groups + labels[physical]
+    counts = np.bincount(key, minlength=data.patch_count * n_groups).reshape(
+        -1, n_groups
+    )
+    covered = counts[list(selected)].sum(axis=0) > 0
+    for group in np.flatnonzero(~covered):
+        if covered[group]:
+            continue
+        candidates = np.flatnonzero(counts[:, group])
+        if not len(candidates):
+            continue
+        # Favor hundreds of actual member nodes over isolated fasteners or a
+        # very large new block. Ties use the stable global patch order.
+        target = np.abs(np.log2(counts[candidates, group] / 512.0))
+        chosen = int(candidates[target.argmin()])
+        selected.add(chosen)
+        covered |= counts[chosen] > 0
+    return np.asarray(sorted(selected), dtype=np.int64)
+
+
+def panel_batches(data, patches, limit):
+    """Bound simultaneous decoder rows without splitting an individual core."""
+    sizes = np.diff(data.mesh["core_ptr"])
+    start = 0
+    nodes = 0
+    for index, patch in enumerate(patches):
+        if index > start and (index - start >= limit or nodes + sizes[patch] > 65536):
+            yield patches[start:index]
+            start, nodes = index, 0
+        nodes += sizes[patch]
+    if start < len(patches):
+        yield patches[start:]
+
+
+def paired_fields(ae, one_step, data, case, graph, frames, device):
+    """Decode a forecast before attaching its target, then reconstruct that target.
+
+    Only static, case-conditioned geometry is shared by the two decoder calls.
+    Retain the last two real encodings for consecutive or overlapping windows.
+    """
+    times = data.times[data.case_index[case]]
+    if (
+        not len(frames)
+        or frames[0] < 2
+        or frames[-1] >= len(times)
+        or np.any(np.diff(frames) <= 0)
+    ):
+        raise ValueError("Expected increasing target frames with two real predecessors")
+    dt_reference = float(np.median(np.diff(times)))
+    static = tensor_batch(graph, device)
+    context = ae.prepare_decoder_context(static)
+    history = {}
+    extra = {}
+    if hasattr(one_step, "base_kwargs"):
+        extra["region_edge_index"] = static["region_edge_index"]
+
+    def attach(frame):
+        sample = data.attach(case, frame, graph)
+        changed = {k: v for k, v in sample.items() if k not in graph}
+        return {**static, **tensor_batch(changed, device)}
+
+    for frame in frames:
+        t = int(frame)
+        for index in (t - 2, t - 1):
+            if index not in history:
+                history[index] = ae.encode(attach(index))
+        forecast = one_step.forward_known(
+            history[t - 2],
+            history[t - 1],
+            static["patch_features"],
+            static["patch_part_index"],
+            float(times[t - 1] - times[t - 2]),
+            float(times[t] - times[t - 1]),
+            dt_reference,
+            current_time=float(times[t - 1]),
+            **extra,
+        )
+        prediction = ae.decode(static, forecast, context=context)
+        target = attach(t)
+        latent = ae.encode(target)
+        reconstruction = ae.decode(static, latent, context=context)
+        history = {t - 1: history[t - 1], t: latent}
+        yield target, reconstruction, prediction
 
 
 def _prepare_evaluation(
     ae,
     data,
-    device,
     *,
     max_cases,
     max_patches,
     patch_ids,
     patches_per_batch,
-    dynamics,
     one_step=None,
     expand_stage1_panel=False,
 ):
-    """Build the scoring scope shared by every evaluation entry point."""
-
+    """Select scoring nodes and any additional patches needed for assembly metrics."""
     ae.eval()
     if one_step is not None:
-        if dynamics is not None:
-            raise ValueError(
-                "One-step and initial-condition forecasts require separate evaluations"
-            )
         one_step.eval()
-    if dynamics is not None:
-        dynamics.eval()
     data.cfg.halo_hops = ae.message_layers
-    data.cfg.region_layers = ae.region_layers + (
-        dynamics.spatial_layers
-        if dynamics is not None
-        else int(hasattr(one_step, "base_kwargs"))
-    )
+    data.cfg.region_layers = ae.region_layers + int(hasattr(one_step, "base_kwargs"))
     cases = data.case_ids[: max_cases or None]
     patches = (
         np.asarray(patch_ids, np.int64)
@@ -77,7 +172,6 @@ def _prepare_evaluation(
     panel = data.manifest.get("stage1_validation_panel", {})
     if (
         data.split == "val"
-        and dynamics is None
         and patch_ids is not None
         and np.array_equal(np.sort(patches), panel.get("patches", []))
     ):
@@ -110,7 +204,7 @@ def _prepare_evaluation(
         if getattr(data, "circular_assemblies", None)
         else None
     )
-    if expand_stage1_panel and dynamics is None:
+    if expand_stage1_panel:
         groups = [
             (True, ids) for ids in panel_batches(data, patches, patches_per_batch)
         ]
@@ -125,12 +219,7 @@ def _prepare_evaluation(
             (False, missing[start : start + patches_per_batch])
             for start in range(0, len(missing), patches_per_batch)
         )
-    focus = (
-        FocusPanel(data, patches, groups, patches_per_batch)
-        if dynamics is not None and getattr(data, "focus", None) is not None
-        else None
-    )
-    return cases, patches, scoring_rows, assembly, groups, focus
+    return cases, patches, scoring_rows, assembly, groups
 
 
 def _field_record(case, frames, counts, sse, energy, std):
@@ -156,22 +245,13 @@ def _score_cases(
     *,
     cases,
     max_frames,
-    patches,
     scoring_rows,
     assembly,
     groups,
-    focus,
     precision,
-    dynamics,
-    correction=None,
     one_step=None,
 ):
     """Score the given cases and return one record per case in order."""
-
-    if dynamics is not None:
-        from .temporal_objective import predict_trajectory
-    if correction is not None:
-        correction.eval()
 
     scale = torch.as_tensor(data.std, device=device, dtype=torch.float64)
     mean = torch.as_tensor(data.mean, device=device, dtype=torch.float64)
@@ -191,11 +271,6 @@ def _score_cases(
         energy = torch.zeros_like(scale)
         counts = torch.zeros_like(scale, dtype=torch.int64)
         forecast_error = torch.zeros_like(scale)
-        contact_sse, contact_count = 0.0, 0
-        if focus is not None:
-            # Rows are counts, squared errors and truth energies. Columns are
-            # X, Y, Z and the Euclidean vector on fully observed node-frames.
-            focus_totals = scale.new_zeros((len(focus.names), 3, 4))
         fields = (
             CircularAssemblyFields(len(frames), len(assembly.nodes))
             if assembly is not None
@@ -203,8 +278,6 @@ def _score_cases(
         )
         for general, selected in groups:
             graph = data.graph_batch(case, selected)
-            if focus is not None:
-                focus_rows = focus.select(graph["output_nodes"], device)
             score_mask = (
                 torch.as_tensor(scoring_rows[graph["output_nodes"]], device=device)[
                     :, None
@@ -216,23 +289,6 @@ def _score_cases(
                 slots, model_rows = fields.select(
                     assembly.lookup[graph["output_nodes"]], device
                 )
-            if dynamics is not None:
-                contact = {}
-                with precision_context(device, precision):
-                    predictions, _, _ = predict_trajectory(
-                        ae,
-                        dynamics,
-                        data,
-                        case,
-                        graph,
-                        device,
-                        frames,
-                        correction=correction,
-                        diagnostics=contact,
-                    )
-                if general and contact:
-                    contact_sse += float(contact["penetration_squared_sum_mm2"])
-                    contact_count += int(contact["contact_count"])
             pairs = (
                 paired_fields(ae, one_step, data, case, graph, frames, device)
                 if one_step is not None and general
@@ -246,22 +302,8 @@ def _score_cases(
                         target = tensor_batch(
                             data.attach(case, int(frame), graph), device
                         )
-                        pred = (
-                            ae(target)["prediction"]
-                            if dynamics is None
-                            else predictions[j]
-                        )
+                        pred = ae(target)["prediction"]
                 valid = target["valid"]
-                if focus is not None:
-                    add_focus_frame(
-                        focus_totals,
-                        focus_rows,
-                        pred,
-                        target["target"],
-                        valid,
-                        scale,
-                        mean,
-                    )
                 if assembly is not None:
                     fields.add(j, slots, model_rows, pred, target["target"], valid)
                 if not general:
@@ -284,19 +326,9 @@ def _score_cases(
         if assembly is not None:
             assembly.finish_case(case, frames, fields)
         rows.append(_field_record(case, frames, counts, error, energy, data.std))
-        if focus is not None:
-            rows[-1]["_focus"] = focus_totals.cpu().numpy()
         if one_step is not None:
             rows[-1]["one_step"] = _field_record(
                 case, frames, counts, forecast_error.cpu().numpy(), energy, data.std
-            )
-        if correction is not None:
-            rows[-1].update(
-                contact_pair_frames=contact_count,
-                penetration_squared_sum_mm2=contact_sse,
-                penetration_rmse_mm=float(np.sqrt(contact_sse / contact_count))
-                if contact_count
-                else None,
             )
     return rows
 
@@ -308,9 +340,7 @@ def _build_report(
     patches,
     scoring_rows,
     assembly,
-    dynamics,
     circular_assembly_selection_weight,
-    focus,
 ):
     """Assemble the archived report from complete per-case records."""
 
@@ -323,9 +353,7 @@ def _build_report(
     )
     mse = np.mean([r["normalized_mse"] for r in rows], axis=0)
     report = {
-        "task": "reconstruction"
-        if dynamics is None
-        else "initial_condition_trajectory",
+        "task": "reconstruction",
         "split": data.split,
         "channels": ["U1", "U2", "U3"],
         "units": "mm",
@@ -389,13 +417,6 @@ def _build_report(
             report["selection_score"] += circular_assembly_selection_weight * (
                 node + edge
             )
-    if "contact_pair_frames" in rows[0]:
-        count = sum(row["contact_pair_frames"] for row in rows)
-        total = sum(row["penetration_squared_sum_mm2"] for row in rows)
-        report["contact_pair_frames"] = count
-        report["penetration_rmse_mm"] = float(np.sqrt(total / count)) if count else None
-    if focus is not None:
-        focus.add_report(report, data.std)
     return report
 
 
@@ -420,76 +441,12 @@ def _selection_weight(data, weight, legacy_weight):
 
 
 @torch.no_grad()
-def evaluate(
-    ae,
-    data,
-    device,
-    *,
-    max_cases=0,
-    max_frames=0,
-    max_patches=0,
-    patch_ids=None,
-    patches_per_batch=1,
-    precision="fp32",
-    circular_assembly_selection_weight=None,
-    wheel_selection_weight=None,
-    dynamics=None,
-    correction=None,
-    one_step=None,
-    expand_stage1_panel=False,
-):
-    """Score reconstruction or an initial-condition trajectory for checkpoint selection."""
-    circular_assembly_selection_weight = _selection_weight(
-        data, circular_assembly_selection_weight, wheel_selection_weight
-    )
-    cases, patches, scoring_rows, assembly, groups, focus = _prepare_evaluation(
-        ae,
-        data,
-        device,
-        max_cases=max_cases,
-        max_patches=max_patches,
-        patch_ids=patch_ids,
-        patches_per_batch=patches_per_batch,
-        dynamics=dynamics,
-        one_step=one_step,
-        expand_stage1_panel=expand_stage1_panel,
-    )
-    rows = _score_cases(
-        ae,
-        data,
-        device,
-        cases=cases,
-        max_frames=max_frames,
-        patches=patches,
-        scoring_rows=scoring_rows,
-        assembly=assembly,
-        groups=groups,
-        focus=focus,
-        precision=precision,
-        dynamics=dynamics,
-        correction=correction,
-        one_step=one_step,
-    )
-    return _build_report(
-        data,
-        rows,
-        cases,
-        patches,
-        scoring_rows,
-        assembly,
-        dynamics,
-        circular_assembly_selection_weight,
-        focus,
-    )
-
-
-@torch.no_grad()
 def evaluate_parallel(
     ae,
     data,
     device,
-    rank,
-    world,
+    rank=0,
+    world=1,
     *,
     max_cases=0,
     max_frames=0,
@@ -499,79 +456,59 @@ def evaluate_parallel(
     precision="fp32",
     circular_assembly_selection_weight=None,
     wheel_selection_weight=None,
-    dynamics=None,
-    correction=None,
     one_step=None,
     expand_stage1_panel=False,
 ):
-    """Score validation cases spread over ranks, then rebuild the serial report.
-
-    Each case is independent (its own frames, its own patches), so splitting the
-    case list does not change any sum: the report builder receives the same
-    per-case records in the same order as the single-process path.
-    """
+    """Score disjoint case subsets and assemble one report in manifest order."""
+    if not 0 <= rank < world:
+        raise ValueError("Expected a validation rank in [0, world)")
+    if patches_per_batch < 1:
+        raise ValueError("Validation must process at least one patch per batch")
     circular_assembly_selection_weight = _selection_weight(
         data, circular_assembly_selection_weight, wheel_selection_weight
     )
-    if world == 1:
-        return evaluate(
-            ae,
-            data,
-            device,
-            max_cases=max_cases,
-            max_frames=max_frames,
-            max_patches=max_patches,
-            patch_ids=patch_ids,
-            patches_per_batch=patches_per_batch,
-            precision=precision,
-            circular_assembly_selection_weight=circular_assembly_selection_weight,
-            dynamics=dynamics,
-            correction=correction,
-            one_step=one_step,
-            expand_stage1_panel=expand_stage1_panel,
-        )
-    cases, patches, scoring_rows, assembly, groups, focus = _prepare_evaluation(
+    cases, patches, scoring_rows, assembly, groups = _prepare_evaluation(
         ae,
         data,
-        device,
         max_cases=max_cases,
         max_patches=max_patches,
         patch_ids=patch_ids,
         patches_per_batch=patches_per_batch,
-        dynamics=dynamics,
         one_step=one_step,
         expand_stage1_panel=expand_stage1_panel,
     )
-    # Disjoint case subsets; ordering of the final rows is restored from `cases`.
-    shard = cases[rank::world]
     rows = _score_cases(
         ae,
         data,
         device,
-        cases=shard,
+        cases=cases[rank::world],
         max_frames=max_frames,
-        patches=patches,
         scoring_rows=scoring_rows,
         assembly=assembly,
         groups=groups,
-        focus=focus,
         precision=precision,
-        dynamics=dynamics,
-        correction=correction,
         one_step=one_step,
     )
-    assembly_records = [] if assembly is None else assembly.records
-    gathered = [None] * world
-    dist.all_gather_object(gathered, {"rows": rows, "assembly": assembly_records})
-    rows = [row for payload in gathered for row in payload["rows"]]
-    order = {case: index for index, case in enumerate(cases)}
-    rows.sort(key=lambda row: order[row["case"]])
-    if len(rows) != len(cases):
-        raise ValueError("Parallel evaluation returned an incomplete case set")
-    if assembly is not None:
-        records = [rec for payload in gathered for rec in payload["assembly"]]
-        records.sort(key=lambda rec: order[rec["case"]])
-        assembly.records = records
+    if world > 1:
+        gathered = gather_objects(
+            {
+                "rows": rows,
+                "assembly": assembly.records if assembly is not None else [],
+            },
+            world,
+        )
+
+        def ordered_records(key):
+            records = [row for shard in gathered for row in shard[key]]
+            by_case = {row["case"]: row for row in records}
+            if len(records) != len(cases) or by_case.keys() != set(cases):
+                raise ValueError("Parallel evaluation returned an incomplete case set")
+            return [by_case[case] for case in cases]
+
+        rows = ordered_records("rows")
+        if assembly is not None:
+            assembly.records = ordered_records("assembly")
+
     return _build_report(
         data,
         rows,
@@ -579,7 +516,9 @@ def evaluate_parallel(
         patches,
         scoring_rows,
         assembly,
-        dynamics,
         circular_assembly_selection_weight,
-        focus,
     )
+
+
+# Keep the original serial entry point without a second evaluation path.
+evaluate = evaluate_parallel

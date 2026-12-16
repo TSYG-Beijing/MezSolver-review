@@ -16,13 +16,20 @@
 
 """Check split isolation, mesh identity and the cached displacement format."""
 
+import argparse
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
+import h5py
 import numpy as np
-from engine.field_cache import load_fields, training_splits
+from engine.field_cache import (
+    cache_workers,
+    load_fields,
+    prepare_fields,
+    training_splits,
+)
 
 
 class FieldCacheTest(unittest.TestCase):
@@ -47,6 +54,61 @@ class FieldCacheTest(unittest.TestCase):
                 self.assertRaises(ValueError),
             ):
                 training_splits({"splits": {**splits, key: values}})
+
+    def test_cache_workers(self):
+        """Validate the CPU worker override used by the launcher and cache command."""
+        self.assertEqual(cache_workers("auto"), "auto")
+        self.assertEqual(cache_workers("2"), 2)
+        self.assertEqual(cache_workers(1), 1)
+        for value in (0, -1, True, 1.5, "1.5", "-1", "0", "cpu"):
+            with (
+                self.subTest(value=value),
+                self.assertRaises(argparse.ArgumentTypeError),
+            ):
+                cache_workers(value)
+
+    def test_prepare_fields(self):
+        """Build tiny HDF5 histories with no held-out responses and verify the cache."""
+        cases = [str(i) for i in range(116)]
+        nodes = np.array([5, 1])
+        times = np.arange(31) * 0.005
+        fields = np.ones((31, 2, 5), dtype=np.float64)
+        fields[1, 0, :3] = np.nan
+        mask = np.ones((31, 2), dtype=bool)
+        mask[0, 0] = mask[1, 0] = False
+        manifest = dict(
+            splits=dict(train=cases[:92], val=cases[92:104], test=cases[104:]),
+            mesh_cache="mesh.npz",
+            mesh_sha256="source",
+            dataset_dir=".",
+            case_ids=cases,
+            times=[times.tolist()] * len(cases),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "cases").mkdir()
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            np.savez(root / "mesh.npz", node_ids=nodes)
+            with h5py.File(root / "training_masks.h5", "w") as masks:
+                for case in cases[:104]:
+                    masks[f"cases/{case}/valid_displacement_training"] = mask
+                    with h5py.File(root / "cases" / f"{case}.h5", "w") as history:
+                        history["node_ids"] = nodes
+                        history["time"] = times
+                        history["fields"] = fields
+
+            output = root / "arrays"
+            prepare_fields(root, output, workers=2)
+            self.assertEqual({p.stem for p in output.glob("*.ok")}, set(cases[:104]))
+            # Only the initial finite observation is restored. Later invalid rows
+            # stay masked and are zero-filled before training.
+            mask[0, 0] = True
+            fields[1, 0, :3] = 0
+            for case, split in (("0", "train"), ("103", "val")):
+                values, valid = load_fields(output, case, split, "source", len(nodes))
+                np.testing.assert_array_equal(values, fields[:, :, :3])
+                np.testing.assert_array_equal(valid, mask)
+                del values, valid
 
     def test_load_fields(self):
         """Reject stale or incompatible caches before indexing any values."""

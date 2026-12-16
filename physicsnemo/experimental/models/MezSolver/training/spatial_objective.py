@@ -25,30 +25,26 @@ from physicsnemo.experimental.models.MezSolver.model import (
     OneStepPredictor,
     PartitionAutoencoder,
 )
-from physicsnemo.experimental.models.MezSolver.training.losses import (
+from physicsnemo.metrics.general.mse import mse
+
+from .data import tensor_batch
+from .losses import (
     NoValidTarget,
     circular_assembly_edge_displacement_mses,
 )
-from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
+from .physical_losses import (
     PhysicalObjective,
 )
-from physicsnemo.experimental.models.MezSolver.training.prefetch import (
+from .prefetch import (
     draw_stage1_graph,
 )
-from physicsnemo.metrics.general.mse import mse
 
 VERSION = "partitioned_mesh_displacement_training_v1"
 
 
-def tensor_batch(batch, device):
-    """Move NumPy arrays in a graph batch to the requested PyTorch device."""
-    return {
-        k: torch.from_numpy(v).to(device) if isinstance(v, np.ndarray) else v
-        for k, v in batch.items()
-    }
-
-
-def masked_latent_mse(prediction, target, batch, var=None, var_floor=0.02):
+def masked_latent_mse(
+    prediction, target, batch, var=None, var_floor=0.02, *, compact_dim=None
+):
     """Average latent prediction error over selected regions with observed core nodes.
 
     Parameters
@@ -60,6 +56,9 @@ def masked_latent_mse(prediction, target, batch, var=None, var_floor=0.02):
         unweighted mean is used when ``var`` is ``None``.
     var_floor : float, optional, default=0.02
         Lower bound on the normalising variance, in latent units squared.
+    compact_dim : int, optional
+        Number of valid channels for small patches. Larger patches use all
+        channels. Leave unset for uniform-width encoders.
     """
     counts = prediction.new_zeros(len(prediction))
     counts.index_add_(
@@ -69,12 +68,20 @@ def masked_latent_mse(prediction, target, batch, var=None, var_floor=0.02):
     )
     selected = batch["selected"]
     keep = counts[selected] > 0
-    if var is None:
+    if var is None and compact_dim is None:
         error = mse(prediction[selected], target[selected].detach(), dim=-1)
     else:
         residual = prediction[selected] - target[selected].detach()
-        scale = var.to(residual.dtype).clamp_min(var_floor)
-        error = (residual.square() / scale).mean(-1)
+        squared = residual.square()
+        if var is not None:
+            squared = squared / var.to(residual.dtype).clamp_min(var_floor)
+        error = squared.mean(-1)
+        if compact_dim is not None:
+            if not 0 < compact_dim <= squared.shape[-1]:
+                raise ValueError("Invalid compact latent width")
+            error = torch.where(
+                batch["large_patch"][selected], error, squared[:, :compact_dim].mean(-1)
+            )
     return torch.where(keep, error, 0.0).sum() / keep.sum().clamp_min(1)
 
 
@@ -152,7 +159,12 @@ def training_loss(
 
     def field_objective(prediction, target, name):
         """Combine supervised nodal errors with optional circular assembly displacement-difference errors."""
-        field, ordinary = data.node_loss(prediction, target, *powers)
+        field, ordinary = data.node_loss(
+            prediction,
+            target,
+            *powers,
+            group_floor_fraction=getattr(args, "group_floor_fraction", 0.0),
+        )
         if edge_weight or interface_weight:
             inner, interface = circular_assembly_edge_displacement_mses(
                 prediction, target
@@ -222,6 +234,14 @@ def training_loss(
                 else ae.encode(following)
             )
         times = data.times[data.case_index[case]]
+        compact_dim = (
+            getattr(one, "base_dim", None) if "large_patch" in following else None
+        )
+        edge_args = (
+            {"region_edge_index": current["region_edge_index"]}
+            if hasattr(one, "base_kwargs")
+            else {}
+        )
         forecast = one.forward_known(
             zp,
             zc,
@@ -231,8 +251,11 @@ def training_loss(
             float(times[center + 1] - times[center]),
             float(np.median(np.diff(times))),
             current_time=float(times[center]),
+            **edge_args,
         )
-        latent_loss = masked_latent_mse(forecast, zn, following)
+        latent_loss = masked_latent_mse(
+            forecast, zn, following, compact_dim=compact_dim
+        )
         if bool(following["valid"].any()):
             if physics is not None and physics.use_rate and center != frame:
                 next_prediction, current_prediction = ae.decode_frames(

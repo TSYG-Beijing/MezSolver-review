@@ -22,7 +22,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from displacement.objective import tensor_batch
 from displacement.validation import fixed_validation_mask
 
 from physicsnemo.experimental.models.MezSolver.model import (
@@ -32,6 +31,7 @@ from physicsnemo.experimental.models.MezSolver.model import (
 )
 from physicsnemo.experimental.models.MezSolver.training.data import (
     PartitionedDisplacementDataset,
+    tensor_batch,
 )
 
 
@@ -68,10 +68,11 @@ def evaluate(args):
         forecast_name = "one_step"
         region_layers = ae.region_layers
     else:
-        from displacement.temporal_objective import predict_trajectory
-
         from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
             configure_scan_backend,
+        )
+        from physicsnemo.experimental.models.MezSolver.training.trajectory import (
+            predict_trajectory,
         )
 
         predictor = TemporalPredictor(**checkpoint["dynamics_kwargs"])

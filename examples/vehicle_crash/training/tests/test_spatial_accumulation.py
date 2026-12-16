@@ -25,9 +25,13 @@ from unittest.mock import Mock, patch
 import torch
 from engine.config import parser
 from engine.execution import accumulation_plan
-from engine.spatial_update import accumulate_graphs, mean_metrics
+from engine.objective import Stage1Objective
+from train_stage_1 import accumulate_graphs, mean_metrics
 
 from physicsnemo.experimental.models.MezSolver.training.config import parse_args
+from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+    masked_latent_mse,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -120,6 +124,42 @@ class SpatialAccumulationTest(unittest.TestCase):
                 torch.tensor(1.0),
                 rank=0,
             )
+
+    def test_compact_latent_channels(self):
+        """Match compact and full-width loss values and gradients on selected patches."""
+        batch = {
+            "selected": torch.tensor([1, 0, 2]),
+            "large_patch": torch.tensor([False, True, True]),
+            "observed": torch.tensor([[True], [True], [False]]),
+            "core_patch": torch.arange(3),
+            "core_index": torch.arange(3),
+        }
+        target = torch.zeros(3, 256, requires_grad=True)
+        for var in (None, torch.linspace(0, 1, 256)):
+            pred = torch.linspace(-1, 1, 3 * 256).reshape(3, 256).requires_grad_()
+            loss = masked_latent_mse(pred, target, batch, var, compact_dim=128)
+            squared = pred.square()
+            if var is not None:
+                squared = squared / var.clamp_min(0.02)
+            expected = (squared[0, :128].mean() + squared[1].mean()) / 2
+            torch.testing.assert_close(loss, expected, rtol=0, atol=0)
+            loss.backward()
+            self.assertIsNone(target.grad)
+            self.assertEqual(torch.count_nonzero(pred.grad[0, 128:]), 0)
+            self.assertEqual(torch.count_nonzero(pred.grad[2]), 0)
+            self.assertEqual(torch.count_nonzero(pred.grad[1]), 256)
+
+    def test_padding_skips_specialist_heads(self):
+        """An idle worker must synchronize without updating unused part decoders."""
+        ae = torch.nn.Module()
+        ae.part_embedding = torch.nn.Embedding(2, 3)
+        ae.specialist = torch.nn.Linear(3, 3)
+        model = Stage1Objective(ae, None, None, None, None, "cpu", None)
+        loss, metrics = model(padding=True)
+        loss.backward()
+        self.assertEqual(metrics, {})
+        self.assertIsNone(ae.specialist.weight.grad)
+        self.assertEqual(torch.count_nonzero(ae.part_embedding.weight.grad), 0)
 
     def test_encoder_checkpointing(self):
         """Check the preset default and both explicit CLI overrides."""

@@ -14,7 +14,7 @@ work on CPU without vehicle data, weights or network access.
 ```bash
 T=examples/vehicle_crash/training
 python "$T/run_all.py" check
-python "$T/run_all.py" --dry-run --num-gpus 2
+python "$T/run_all.py" --dry-run --num-gpus 2 --cache-workers 4
 ```
 
 `check` validates the three configuration files and runs synthetic seam,
@@ -77,6 +77,15 @@ By default, cache placement depends on free GPU memory. Automatic precision
 uses BF16 if every selected GPU supports it natively and FP32 otherwise.
 Use `--precision fp32` to disable BF16 or `--precision bf16` to require it.
 
+### CPU field cache
+
+The [field cache](engine/field_cache.py) prepares displacement and validity
+arrays for training and validation while Stage 1 runs. Use
+`--cache-workers auto` (default) to use up to eight available CPUs or
+`--cache-workers 4` to limit concurrent reads to four processes. This
+setting is independent of `--num-gpus` and `--cache-device`. Reduce it
+when host memory or shared storage bandwidth is limited.
+
 ## Launch a fresh run
 
 Start one Python process outside `torchrun`. Choose two separate, unused
@@ -101,6 +110,21 @@ files before starting. The run saves its settings and source hashes in
 Stage 3 reads `residual.fullA`, `residual.fullB`, `residual.fullC`, `joint`
 and `geometry` from the same file. Keep `geometry.objective.world` at
 `auto` to follow the launcher. A fixed value must match the GPU count.
+
+### Find the training code
+
+| Operation | Implementation |
+| --- | --- |
+| Stage 1 model and loss | [Grouped decoder and mesh routing](engine/part_decoder.py), [shared spatial objective](../../../physicsnemo/experimental/models/MezSolver/training/spatial_objective.py), [validation](engine/validation.py) |
+| Stage 2 encoding and optimization | [Frozen encoder](engine/encode_backbone.py), [temporal model construction and training](train_stage_2.py) |
+| Stage 3 prediction | [Initial-frame rollout](residual/cache_rollouts.py), [shared trajectory decoder](../../../physicsnemo/experimental/models/MezSolver/training/trajectory.py), [release evaluation](engine/predict_release.py) |
+| Hardware and recovery | [Worker and memory settings](engine/execution.py), [step tracking](engine/pipeline.py), [source archive](engine/recipe.py) |
+
+Stage 2 reads its optimizer settings and model dimensions from
+`config/stage_2.yaml`. The preflight probe uses the same hidden and state
+dimensions. The vehicle trainer computes the latent and panel losses in
+`train_stage_2.py`. The residual cache and release evaluation predict the
+30 future frames from the initial observation.
 
 ### Run one stage at a time
 
@@ -128,6 +152,16 @@ python "$OUT/run_all.py" resume
 ```
 
 ## Monitor and verify
+
+Inspect a running or completed snapshot from another terminal.
+
+```bash
+python "$T/run_all.py" progress --output-dir "$OUT"
+```
+
+The report reads the recorded GPU count, active or failed steps, current
+loss and best validation score. It uses the run's own epoch and step counts.
+The saved copy also supports `python "$OUT/run_all.py" progress`.
 
 Follow `$OUT/logs/run.log` for progress and the individual step logs for
 diagnostics. Stage 3 replays the 12 validation trajectories from frame

@@ -25,7 +25,6 @@ import numpy as np
 import pytest
 import torch
 from displacement import spatial_training
-from displacement.config import parser
 from generate_data import generate
 from train import train
 
@@ -39,6 +38,7 @@ from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
 from physicsnemo.experimental.models.MezSolver.training.prefetch import (
     Stage1GraphPrefetch,
 )
+from physicsnemo.experimental.models.MezSolver.training.spatial_config import parser
 
 
 def test_resumed_prefetch_matches_synchronous_training(tmp_path, monkeypatch):
@@ -110,7 +110,9 @@ def test_prefetch_preserves_sampler_retries_geometry_and_epoch_rng(
     tmp_path, monkeypatch
 ):
     """Compare failed draws, reference edges and epoch RNG across loading modes."""
-    from displacement import objective
+    from physicsnemo.experimental.models.MezSolver.training import (
+        spatial_objective as objective,
+    )
 
     manifest = generate(tmp_path / "case")
     args = SimpleNamespace(

@@ -27,8 +27,10 @@ from physicsnemo.experimental.models.MezSolver.training.circular_assembly_valida
     CircularAssemblyFields,
     CircularAssemblyValidation,
 )
-
-from .objective import precision_context, tensor_batch
+from physicsnemo.experimental.models.MezSolver.training.data import tensor_batch
+from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+    precision_context,
+)
 
 
 def fixed_validation_mask(data):
@@ -130,7 +132,9 @@ def _score_cases(
     """Score the given cases and return one record per case in order."""
 
     if dynamics is not None:
-        from .temporal_objective import predict_trajectory
+        from physicsnemo.experimental.models.MezSolver.training.trajectory import (
+            predict_trajectory,
+        )
     if correction is not None:
         correction.eval()
 

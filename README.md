@@ -9,7 +9,7 @@
 | [Model API and call sites](docs/api/models/MezSolver.rst) | [Runnable CPU example](docs/api/predict_partitioned_mesh.py) · Trace encoding, time prediction and nodal decoding |
 | [Mesh partition API](docs/api/models/MezSolver.rst#partition-a-finite-element-mesh) | [CPU example](docs/api/partition_mesh.py) · [Reconstruct the 5,055 training regions](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
 | [Finite-element preprocessing](docs/api/models/MezSolver.rst#build-a-finite-element-graph-on-cpu) | [CPU example](docs/api/preprocess_partitioned_mesh.py) · [Rebuild the reference graph](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
-| [Vehicle training entry point](examples/vehicle_crash/training/run_all.py) | [Python launch and GPU selection](examples/vehicle_crash/training/README.md) · [Fetch or verify the static graph](examples/vehicle_crash/README.md#static-topology) |
+| [Vehicle training entry point](examples/vehicle_crash/training/run_all.py) | [Python launch and GPU selection](examples/vehicle_crash/training/README.md) · [Fetch or verify the static graph](examples/vehicle_crash/README.md#static-topology) · [Training code map](examples/vehicle_crash/training/README.md#find-the-training-code) · [Monitor progress](examples/vehicle_crash/training/README.md#monitor-and-verify) |
 | [Individual training stages](examples/vehicle_crash/training/README.md#run-one-stage-at-a-time) | [1. Spatial autoencoder](examples/vehicle_crash/training/train_stage_1.py) · [2. Temporal predictor](examples/vehicle_crash/training/train_stage_2.py) · [3. Residuals, joint tuning and geometry](examples/vehicle_crash/training/train_stage_3.py) · [YAML files](examples/vehicle_crash/training/config) |
 | [GPU configuration](docs/api/models/MezSolver.rst#configure-vehicle-training-on-one-or-more-gpus) | [Check each GPU and NCCL](examples/vehicle_crash/training/README.md#check-your-gpus) · [Adjust batch size, precision and cache placement](examples/vehicle_crash/training/README.md#effective-batch-size) |
 | [Download weights and inference code · v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip) | 1.11 GB ZIP with the shared PhysicsNeMo model, five checkpoints, mesh, topology and a 46.7 km/h sample · [Run the example](examples/vehicle_crash/README.md#run-the-released-model) |
@@ -139,7 +139,10 @@ GEN=examples/structural_mechanics/MezSolver
 python -m pip install -r "$GEN/requirements.txt"
 python -m pip install pytest
 python -c "from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder, TemporalPredictor"
+python -c "from physicsnemo.experimental.models.MezSolver.training.trajectory import predict_trajectory"
 ```
+
+For an existing editable installation, copy the entire `MezSolver` directory from this checkout before launching a new run. Use the original source snapshot and matching model environment to resume an older run.
 
 ## Run the checks
 

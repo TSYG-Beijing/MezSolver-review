@@ -412,7 +412,7 @@ part vocabulary and split fixed across stages. Use ``--output-dir`` for the
 root of an all-stage run or ``--output`` for a single stage.
 
 1. **Spatial training** — ``--stage 1`` uses `spatial_training.py`_ and
-   the `spatial recipe`_. Its call to ``build_models()`` in `objective.py`_
+   the `spatial recipe`_. Its call to ``build_models()`` in `spatial_objective.py`_
    constructs the autoencoder and the auxiliary one-step predictor.
    In the same file, ``training_loss()`` combines reconstruction and
    one-step supervision.
@@ -425,12 +425,15 @@ root of an all-stage run or ``--output`` for a single stage.
    the decoder and temporal model while keeping the encoder frozen.
    The supplied recipe also enables the correction network.
 
-The generic and vehicle examples share the dataset reader in `data.py`_,
-patch assembly in `graph.py`_ and deformation losses in `physical_losses.py`_.
+Both examples use the Stage 1 options in `spatial_config.py`_, the
+dataset reader and ``tensor_batch()`` in `data.py`_, patch assembly in
+`graph.py`_ and deformation losses in `physical_losses.py`_.
 For custom inputs, see the `data format`_. The `training recipe`_ covers
 configuration overrides and multi-GPU runs.
 
-Stages 2 and 3 share ``predict_trajectory()`` in `temporal_objective.py`_.
+Stages 2 and 3 of the generic example use `temporal_objective.py`_ for
+supervision. They share ``predict_trajectory()`` in `trajectory.py`_
+with the vehicle residual cache and the independent release evaluation.
 It reads the initial field, calls ``ae.encode()``, evolves the patch tokens
 with ``dynamics.forward_known()`` and calls ``ae.decode_frames()`` for
 requested positive times. If frame zero is requested, the helper returns
@@ -471,7 +474,7 @@ for the restored models.
         PartitionedDisplacementDataset,
     )
     from displacement.prediction_bundle import load_trajectory_bundle
-    from displacement.temporal_objective import predict_trajectory
+    from physicsnemo.experimental.models.MezSolver.training.trajectory import predict_trajectory
 
     with PartitionedDisplacementDataset("demo_data/manifest.json", "val") as data:
         ae, dynamics, correction = load_trajectory_bundle("exported_stage3", data)
@@ -555,7 +558,9 @@ Further API details
 .. _joint recipe: ../../../examples/structural_mechanics/MezSolver/config/stage_3.yaml
 .. _export.py: ../../../examples/structural_mechanics/MezSolver/export.py
 .. _evaluate.py: ../../../examples/structural_mechanics/MezSolver/evaluate.py
-.. _objective.py: ../../../examples/structural_mechanics/MezSolver/displacement/objective.py
+.. _spatial_config.py: ../../../physicsnemo/experimental/models/MezSolver/training/spatial_config.py
+.. _spatial_objective.py: ../../../physicsnemo/experimental/models/MezSolver/training/spatial_objective.py
+.. _trajectory.py: ../../../physicsnemo/experimental/models/MezSolver/training/trajectory.py
 .. _temporal_training.py: ../../../examples/structural_mechanics/MezSolver/displacement/temporal_training.py
 .. _temporal_objective.py: ../../../examples/structural_mechanics/MezSolver/displacement/temporal_objective.py
 .. _data.py: ../../../physicsnemo/experimental/models/MezSolver/training/data.py
@@ -584,12 +589,18 @@ run its preview from the repository root.
    calls ``build_grouped_models()`` in
    `vehicle part_decoder.py`_. The adapter passes ``group_names`` and
    ``detail=True`` to ``PartAutoencoder``. The auxiliary head wraps
-   ``OneStepPredictor`` in `enhanced_step.py`_.
+   ``OneStepPredictor`` in `enhanced_step.py`_. The shared spatial loss
+   uses only the 128 base channels on compact patches and all 256 channels
+   on large patches. The trainer accumulates gradients in
+   ``accumulate_graphs()``. The `vehicle validation code`_ scores both
+   reconstruction and one-step prediction, then applies wheel-group weights.
 2. **Temporal evolution** — `vehicle train_stage_2.py`_ reads the
    ``training`` and ``model`` sections of `stage_2.yaml`_.
    In `encode_backbone.py`_, ``load_base()`` restores the
-   selected spatial model and ``new_dynamics()`` initializes
-   ``TemporalPredictor``. The trainer's ``Forecast.forward()`` calls
+   selected spatial model. The encoder caches the training trajectories
+   and just frame zero of each validation case. The Stage 2 trainer creates
+   ``TemporalPredictor`` directly from the model settings in ``run()``.
+   Its ``Forecast.forward()`` calls
    ``forward_known()`` for the time grid. Sampled panels use
    ``prepare_decoder_context()`` and ``decode_frames()`` for nodal supervision.
 3. **Residuals and refinement** — `vehicle train_stage_3.py`_ reads
@@ -597,8 +608,9 @@ run its preview from the repository root.
    ``residual`` (``fullA``, ``fullB``, ``fullC``), `train_joint.py`_ for
    joint fine-tuning and `train_geo.py`_ for geometry correction.
    Each of the ``joint`` and ``geometry`` sections has its own ``training``
-   and ``objective`` settings. See `predict_release.py`_ for prediction
-   with the selected ensemble.
+   and ``objective`` settings. Both `cache_rollouts.py`_ and
+   `predict_release.py`_ use ``rollout()``, which checks that predictions
+   use no observed responses after frame zero.
 
 Configure vehicle training on one or more GPUs
 -----------------------------------------------
@@ -612,7 +624,7 @@ precedence. The launcher respects ``CUDA_VISIBLE_DEVICES``.
 .. code-block:: bash
 
     RECIPE=examples/vehicle_crash/training
-    python "$RECIPE/run_all.py" --num-gpus 2 --dry-run
+    python "$RECIPE/run_all.py" --num-gpus 2 --cache-workers 4 --dry-run
     python "$RECIPE/run_all.py" preflight --num-gpus 2
     python "$RECIPE/run_all.py" --num-gpus 2 --checkpoint-encoder \
         --cache-device cpu --output-dir "$PWD/runs/car-2gpu" --work-dir /scratch/car-2gpu
@@ -622,6 +634,13 @@ gradients on each GPU, then verifies an NCCL all-reduce. It needs no mesh
 or trajectories. The last command needs the `vehicle training inputs`_
 and two unused directories. A successful probe does not guarantee that
 training will fit in GPU or host memory.
+
+The `field cache`_ prepares training and validation fields on the CPU
+while Stage 1 runs. ``--cache-workers auto`` uses up to eight available
+CPUs. Supply a positive integer to limit concurrent reads independently
+of GPU count. To inspect progress from a second terminal, run
+``python "$RECIPE/run_all.py" progress --output-dir "$PWD/runs/car-2gpu"``.
+The report reads the saved settings and logs without starting workers.
 
 To stop between stages, start a separate run with the commands below.
 Edit all three YAML files before Stage 1. It saves a snapshot of the
@@ -721,6 +740,9 @@ group definitions and scales.
 .. _stage_1.yaml: ../../../examples/vehicle_crash/training/config/stage_1.yaml
 .. _stage_2.yaml: ../../../examples/vehicle_crash/training/config/stage_2.yaml
 .. _stage_3.yaml: ../../../examples/vehicle_crash/training/config/stage_3.yaml
+.. _vehicle validation code: ../../../examples/vehicle_crash/training/engine/validation.py
+.. _field cache: ../../../examples/vehicle_crash/training/engine/field_cache.py
+.. _cache_rollouts.py: ../../../examples/vehicle_crash/training/residual/cache_rollouts.py
 .. _vehicle part_decoder.py: ../../../examples/vehicle_crash/training/engine/part_decoder.py
 .. _enhanced_step.py: ../../../examples/vehicle_crash/training/engine/enhanced_step.py
 .. _encode_backbone.py: ../../../examples/vehicle_crash/training/engine/encode_backbone.py

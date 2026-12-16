@@ -54,12 +54,18 @@ from physicsnemo.experimental.models.MezSolver.training.runtime import (
 from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
     configure_scan_backend,
 )
+from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
+    epoch_learning_rate,
+    read_validation_patches,
+)
+from physicsnemo.experimental.models.MezSolver.training.spatial_objective import VERSION
+from physicsnemo.experimental.models.MezSolver.training.trajectory import (
+    predict_trajectory,
+)
 
 from . import source_manifest
-from .config import epoch_learning_rate, read_validation_patches
-from .objective import VERSION
 from .temporal_config import resolve_scan_backend, validate
-from .temporal_objective import predict_trajectory, sampled_training_loss
+from .temporal_objective import sampled_training_loss
 from .validation import evaluate, evaluate_parallel
 
 __all__ = ["evaluate", "predict_trajectory", "run"]

@@ -29,7 +29,7 @@ from unittest.mock import call, patch
 
 import run_all as train
 import torch
-from engine import execution, hardware, recipe, scan_backend
+from engine import execution, recipe, scan_backend
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,10 +40,12 @@ class HardwareTest(unittest.TestCase):
     def test_batch(self):
         """Cover even and uneven batch sizes, arbitrary ranks and legacy layouts."""
         for world in (1, 2, 3, 4, 5, 6, 7, 8, 9, 12):
-            self.assertEqual(hardware.batch_size("auto", world), max(world, 8))
-            self.assertEqual(hardware.batch_size("workers", world), world)
+            self.assertEqual(execution.global_batch_size(world, "auto"), max(world, 8))
+            self.assertEqual(execution.global_batch_size(world, "workers"), world)
             for target in (world, world + 1, 17):
-                self.assertEqual(hardware.batch_size(str(target), world), target)
+                self.assertEqual(
+                    execution.global_batch_size(world, str(target)), target
+                )
                 with patch.dict(os.environ, MEZSOLVER_GLOBAL_BATCH_SIZE=str(target)):
                     plans = [
                         execution.accumulation_plan(r, world) for r in range(world)
@@ -55,7 +57,7 @@ class HardwareTest(unittest.TestCase):
                 self.assertAlmostEqual(sum(map(sum, plans)), world)
         for value in ("", "-1", "1", "0", "2.0", "ten"):
             with self.assertRaises(ValueError):
-                hardware.batch_size(value, 2)
+                execution.global_batch_size(2, value)
             with (
                 patch.dict(os.environ, MEZSOLVER_GLOBAL_BATCH_SIZE=value),
                 self.assertRaises(ValueError),
@@ -75,20 +77,20 @@ class HardwareTest(unittest.TestCase):
             ),
             patch.object(torch.cuda, "is_bf16_supported", side_effect=[True, False]),
         ):
-            cards = hardware.inspect_devices(2)
+            cards = execution.inspect_devices(2)
         self.assertEqual(selected.call_args_list, [call(0), call(1)])
-        self.assertEqual(hardware.resolve_precision("auto", cards), "fp32")
-        self.assertEqual(hardware.resolve_precision("auto", cards[:1]), "bf16")
-        self.assertEqual(hardware.resolve_precision("fp32", cards[:1]), "fp32")
+        self.assertEqual(execution.resolve_precision("auto", cards), "fp32")
+        self.assertEqual(execution.resolve_precision("auto", cards[:1]), "bf16")
+        self.assertEqual(execution.resolve_precision("fp32", cards[:1]), "fp32")
         with self.assertRaisesRegex(ValueError, "GPU.*1"):
-            hardware.resolve_precision("bf16", cards)
+            execution.resolve_precision("bf16", cards)
         with (
             patch.object(torch.distributed, "is_nccl_available", return_value=False),
             self.assertRaisesRegex(ValueError, "NCCL"),
         ):
-            hardware.inspect_devices(2)
+            execution.inspect_devices(2)
         with redirect_stdout(StringIO()) as out:
-            hardware.describe_devices(cards, "auto")
+            execution.describe_devices(cards, "auto")
         self.assertEqual(out.getvalue().count("geometry 70.8 GiB -> host"), 2)
         self.assertEqual(out.getvalue().count("joint fields 47.8 GiB -> host"), 2)
         with patch.dict(os.environ, MEZSOLVER_CACHE_DEVICE="cpu"):
@@ -132,6 +134,7 @@ class HardwareTest(unittest.TestCase):
                 global_batch_size=8,
                 precision="fp32",
                 cache_device="cpu",
+                cache_workers=3,
                 checkpoint_encoder="on",
             )
             env = train.environment(root, root, root, 2, settings)
@@ -143,7 +146,8 @@ class HardwareTest(unittest.TestCase):
                 self.assertEqual(execution.accumulation_plan(1, 2), (0.25,) * 4)
                 recipe.archive_runtime(root)
                 saved = json.loads((root / "runtime/recipe.json").read_bytes())
-                self.assertEqual(saved["training"], hardware.settings_env(settings))
+                self.assertEqual(saved["training"], execution.settings_env(settings))
+                self.assertEqual(saved["training"]["MEZSOLVER_CACHE_WORKERS"], "3")
                 recipe.verify_runtime(root, training=True)
                 with patch.dict(os.environ, MEZSOLVER_GLOBAL_BATCH_SIZE="2"):
                     with self.assertRaisesRegex(ValueError, "settings"):
@@ -204,7 +208,7 @@ class HardwareTest(unittest.TestCase):
                 start.assert_called_once_with(pipeline.return_value, None)
                 env = pipeline.call_args.args[2]
                 self.assertEqual(env["NUM_GPUS"], "2")
-                for key, value in hardware.settings_env(settings).items():
+                for key, value in execution.settings_env(settings).items():
                     self.assertEqual(env[key], value)
                 probe.assert_called_once_with(output, env, 2)
 

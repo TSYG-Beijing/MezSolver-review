@@ -53,14 +53,18 @@ from physicsnemo.experimental.models.MezSolver.training.runtime import (
     save_history,
     write_json,
 )
-
-from . import source_manifest
-from .config import (
+from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
     epoch_learning_rate,
     read_validation_patches,
     validate_training_args,
 )
-from .objective import VERSION, build_models, sampled_training_loss
+from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+    VERSION,
+    build_models,
+    sampled_training_loss,
+)
+
+from . import source_manifest
 from .validation import evaluate_parallel
 
 

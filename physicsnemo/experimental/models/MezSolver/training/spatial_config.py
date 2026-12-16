@@ -48,11 +48,12 @@ def validate_training_args(args, device):
     if args.epochs < 1 or args.steps_per_epoch < 1 or args.patches_per_batch < 1:
         raise ValueError("Invalid training schedule")
     if (
-        not 0 <= args.region_balance_power <= 1
+        not 0 <= getattr(args, "group_floor_fraction", 0.0) <= 1
+        or not 0 <= args.region_balance_power <= 1
         or not 0 <= args.material_weight_power <= 2
     ):
         raise ValueError(
-            "Region balance power must be in [0,1] and material weight power in [0,2]"
+            "Group floor and region balance power must be in [0,1] and material weight power in [0,2]"
         )
     if args.region_attention_heads < 0 or args.region_attention_width < 0:
         raise ValueError("Region attention width and head count must be nonnegative")
@@ -127,7 +128,7 @@ def add_physical_arguments(parser):
 
 
 def validate_physical_arguments(args):
-    """Require finite nonnegative loss weights and a positive velocity scale."""
+    """Check scales and weights for physical supervision."""
     for name in (
         "deformation_weight",
         "deformation_rate_weight",
@@ -242,7 +243,7 @@ class _Stage1Parser(argparse.ArgumentParser):
     """Apply preset defaults before parsing explicit overrides from the same argv."""
 
     def parse_known_args(self, args=None, namespace=None):
-        """Apply the selected assembly preset before parsing explicit overrides."""
+        """Resolve the training preset and preserve unconsumed options."""
         selector = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
         selector.add_argument("--preset")
         selected, _ = selector.parse_known_args(args)

@@ -23,11 +23,11 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-from engine import recipe
-from engine.focus_sampling import target_labels
+from engine import recipe, validation
 from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,25 +68,90 @@ class RecipeTest(unittest.TestCase):
             "3333a0e5dcef70c4f35a1b760ed84cfd63559e69d4763b1bdcd43329ac819dd1",
         )
 
-    def test_focus_targets(self):
-        """Check the selected physical parts on both sides of the front cutoff."""
-        mapping = json.loads((ROOT / "config/part_groups.json").read_bytes())
-        pids = np.array(sorted(map(int, mapping)))
-        groups = np.array([int(mapping[str(pid)][:2]) for pid in pids])
-        xyz = np.zeros((len(pids), 3))
-        for x in (0.0, -1200.0):
-            with self.subTest(x=x):
-                xyz[:, 0] = x
-                expected = np.full(len(pids), -1, dtype=np.int8)
-                expected[pids == 2000857] = 0
-                expected[pids == 2000869] = 1
-                if x > -1200.0:
-                    expected[np.isin(groups, [6, 10, 24, 30])] = 2
-                expected[groups == 34] = 3
-                expected[(groups == 22) | np.isin(pids, [2000774, 2000788])] = 4
-                np.testing.assert_array_equal(
-                    target_labels(pids, mapping, xyz), expected
-                )
+    def test_validation_panel_coverage(self):
+        """Keep both backrests, all decoder groups and the decoder row budget."""
+        material = self.root / "materials.json"
+        material.write_text(
+            json.dumps({"region_part_id": [7, 2000857, 8, 2000869]}), encoding="utf-8"
+        )
+        data = SimpleNamespace(
+            path=self.root / "manifest.json",
+            manifest={"material_weights": material.name},
+            patch_count=5,
+            node_group=np.array([0, 0, 1, 0, -1]),
+            mesh=dict(
+                node_patch=np.arange(5),
+                owner_region=np.array([0, 1, 2, 3, -1]),
+                core_ptr=np.array([0, 40000, 65536, 65537, 65538, 65539]),
+            ),
+        )
+        patches = validation.expanded_patches(data, [0])
+        self.assertEqual(patches.tolist(), [0, 1, 2, 3])
+        batches = validation.panel_batches(data, patches, limit=4)
+        self.assertEqual([p.tolist() for p in batches], [[0, 1], [2, 3]])
+
+    def test_spatial_validation(self):
+        """Score causal predictions and restore manifest order after gathering."""
+        cases = ["third", "first", "second"]
+        reads = []
+
+        def attach(case, frame, graph):
+            reads.append((case, frame))
+            return dict(
+                target=np.full((1, 3), frame**2, dtype=np.float32),
+                valid=np.ones((1, 3), dtype=bool),
+            )
+
+        data = SimpleNamespace(
+            cfg=SimpleNamespace(),
+            case_ids=cases,
+            case_index={name: i for i, name in enumerate(cases)},
+            times=np.tile(np.arange(4), (3, 1)),
+            std=np.ones(3),
+            mean=np.zeros(3),
+            mesh={"core_ptr": np.array([0, 1])},
+            patch_count=1,
+            node_count=1,
+            manifest={},
+            signature="fixture",
+            split="val",
+            graph_batch=lambda case, ids: dict(
+                patch_features=None, patch_part_index=None
+            ),
+            attach=attach,
+        )
+        ae = SimpleNamespace(
+            message_layers=1,
+            region_layers=1,
+            eval=lambda: None,
+            prepare_decoder_context=lambda graph: None,
+            encode=lambda sample: sample["target"],
+            decode=lambda graph, latent, context: latent + 0.5,
+        )
+        # Linear extrapolation misses a quadratic by -2 before the decoder offset.
+        step = SimpleNamespace(
+            eval=lambda: None,
+            forward_known=lambda prev, curr, *args, **kwargs: 2 * curr - prev,
+        )
+        serial = validation.evaluate_parallel(ae, data, "cpu", one_step=step)
+        self.assertEqual(reads, [(c, i) for c in cases for i in range(4)])
+        self.assertEqual(serial["reconstruction_selection_score"], 0.25)
+        self.assertEqual(serial["one_step_selection_score"], 2.25)
+        self.assertEqual(serial["selection_score"], 1.25)
+        remote = dict(
+            serial["records"][1], one_step=serial["one_step_validation"]["records"][1]
+        )
+        reads.clear()
+        with patch.object(
+            validation,
+            "gather_objects",
+            side_effect=lambda local, world: [local, {"rows": [remote]}],
+        ):
+            parallel = validation.evaluate_parallel(
+                ae, data, "cpu", 0, 2, one_step=step
+            )
+        self.assertEqual(reads, [(c, i) for c in cases[::2] for i in range(4)])
+        self.assertEqual(parallel, serial)
 
     def test_all_configs(self):
         """Three YAML files govern all seven training components."""

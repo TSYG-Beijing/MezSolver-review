@@ -18,6 +18,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -37,7 +38,12 @@ class TrainEntryTest(unittest.TestCase):
 
     def test_invalid_arguments(self):
         """Reject invalid options without attempting any training."""
-        for args in (["train", "--config", "unknown.yaml"], ["unknown"], [""]):
+        for args in (
+            ["train", "--config", "unknown.yaml"],
+            ["unknown"],
+            [""],
+            ["--cache-workers", "0"],
+        ):
             with (
                 self.subTest(args=args),
                 redirect_stderr(StringIO()),
@@ -84,6 +90,94 @@ class TrainEntryTest(unittest.TestCase):
                 self.assertNotIn(".sh ", line)
             self.assertEqual(calls[-1].split()[0], "publish")
 
+    def test_cache_workers_and_scan_settings(self):
+        """Honor the CPU worker override and use the actual temporal network width."""
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()) as text:
+            root = Path(tmp)
+            (root / "config").mkdir()
+            (root / "config/stage_2.yaml").write_text(
+                "model:\n  hidden_dim: 96\n  state_dim: 16\n", encoding="utf-8"
+            )
+            with patch.object(train, "ROOT", root):
+                train.main(
+                    ["--dry-run", "--num-gpus", "2", "--cache-workers", "3"], stage=1
+                )
+            preview = text.getvalue()
+            self.assertIn("engine.field_cache --cache-workers 3", preview)
+            self.assertIn("engine.scan_backend --width 96 --state-dim 16", preview)
+            self.assertIn("--nproc-per-node=2", preview)
+            with redirect_stdout(StringIO()) as resumed:
+                train.main(
+                    ["--dry-run", "--num-gpus", "2", "--output-dir", str(root)], stage=2
+                )
+            self.assertIn(
+                "engine.scan_backend --width 96 --state-dim 16", resumed.getvalue()
+            )
+
+    def test_progress(self):
+        """Inspect a live and an archived run without training, even mid-write."""
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(train, "workers") as workers,
+        ):
+            root = Path(tmp).resolve()
+            out, work = root / "saved", root / "scratch"
+            logs = out / "logs"
+            logs.mkdir(parents=True)
+            work.mkdir()
+            (work / ".r11-run").write_text(str(out), encoding="utf-8")
+            (logs / "launcher.json").write_text(
+                json.dumps(dict(work=str(work), num_gpus=2)), encoding="utf-8"
+            )
+            (logs / "joint.status").write_text("9")
+            (logs / "joint.log").write_text("failed collective")
+            (logs / "geometry.status").write_text("running")
+            spatial = work / "spatial"
+            trajectory = work / "trajectory"
+            spatial.mkdir()
+            trajectory.mkdir()
+            (spatial / "config.json").write_text('{"epochs":7}')
+            (spatial / "history.jsonl").write_text(
+                '{"epoch":1,"validation":0.125,"loss":0.2}\n'
+            )
+            (spatial / "progress.json").write_text('{"epoch":2,"loss":0.1}')
+            (trajectory / "config.json").write_text('{"steps":83}')
+            (trajectory / "history.jsonl").write_text(
+                '{"step":20,"loss":0.4,"panel_relative_pct":0.5,"panel_rmse_mm":2.0}\n{"step":'
+            )
+            with redirect_stdout(StringIO()) as text:
+                train.main(["progress", "--output-dir", str(out)])
+            for expected in (
+                "GPU workers 2",
+                "spatial epoch 2/7",
+                "trajectory step 20/83",
+                "score 0.125 at epoch 1",
+                "score 2.3 at step 20",
+                "FAILED joint 9",
+                "failed collective",
+                "Running geometry",
+            ):
+                self.assertIn(expected, text.getvalue())
+            shutil.copytree(trajectory, out / "artifacts/trajectory")
+            (work / ".r11-run").write_text(str(root / "another"), encoding="utf-8")
+            with patch.object(train, "ROOT", out), redirect_stdout(StringIO()) as text:
+                train.main(["progress"])
+            self.assertIn("trajectory step 20/83", text.getvalue())
+            self.assertNotIn("spatial epoch", text.getvalue())
+            workers.assert_not_called()
+
+    def test_collect_artifacts_once(self):
+        """Overlapping artifact patterns require every file and only one copy."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job = pipeline.Pipeline(root, root, train.environment(root, root, root, 1))
+            (root / "config.json").write_text("{}")
+            with patch.object(shutil, "copy2") as copy:
+                job.collect(root, "artifacts", "config.json", "*.json")
+                copy.assert_called_once()
+                with self.assertRaises(FileNotFoundError):
+                    job.collect(root, "artifacts", "*.json", "completion.json")
+
     def test_individual_stages(self):
         """Standalone stage commands run exactly the corresponding portion of run_all."""
         with (
@@ -121,6 +215,7 @@ class TrainEntryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "logs").mkdir()
+            shutil.copytree(ROOT / "config", root / "config")
             job = pipeline.Pipeline(root, root, train.environment(root, root, root, 1))
             for stage, folder in ((2, "spatial"), (3, "trajectory")):
                 with (

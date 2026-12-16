@@ -18,11 +18,12 @@
 
 from __future__ import annotations
 
-import hashlib
+import json
 import os
 import shutil
 import subprocess
 import sys
+from collections import deque
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -41,21 +42,27 @@ def distributed_command(workers):
     ]
 
 
-SCAN_ARGS = (
-    "engine.scan_backend",
-    "--width",
-    "192",
-    "--state-dim",
-    "32",
-    "--frames",
-    "31",
-)
+def scan_args(root):
+    """Probe the Mamba dimensions of the exact recipe used by the workers."""
+    from omegaconf import OmegaConf
+
+    model = OmegaConf.load(root / "config/stage_2.yaml").model
+    return (
+        "engine.scan_backend",
+        "--width",
+        str(model.hidden_dim),
+        "--state-dim",
+        str(model.state_dim),
+        "--frames",
+        "31",
+    )
 
 
 def sha256(path):
-    """Hash large checkpoints and topology files without loading them into memory."""
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+    """Delay importing PhysicsNeMo until a run needs file integrity checks."""
+    from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha256
+
+    return file_sha256(path)
 
 
 def verify_release(root):
@@ -154,12 +161,14 @@ class Pipeline:
             return
         target = self.output / destination
         target.mkdir(parents=True, exist_ok=True)
+        files = set()
         for pattern in patterns:
             matches = list(source.glob(pattern))
             if not matches:
                 raise FileNotFoundError(source / pattern)
-            for path in matches:
-                shutil.copy2(path, target / path.name)
+            files.update(matches)
+        for path in sorted(files):
+            shutil.copy2(path, target / path.name)
 
     def check_count(self, folder, pattern):
         """Expect one file per training or validation trajectory."""
@@ -191,3 +200,102 @@ class Pipeline:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             (self.logs / "finish.pid").write_text(f"{os.getpid()}\n", encoding="ascii")
             yield
+
+
+def _tail(path, count=1):
+    """Read the end of a running step log without loading the full trace."""
+    if not path.is_file():
+        return []
+    with path.open("rb") as stream:
+        stream.seek(max(0, path.stat().st_size - (1 << 16)))
+        return stream.read().decode("utf-8", "replace").splitlines()[-count:]
+
+
+def _history(path):
+    """Read completed metrics while workers may still be appending a row."""
+    if path.is_file():
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                try:
+                    yield json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+
+
+def show_progress(output):
+    """Summarize the selected run from its own logs, settings and saved artifacts."""
+    logs = output / "logs"
+    launcher = logs / "launcher.json"
+    if not launcher.is_file():
+        raise ValueError(f"No training snapshot at {output}. Expected {launcher}")
+    record = json.loads(launcher.read_bytes())
+    work = Path(record["work"])
+    print(f"Run {output} | GPU workers {record['num_gpus']}")
+    for line in _tail(logs / "run.log", 4):
+        print(line)
+    for stamp in sorted(logs.glob("*.status")):
+        status = stamp.read_text(encoding="ascii").strip()
+        if status == "running":
+            print("Running", stamp.stem)
+        elif status not in ("", "0"):
+            print("FAILED", stamp.stem, status)
+            for line in _tail(stamp.with_suffix(".log"), 8):
+                print(line[:180])
+
+    # A copied run can outlive its scratch directory, or the path can be reused.
+    marker = work / ".r11-run"
+    live = (
+        marker.is_file()
+        and Path(marker.read_text(encoding="utf-8").strip()).resolve()
+        == output.resolve()
+    )
+    artifacts = output / "artifacts"
+    for name, unit in (("spatial", "epoch"), ("trajectory", "step")):
+        folder = work / name if live and (work / name).is_dir() else artifacts / name
+        config = folder / "config.json"
+        if not config.is_file():
+            continue
+        total = json.loads(config.read_bytes())[unit + "s"]
+        last = best = None
+        for row in _history(folder / "history.jsonl"):
+            last = row
+            score = row.get("validation")
+            if name == "trajectory" and "panel_rmse_mm" in row:
+                score = row["panel_rmse_mm"] + 0.6 * row["panel_relative_pct"]
+            if score is not None and (best is None or score < best[0]):
+                best = (score, row[unit])
+        current = folder / "progress.json"
+        if name == "spatial" and current.is_file():
+            row = json.loads(current.read_bytes())
+            if last is None or row[unit] > last[unit]:
+                last = row
+        if last:
+            print(f"{name} {unit} {last[unit]}/{total} | loss {last['loss']:.6g}")
+        if best:
+            print(f"Best validation score {best[0]:.6g} at {unit} {best[1]}")
+
+    if live:
+        for path, pattern, label in (
+            (work / "z", "*.pt", "Encoded"),
+            (work / "residual/cache", "*.ok", "Rollouts"),
+        ):
+            if path.is_dir():
+                print(label, sum(1 for _ in path.glob(pattern)))
+    runs = work / "residual/runs" if live else artifacts / "residual"
+    for shard in sorted(runs.glob("full*/[0-9]*.jsonl")):
+        for row in deque(_history(shard), maxlen=1):
+            print(
+                shard.parent.name,
+                "shard",
+                shard.stem,
+                "stage",
+                row["stage"],
+                "step",
+                row["step"],
+            )
+    for tag in ("select", "fusion", "joint", "geometry"):
+        for line in _tail(logs / f"{tag}.log", 2):
+            print(tag, line[:180])
+    result = output / "result.json"
+    if result.is_file():
+        print("Published", result.read_text(encoding="utf-8")[:850])

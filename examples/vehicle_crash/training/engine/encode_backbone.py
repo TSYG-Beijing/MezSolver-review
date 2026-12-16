@@ -14,9 +14,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""MezSolver_carcrash_test whole-vehicle spatial features for stage 2. All learned tensors come from MezSolver_carcrash_test."""
+"""Encode whole-vehicle spatial features for Stage 2 from the selected Stage 1 model."""
 
-import hashlib
 import os
 import time
 from pathlib import Path
@@ -24,37 +23,18 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from engine.data import PartitionedDisplacementDataset
 from engine.field_cache import load_fields
-from engine.objective import tensor_batch
-from engine.part_decoder import bind_checkpoint, spatial_model
-from engine.recipe import check_seed, recipe_config
-from physicsnemo.experimental.models.MezSolver.model import TemporalPredictor
-from physicsnemo.experimental.models.MezSolver.training.config import load_yaml
-from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
-    configure_scan_backend,
+from engine.part_decoder import (
+    PartitionedDisplacementDataset,
+    bind_checkpoint,
+    spatial_model,
 )
+from engine.recipe import check_seed
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha256
+from physicsnemo.experimental.models.MezSolver.training.data import tensor_batch
 
 work = Path(os.getenv("WORK11", "."))
 arrays = work / "arrays"
-
-
-def sha(p):
-    """Compute a SHA-256 fingerprint for the feature cache."""
-    with Path(p).open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
-def config(path=None):
-    """Load the temporal network settings from the selected YAML file."""
-    return load_yaml(path or recipe_config("stage_2.yaml"), "model")
-
-
-def new_dynamics(dev, config_path=None):
-    """Create the temporal predictor and configure its scan backend."""
-    d = TemporalPredictor(**config(config_path)).to(dev)
-    configure_scan_backend(d)
-    return d
 
 
 def load_base(p, dev, *, decode_chunk_size=None):
@@ -331,5 +311,12 @@ if __name__ == "__main__":
     p = work / ("trial" if smoke else "spatial") / "best.pt"
     ck, ae = load_base(p, dev)
     encode_cases(
-        ck, ae, dev, rank, world, sha(p), work / ("trial/z" if smoke else "z"), smoke
+        ck,
+        ae,
+        dev,
+        rank,
+        world,
+        file_sha256(p),
+        work / ("trial/z" if smoke else "z"),
+        smoke,
     )

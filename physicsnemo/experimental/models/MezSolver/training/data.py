@@ -36,6 +36,14 @@ from .losses import HybridNodeLoss
 FORMAT = "partitioned_mesh_displacement_v1"
 
 
+def tensor_batch(batch, device):
+    """Move NumPy arrays in a graph batch to the requested PyTorch device."""
+    return {
+        k: torch.from_numpy(v).to(device) if isinstance(v, np.ndarray) else v
+        for k, v in batch.items()
+    }
+
+
 def identity(value):
     """Hash a canonical JSON serialization of the manifest."""
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()

@@ -22,9 +22,7 @@ import numpy as np
 import pytest
 import torch
 from displacement import temporal_training
-from displacement.config import parser as spatial_parser
 from displacement.temporal_config import parser as temporal_parser
-from displacement.temporal_objective import predict_trajectory
 from generate_data import generate
 from train import train
 
@@ -34,6 +32,12 @@ from physicsnemo.experimental.models.MezSolver.preprocessing.seams import (
 )
 from physicsnemo.experimental.models.MezSolver.training.data import (
     PartitionedDisplacementDataset,
+)
+from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
+    parser as spatial_parser,
+)
+from physicsnemo.experimental.models.MezSolver.training.trajectory import (
+    predict_trajectory,
 )
 
 

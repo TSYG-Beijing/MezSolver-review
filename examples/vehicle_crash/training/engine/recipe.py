@@ -19,18 +19,17 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shutil
 from pathlib import Path
 
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha256
 from physicsnemo.experimental.models.MezSolver.training.config import (
     load_yaml,
     parse_args,
 )
 
-from .execution import configured_world, geometry_world
-from .hardware import runtime_settings
+from .execution import configured_world, geometry_world, runtime_settings
 
 RECIPE_ROOT = Path(__file__).resolve().parents[1]
 MODEL_SOURCE_GLOB = "**/*.py"
@@ -197,7 +196,7 @@ def _hashes(root, pattern):
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"Expected a regular source file: {path}")
         name = path.relative_to(root).as_posix()
-        hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        hashes[name] = file_sha256(path)
     return hashes
 
 

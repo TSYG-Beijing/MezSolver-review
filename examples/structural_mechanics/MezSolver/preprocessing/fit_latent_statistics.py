@@ -21,7 +21,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from displacement.objective import tensor_batch
 
 from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
@@ -29,6 +28,7 @@ from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
 )
 from physicsnemo.experimental.models.MezSolver.training.data import (
     PartitionedDisplacementDataset,
+    tensor_batch,
 )
 
 
