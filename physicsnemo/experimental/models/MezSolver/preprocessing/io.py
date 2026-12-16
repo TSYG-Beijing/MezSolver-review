@@ -28,6 +28,12 @@ from zipfile import BadZipFile, ZipFile, ZipInfo
 import numpy as np
 
 
+def resolve_path(value: str | Path, base: str | Path) -> Path:
+    """Resolve a manifest asset relative to its declared base directory."""
+    path = Path(value).expanduser()
+    return (path if path.is_absolute() else Path(base) / path).resolve()
+
+
 def file_sha256(path: str | Path) -> str:
     """Return the hexadecimal SHA-256 digest of a file, streamed from disk."""
     with Path(path).open("rb") as stream:

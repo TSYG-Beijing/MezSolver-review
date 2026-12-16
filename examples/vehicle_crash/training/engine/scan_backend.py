@@ -14,92 +14,25 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Connect the optional Mamba CUDA kernel to the portable model for this example."""
+"""Check the selected Mamba kernel on each worker and verify NCCL communication."""
 
 import argparse
 import os
 from datetime import timedelta
-from importlib.metadata import PackageNotFoundError, version
 
 import torch
-from packaging.version import Version
 
-from physicsnemo.experimental.models.MezSolver.model import (
-    SelectiveStateSpaceBlock,
+from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
+    check_mamba_cuda,
 )
 
-
-def configure_scan_backend(model):
-    """Attach a compatible installed extension only to blocks requesting fused CUDA."""
-    fused = [
-        block
-        for block in model.modules()
-        if isinstance(block, SelectiveStateSpaceBlock) and block.scan_backend == "mamba"
-    ]
-    if not fused:
-        return model
-    message = (
-        "Fused selective scan requires a CUDA-compatible mamba-ssm>=2.2.6.post3,<3 "
-        "on Linux. Install the matching CUDA/PyTorch toolchain, then use "
-        "examples/structural_mechanics/partitioned_mesh_displacement/requirements-mamba.txt."
-    )
-    try:
-        installed = Version(version("mamba-ssm"))
-    except PackageNotFoundError as exc:
-        raise ImportError(message) from exc
-    if not Version("2.2.6.post3") <= installed < Version("3"):
-        raise ImportError(f"{message} Found {installed}.")
-    try:
-        from mamba_ssm.ops.selective_scan_interface import selective_scan_fn
-    except (ImportError, OSError) as exc:
-        raise ImportError(message) from exc
-
-    def kernel(u, delta, a, b, c, skip):
-        return selective_scan_fn(u, delta, a, b, c, D=skip, delta_softplus=False)
-
-    for block in fused:
-        block.bind_scan_kernel(kernel)
-    return model
-
-
-def check_mamba_cuda(width, state_dim, frames):
-    """Check forward and backward at the precision selected for this run."""
-    if width < 1 or not 1 <= state_dim <= 256 or frames < 2:
-        raise ValueError(
-            "Expected positive width, state dimension in [1,256], and at least two frames."
-        )
-    if not torch.cuda.is_available():
-        raise RuntimeError(
-            "The Mamba scan check requires CUDA-enabled PyTorch and a visible GPU."
-        )
-    device = torch.device("cuda", torch.cuda.current_device())
-    block = SelectiveStateSpaceBlock(
-        width, state_dim=state_dim, scan_backend="mamba"
-    ).to(device)
-    configure_scan_backend(block)
-    times = torch.linspace(0, 1, frames, device=device)
-    sequence = torch.randn(2, frames, width, device=device, requires_grad=True)
-    bf16 = os.environ.get("MEZSOLVER_PRECISION", "bf16") == "bf16"
-    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=bf16):
-        output = block(sequence, times.diff(prepend=times[:1]))
-    gradients = torch.autograd.grad(
-        output.square().mean(), (sequence, *block.parameters())
-    )
-    if not torch.stack([t.isfinite().all() for t in (output, *gradients)]).all():
-        raise RuntimeError(
-            "Mamba selective scan returned nonfinite outputs or gradients."
-        )
-    print(
-        f"Passed Mamba selective-scan forward/backward on {device} "
-        f"{torch.cuda.get_device_name(device)} "
-        f"(mamba-ssm {version('mamba-ssm')}, torch {torch.__version__}, CUDA {torch.version.cuda})."
-    )
+from .execution import use_bf16
 
 
 def probe_workers(width, state_dim, frames):
     """Exercise each local device and verify that all ranks can communicate."""
     if "LOCAL_RANK" not in os.environ:
-        check_mamba_cuda(width, state_dim, frames)
+        check_mamba_cuda(width, state_dim, frames, bf16=use_bf16())
         return
     import torch.distributed as dist
 
@@ -108,7 +41,7 @@ def probe_workers(width, state_dim, frames):
     torch.cuda.set_device(device)
     dist.init_process_group("nccl", device_id=device, timeout=timedelta(minutes=3))
     try:
-        check_mamba_cuda(width, state_dim, frames)
+        check_mamba_cuda(width, state_dim, frames, bf16=use_bf16())
         participants = torch.ones((), device=device)
         dist.all_reduce(participants)
         world = dist.get_world_size()
@@ -121,7 +54,7 @@ def probe_workers(width, state_dim, frames):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=check_mamba_cuda.__doc__)
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--width", type=int, default=16)
     parser.add_argument("--state-dim", type=int, default=8)
     parser.add_argument("--frames", type=int, default=9)

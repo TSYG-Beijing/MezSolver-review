@@ -39,7 +39,9 @@ def main():
     """Check the geometry objective and checkpoint replay on a tiny CPU mesh."""
     torch.manual_seed(1234)
     torch.set_num_threads(1)
-    from engine.config_loader import load_yaml, recipe_config
+    from engine.recipe import recipe_config
+
+    from physicsnemo.experimental.models.MezSolver.training.config import load_yaml
 
     cfg = load_yaml(recipe_config("stage_3.yaml"), "geometry.objective")
     cfg["samples"] = {k: 128 for k in cfg["samples"]}

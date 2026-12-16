@@ -15,7 +15,7 @@
 | [Download weights and inference code · v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip) | 1.11 GB ZIP with the shared PhysicsNeMo model, five checkpoints, mesh, topology and a 46.7 km/h sample · [Run the example](examples/vehicle_crash/README.md#run-the-released-model) |
 | [Inference from the repository](examples/vehicle_crash/README.md#run-the-released-model) | [Download and extract](examples/vehicle_crash/inference/download_assets.py) · [Verify the release](examples/vehicle_crash/inference/verify_release.py) · [Run inference](examples/vehicle_crash/inference/inference.py) |
 | [Shared models](physicsnemo/experimental/models/MezSolver/model.py) | Partitioned autoencoder, trajectory predictor and mesh correction network |
-| [Synthetic example](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | Run three training stages, evaluation and export on CPU |
+| [Synthetic example](examples/structural_mechanics/MezSolver/README.md) | [Generate data](examples/structural_mechanics/MezSolver/generate_data.py) · [Train all three stages on CPU](examples/structural_mechanics/MezSolver/train.py) · [Evaluate](examples/structural_mechanics/MezSolver/evaluate.py) · [Export](examples/structural_mechanics/MezSolver/export.py) |
 | [Vehicle example](examples/vehicle_crash/README.md) | Prepare the 5,055-region mesh, external trajectories and topology |
 | [Mesh partitioning](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | Trace the 5,055 regions, replay the cabin merge and inspect the vehicle and wheel partitions |
 | [Model record](examples/vehicle_crash/MezSolver_carcrash_test.json) | English checkpoint hashes, the original model digest and seven benchmark metrics |
@@ -135,7 +135,7 @@ git clone https://github.com/NVIDIA/physicsnemo.git ../physicsnemo-mezsolver
 git -C ../physicsnemo-mezsolver checkout f894513090064ca1181f074c5e7a4ce454de4a14
 cp -R physicsnemo/experimental/models/MezSolver ../physicsnemo-mezsolver/physicsnemo/experimental/models/
 python -m pip install -e ../physicsnemo-mezsolver
-GEN=examples/structural_mechanics/partitioned_mesh_displacement
+GEN=examples/structural_mechanics/MezSolver
 python -m pip install -r "$GEN/requirements.txt"
 python -m pip install pytest
 python -c "from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder, TemporalPredictor"

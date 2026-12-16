@@ -24,12 +24,23 @@ import json
 import shutil
 from pathlib import Path
 
-from .config_loader import RECIPE_ROOT, load_yaml, parse_args, recipe_config
+from physicsnemo.experimental.models.MezSolver.training.config import (
+    load_yaml,
+    parse_args,
+)
+
 from .execution import configured_world, geometry_world
 from .hardware import runtime_settings
 
+RECIPE_ROOT = Path(__file__).resolve().parents[1]
+MODEL_SOURCE_GLOB = "**/*.py"
 FIXED_SEED = 20261214
 ROUTES = {"fullA": "parent16", "fullB": "part16", "fullC": "oblique16"}
+
+
+def recipe_config(name):
+    """Locate a bundled YAML file independently of the working directory."""
+    return RECIPE_ROOT / "config" / name
 
 
 def check_seed(seed, source):
@@ -179,11 +190,20 @@ def _installed_package():
     return Path(model.__file__).resolve().parent
 
 
-def _hashes(paths):
-    return {
-        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(paths)
-    }
+def _hashes(root, pattern):
+    """Key digests by relative paths so subpackages can share module names."""
+    hashes = {}
+    for path in sorted(root.glob(pattern)):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Expected a regular source file: {path}")
+        name = path.relative_to(root).as_posix()
+        hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashes
+
+
+def model_source_hashes(package=None):
+    """Include model, mesh preprocessing and shared training code in a fresh run."""
+    return _hashes(package or _installed_package(), MODEL_SOURCE_GLOB)
 
 
 def archive_runtime(root=RECIPE_ROOT):
@@ -193,14 +213,18 @@ def archive_runtime(root=RECIPE_ROOT):
     runtime = root / "runtime"
     snapshot = runtime / "MezSolver"
     snapshot.mkdir(parents=True, exist_ok=False)
-    for path in installed.glob("*.py"):
-        shutil.copyfile(path, snapshot / path.name)
+    sources = model_source_hashes(installed)
+    for name in sources:
+        target = snapshot / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(installed / name, target)
     record = {
         "configs": configs,
         "training": runtime_settings(),
         "num_gpus": configs["geometry"]["objective"]["world"],
-        "yaml_sha256": _hashes((root / "config").glob("*.yaml")),
-        "model_sha256": _hashes(snapshot.glob("*.py")),
+        "yaml_sha256": _hashes(root / "config", "*.yaml"),
+        "model_source_glob": MODEL_SOURCE_GLOB,
+        "model_sha256": sources,
     }
     with (runtime / "recipe.json").open("x", encoding="utf-8") as file:
         json.dump(record, file, indent=2, sort_keys=True, allow_nan=False)
@@ -212,7 +236,7 @@ def verify_runtime(root=RECIPE_ROOT, *, training=False):
     """Reject changes to YAML or the imported model before using a run or release."""
     runtime = root / "runtime"
     record = json.loads((runtime / "recipe.json").read_text(encoding="utf-8"))
-    if record["yaml_sha256"] != _hashes((root / "config").glob("*.yaml")):
+    if record["yaml_sha256"] != _hashes(root / "config", "*.yaml"):
         raise ValueError("Recipe YAML changed since the start of training")
     # Inference is portable. Training resumes must retain the original layout.
     world = record.get("num_gpus", record["configs"]["geometry"]["objective"]["world"])
@@ -223,11 +247,18 @@ def verify_runtime(root=RECIPE_ROOT, *, training=False):
     if record["configs"] != check_configs(root, world=world):
         raise ValueError("Resolved configuration changed since the start of training")
     expected = record["model_sha256"]
-    if "model.py" not in expected or expected != _hashes(
-        (runtime / "MezSolver").glob("*.py")
+    if "model.py" not in expected or expected != model_source_hashes(
+        runtime / "MezSolver"
     ):
         raise ValueError("Incomplete or altered model source archive")
-    if expected != _hashes(_installed_package().glob("*.py")):
+    # Earlier archives covered only top-level model files.
+    if "model_source_glob" not in record:
+        installed = _hashes(_installed_package(), "*.py")
+    elif record["model_source_glob"] == MODEL_SOURCE_GLOB:
+        installed = model_source_hashes()
+    else:
+        raise ValueError("Unknown model source layout")
+    if expected != installed:
         raise ValueError("Installed MezSolver differs from the training archive")
 
 

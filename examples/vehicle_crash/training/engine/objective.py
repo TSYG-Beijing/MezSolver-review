@@ -25,10 +25,16 @@ from physicsnemo.experimental.models.MezSolver.model import (
     OneStepPredictor,
     PartitionAutoencoder,
 )
-
-from .losses import NoValidTarget, circular_assembly_edge_displacement_mses
-from .physical_objective import PhysicalObjective
-from .prefetch import draw_stage1_graph
+from physicsnemo.experimental.models.MezSolver.training.losses import (
+    NoValidTarget,
+    circular_assembly_edge_displacement_mses,
+)
+from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
+    PhysicalObjective,
+)
+from physicsnemo.experimental.models.MezSolver.training.prefetch import (
+    draw_stage1_graph,
+)
 
 VERSION = "partitioned_mesh_displacement_training_v1"
 

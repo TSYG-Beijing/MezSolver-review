@@ -24,9 +24,10 @@ from unittest.mock import Mock, patch
 
 import torch
 from engine.config import parser
-from engine.config_loader import parse_args
 from engine.execution import accumulation_plan
 from engine.spatial_update import accumulate_graphs, mean_metrics
+
+from physicsnemo.experimental.models.MezSolver.training.config import parse_args
 
 ROOT = Path(__file__).resolve().parents[1]
 

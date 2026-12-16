@@ -29,7 +29,7 @@ from unittest.mock import call, patch
 
 import run_all as train
 import torch
-from engine import execution, hardware, recipe
+from engine import execution, hardware, recipe, scan_backend
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -229,10 +229,21 @@ class HardwareTest(unittest.TestCase):
                         cache_rollouts.run()
                     select.assert_called_with(torch.device("cuda", rank))
 
+    def test_standalone_scan_precision(self):
+        """Use the launcher precision even when checking a single device."""
+        for precision in ("bf16", "fp32"):
+            with (
+                self.subTest(precision=precision),
+                patch.dict(os.environ, {"MEZSOLVER_PRECISION": precision}, clear=True),
+                patch.object(scan_backend, "check_mamba_cuda") as scan,
+            ):
+                scan_backend.probe_workers(192, 32, 31)
+                scan.assert_called_once_with(192, 32, 31, bf16=precision == "bf16")
+
     def test_collective(self):
         """Probe the local device and clean up process groups on a scan failure."""
         with (
-            patch.dict(os.environ, LOCAL_RANK="1"),
+            patch.dict(os.environ, LOCAL_RANK="1", MEZSOLVER_PRECISION="fp32"),
             patch.object(torch.cuda, "set_device") as select,
             patch.object(torch.distributed, "init_process_group") as init,
             patch.object(torch.distributed, "destroy_process_group") as destroy,
@@ -242,8 +253,6 @@ class HardwareTest(unittest.TestCase):
             ),
             patch.object(torch, "ones", return_value=torch.tensor(1.0)),
         ):
-            from engine import scan_backend
-
             with (
                 patch.object(scan_backend, "check_mamba_cuda") as scan,
                 redirect_stdout(StringIO()),
@@ -253,7 +262,7 @@ class HardwareTest(unittest.TestCase):
                 self.assertEqual(
                     init.call_args.kwargs["device_id"], torch.device("cuda", 1)
                 )
-                scan.assert_called_once_with(192, 32, 31)
+                scan.assert_called_once_with(192, 32, 31, bf16=False)
                 scan.side_effect = RuntimeError("kernel failed")
                 with self.assertRaisesRegex(RuntimeError, "kernel failed"):
                     scan_backend.probe_workers(192, 32, 31)

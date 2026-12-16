@@ -15,7 +15,7 @@
 | [下载英文权重与推理包 · v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip) | 1.11 GB，包含共享的 PhysicsNeMo 模型、五个权重文件、网格、拓扑和 46.7 km/h 初始帧样例 · [推理说明](examples/vehicle_crash/README.md#run-the-released-model) |
 | [从仓库运行整车推理](examples/vehicle_crash/README.md#run-the-released-model) | [下载并解压](examples/vehicle_crash/inference/download_assets.py) · [校验发布包与测试结果](examples/vehicle_crash/inference/verify_release.py) · [运行推理](examples/vehicle_crash/inference/inference.py) |
 | [共享模型](physicsnemo/experimental/models/MezSolver/model.py) | 分区自编码器、时序预测器和网格修正网络 |
-| [合成数据示例](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | 在 CPU 上运行三阶段训练、评估与导出 |
+| [合成数据示例](examples/structural_mechanics/MezSolver/README.md) | [生成数据](examples/structural_mechanics/MezSolver/generate_data.py) · [CPU 三阶段训练](examples/structural_mechanics/MezSolver/train.py) · [评估](examples/structural_mechanics/MezSolver/evaluate.py) · [导出](examples/structural_mechanics/MezSolver/export.py) |
 | [整车训练](examples/vehicle_crash/README.md) | 准备 5,055 个网格分区、外部响应数据和静态拓扑 |
 | [网格分区原理与可视化](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | 追溯 5,055 区网格的生成过程，复核座舱合并，查看整车、座舱和车轮分区 |
 | [基准模型记录](examples/vehicle_crash/MezSolver_carcrash_test.json) | 核对英文版与原版的模型摘要及七项测试指标 |
@@ -143,7 +143,7 @@ git clone https://github.com/NVIDIA/physicsnemo.git ../physicsnemo-mezsolver
 git -C ../physicsnemo-mezsolver checkout f894513090064ca1181f074c5e7a4ce454de4a14
 cp -R physicsnemo/experimental/models/MezSolver ../physicsnemo-mezsolver/physicsnemo/experimental/models/
 python -m pip install -e ../physicsnemo-mezsolver
-GEN=examples/structural_mechanics/partitioned_mesh_displacement
+GEN=examples/structural_mechanics/MezSolver
 python -m pip install -r "$GEN/requirements.txt"
 python -m pip install pytest
 python -c "from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder, TemporalPredictor"

@@ -22,14 +22,16 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import numpy as np
+from engine.data import PartitionedDisplacementDataset
 from engine.part_decoder import FORMAT, bind_checkpoint, bind_labels, route_graph
 from engine.spatial_detail import load_reference_slots
 
 from physicsnemo.experimental.models.MezSolver.model import SLOTS
+from physicsnemo.experimental.models.MezSolver.preprocessing.graph import PartitionGraph
 
 
 class ReferenceSlotsTest(unittest.TestCase):
@@ -101,6 +103,45 @@ class ReferenceSlotsTest(unittest.TestCase):
         np.testing.assert_array_equal(graph["core_slot"], self.slots)
         np.testing.assert_array_equal(graph["detail_ids"], np.arange(5))
         np.testing.assert_array_equal(graph["detail_route"], [1, 3, 0, 2, 4])
+
+    def test_vehicle_graph_batch(self):
+        """Keep shared batch features and add part routes only after binding."""
+        data = object.__new__(PartitionedDisplacementDataset)
+        vars(data).update(vars(self.dataset()))
+        data.case_ids, data.patch_count = ["case"], 2
+        data.cfg = SimpleNamespace(region_layers=1)
+        data.mesh["core_owner_region"] = np.array([0, -1])
+        data.node_sdf, data.core_sdf = np.arange(5)[:, None], np.ones((2, 1))
+        data.material_weight_by_patch = data.material_weight_by_node = None
+        data.circular_assemblies = None
+
+        def mesh_batch(case, selected):
+            self.assertEqual(data.cfg.region_layers, 2)
+            np.testing.assert_array_equal(selected, [0, 1])
+            return dict(
+                global_core_ids=np.arange(2),
+                patch_features=np.zeros((2, 1)),
+                node_ids=np.arange(5),
+                node_static=np.zeros((5, 1)),
+                core_index=np.arange(5),
+                core_patch=np.array([0, 0, 0, 0, 1]),
+                output_nodes=np.array([4, 2, 0, 3, 1]),
+                decode_patch=np.array([1, 0, 0, 0, 0]),
+            )
+
+        with patch.object(PartitionGraph, "batch", side_effect=mesh_batch):
+            plain = data.graph_batch("case", [1, 0, 1], region_layers=2)
+            self.assertNotIn("decode_group", plain)
+            bind_checkpoint(
+                self.checkpoint, data, reference_slots=(self.large, self.slots)
+            )
+            routed = data.graph_batch("case", [1, 0, 1], region_layers=2)
+        self.assertEqual(data.cfg.region_layers, 1)
+        np.testing.assert_array_equal(routed["node_static"][:, -1], np.arange(5))
+        np.testing.assert_array_equal(routed["decode_group"], [1, 0, 0, 0, 0])
+        np.testing.assert_array_equal(routed["part_order"], [1, 2, 3, 4, 0])
+        np.testing.assert_array_equal(routed["part_reverse"], [4, 0, 1, 2, 3])
+        np.testing.assert_array_equal(routed["detail_route"], [4, 1, 3, 0, 2])
 
     def test_archive_integrity(self):
         """Reject an altered digest, missing arrays and duplicate NPZ names."""

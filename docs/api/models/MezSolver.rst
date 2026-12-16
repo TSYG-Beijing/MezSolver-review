@@ -9,8 +9,8 @@ predicts nodal displacements at later times.
 * `Run the model API on CPU`_ with four nodes and random weights.
 * `Run the released vehicle forecast`_ with the trained weights and mesh.
 * `Trace the vehicle workflow`_ for the three training scripts and their YAML files.
-* `Restore an earlier checkpoint`_ or `predict with a trained model`_
-  from the synthetic `training recipe`_.
+* `Trace the three-stage example`_ on synthetic data,
+  `restore an earlier checkpoint`_ or `predict with a trained model`_.
 
 Choose the predictor by the observations available at inference.
 
@@ -172,8 +172,8 @@ The vehicle release also needs its decoder groups, slot map and branch
 weights. Use the vehicle commands above to restore the complete ensemble.
 
 For a training restart, use the run's original source revision and worker
-count. The training scripts check recorded source hashes on resume.
-The package rename preserves model parameters but changes those hashes.
+count. The training scripts check recorded source hashes on resume. Moving
+training modules changes those hashes.
 
 Native layers and checkpoint keys
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -406,23 +406,29 @@ Saving requires a filesystem with hard links and refuses existing outputs.
 Trace the three-stage example
 -----------------------------
 
-All three entry points live in
-``examples/structural_mechanics/partitioned_mesh_displacement``.
-Keep the mesh, normalization, part vocabulary and split fixed across stages.
+In ``examples/structural_mechanics/MezSolver``, run `train.py`_ with
+``--stage all`` or select one stage at a time. Keep the mesh, normalization,
+part vocabulary and split fixed across stages. Use ``--output-dir`` for the
+root of an all-stage run or ``--output`` for a single stage.
 
-1. **Spatial training** — `train_stage_1.py`_ calls ``build_models()`` in
-   `objective.py`_ to construct the autoencoder and the auxiliary one-step
-   predictor. In the same file, ``training_loss()`` combines reconstruction
-   and one-step supervision.
-2. **Trajectory training** — `train_stage_2.py`_ calls ``main(2)`` in
-   `temporal_training.py`_. Its ``load_models()`` restores the autoencoder
+1. **Spatial training** — ``--stage 1`` uses `spatial_training.py`_ and
+   the `spatial recipe`_. Its call to ``build_models()`` in `objective.py`_
+   constructs the autoencoder and the auxiliary one-step predictor.
+   In the same file, ``training_loss()`` combines reconstruction and
+   one-step supervision.
+2. **Trajectory training** — ``--stage 2`` loads the `temporal recipe`_.
+   In `temporal_training.py`_, ``load_models()`` restores the autoencoder
    from ``runs/stage1/best.pt``, freezes it and initializes a separate
-   ``TemporalPredictor``. The one-step predictor is only used in Stage 1.
-3. **Joint refinement** — `train_stage_3.py`_ calls ``main(3)`` in
-   `temporal_training.py`_. The same loader restores both models from
-   ``runs/stage2/best.pt``. The default updates the decoder and temporal
-   model while keeping the encoder frozen. The supplied Stage 3 recipe
-   also enables the correction network.
+   ``TemporalPredictor``. Only Stage 1 uses the one-step predictor.
+3. **Joint refinement** — ``--stage 3`` loads the `joint recipe`_ and
+   restores both models from ``runs/stage2/best.pt``. The default updates
+   the decoder and temporal model while keeping the encoder frozen.
+   The supplied recipe also enables the correction network.
+
+The generic and vehicle examples share the dataset reader in `data.py`_,
+patch assembly in `graph.py`_ and deformation losses in `physical_losses.py`_.
+For custom inputs, see the `data format`_. The `training recipe`_ covers
+configuration overrides and multi-GPU runs.
 
 Stages 2 and 3 share ``predict_trajectory()`` in `temporal_objective.py`_.
 It reads the initial field, calls ``ae.encode()``, evolves the patch tokens
@@ -434,19 +440,21 @@ instead gives an autoencoder reconstruction.
 Predict with a trained model
 ----------------------------
 
-From the repository root, run the CPU recipes in a fresh example directory.
-The `data format`_ describes the mesh, graph and case files for other datasets.
+From the repository root, create a small dataset with `generate_data.py`_,
+train on CPU, score the held-out case and export the selected checkpoint.
+Use fresh data, training and export directories.
 
 .. code-block:: bash
 
-    cd examples/structural_mechanics/partitioned_mesh_displacement
-    python make_synthetic_data.py --output demo_data
-    python train_stage_1.py --config conf/stage1.yaml
-    python train_stage_2.py --config conf/stage2.yaml
-    python train_stage_3.py --config conf/stage3.yaml
-    python export_models.py --checkpoint runs/stage3/best.pt --output exported_stage3
+    cd examples/structural_mechanics/MezSolver
+    python generate_data.py --output demo_data
+    python train.py --stage all
+    python evaluate.py --manifest demo_data/manifest.json \
+        --checkpoint runs/stage3/best.pt --split test --full-mesh \
+        --output runs/stage3/test_components.json
+    python export.py --checkpoint runs/stage3/best.pt --output exported_stage3
 
-The trainer selects ``best.pt`` by validation score. `export_models.py`_
+The trainer selects ``best.pt`` by validation score. `export.py`_
 writes the native ``.mdlus`` modules, time settings and any correction
 assets. For an older ``.mdlus`` export, load with the concrete model
 class, such as ``PartitionAutoencoder.from_checkpoint(path)``. This
@@ -459,7 +467,9 @@ for the restored models.
 
     import numpy as np
     import torch
-    from displacement.data import PartitionedDisplacementDataset
+    from physicsnemo.experimental.models.MezSolver.training.data import (
+        PartitionedDisplacementDataset,
+    )
     from displacement.prediction_bundle import load_trajectory_bundle
     from displacement.temporal_objective import predict_trajectory
 
@@ -479,7 +489,7 @@ For this synthetic validation case, ``mm`` has shape ``(5, 192, 3)``.
 The three axes are time, decoded node and Cartesian component in
 millimetres. ``node_ids[j]`` identifies the original mesh node for
 ``mm[:, j, :]``. See `data.py`_ for graph assembly, `prediction_bundle.py`_
-for checkpoint loading and `evaluate_components.py`_ for error metrics.
+for checkpoint loading and `evaluate.py`_ for error metrics.
 
 Further API details
 -------------------
@@ -526,8 +536,8 @@ Further API details
 .. _topology.py: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/topology.py
 .. _graph I/O: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/io.py
 .. _predict_partitioned_mesh.py: ../predict_partitioned_mesh.py
-.. _training recipe: ../../../examples/structural_mechanics/partitioned_mesh_displacement/README.md
-.. _data format: ../../../examples/structural_mechanics/partitioned_mesh_displacement/DATA_FORMAT.md
+.. _training recipe: ../../../examples/structural_mechanics/MezSolver/README.md
+.. _data format: ../../../examples/structural_mechanics/MezSolver/DATA_FORMAT.md
 .. _model.py: ../../../physicsnemo/experimental/models/MezSolver/model.py
 .. _layers.py: ../../../physicsnemo/experimental/models/MezSolver/layers.py
 .. _spatial.py: ../../../physicsnemo/experimental/models/MezSolver/spatial.py
@@ -537,16 +547,21 @@ Further API details
 .. _spatial_detail.py: ../../../physicsnemo/experimental/models/MezSolver/spatial_detail.py
 .. _selective_scan.py: ../../../physicsnemo/experimental/models/MezSolver/selective_scan.py
 .. _correction.py: ../../../physicsnemo/experimental/models/MezSolver/correction.py
-.. _train_stage_1.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/train_stage_1.py
-.. _train_stage_2.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/train_stage_2.py
-.. _train_stage_3.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/train_stage_3.py
-.. _export_models.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/export_models.py
-.. _evaluate_components.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/evaluate_components.py
-.. _objective.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/displacement/objective.py
-.. _temporal_training.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/displacement/temporal_training.py
-.. _temporal_objective.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/displacement/temporal_objective.py
-.. _data.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/displacement/data.py
-.. _prediction_bundle.py: ../../../examples/structural_mechanics/partitioned_mesh_displacement/displacement/prediction_bundle.py
+.. _generate_data.py: ../../../examples/structural_mechanics/MezSolver/generate_data.py
+.. _train.py: ../../../examples/structural_mechanics/MezSolver/train.py
+.. _spatial_training.py: ../../../examples/structural_mechanics/MezSolver/displacement/spatial_training.py
+.. _spatial recipe: ../../../examples/structural_mechanics/MezSolver/config/stage_1.yaml
+.. _temporal recipe: ../../../examples/structural_mechanics/MezSolver/config/stage_2.yaml
+.. _joint recipe: ../../../examples/structural_mechanics/MezSolver/config/stage_3.yaml
+.. _export.py: ../../../examples/structural_mechanics/MezSolver/export.py
+.. _evaluate.py: ../../../examples/structural_mechanics/MezSolver/evaluate.py
+.. _objective.py: ../../../examples/structural_mechanics/MezSolver/displacement/objective.py
+.. _temporal_training.py: ../../../examples/structural_mechanics/MezSolver/displacement/temporal_training.py
+.. _temporal_objective.py: ../../../examples/structural_mechanics/MezSolver/displacement/temporal_objective.py
+.. _data.py: ../../../physicsnemo/experimental/models/MezSolver/training/data.py
+.. _graph.py: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/graph.py
+.. _physical_losses.py: ../../../physicsnemo/experimental/models/MezSolver/training/physical_losses.py
+.. _prediction_bundle.py: ../../../examples/structural_mechanics/MezSolver/displacement/prediction_bundle.py
 
 Trace the vehicle workflow
 --------------------------

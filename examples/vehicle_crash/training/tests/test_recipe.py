@@ -201,6 +201,74 @@ class RecipeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Ensemble"):
                 check_release(dict(lock, weights={}), scope)
 
+    def test_nested_model_sources(self):
+        """Verify shared modules separately even when their filenames match."""
+        installed = self.root / "installed"
+        modules = {
+            "model.py": b"# model\n",
+            "__init__.py": b"# root\n",
+            "training/__init__.py": b"# training\n",
+            "preprocessing/__init__.py": b"# mesh\n",
+            "training/loss.py": b"# loss\n",
+            "preprocessing/geometry/graph.py": b"# graph\n",
+        }
+        for name, contents in modules.items():
+            file = installed / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(contents)
+        (installed / "training/cache.pt").write_bytes(b"ignored")
+        with patch.object(recipe, "_installed_package", return_value=installed):
+            recipe.archive_runtime(self.root)
+            runtime = self.root / "runtime"
+            record = json.loads((runtime / "recipe.json").read_bytes())
+            expected = {
+                name: hashlib.sha256(contents).hexdigest()
+                for name, contents in modules.items()
+            }
+            self.assertEqual(record["model_sha256"], expected)
+            self.assertEqual(recipe.model_source_hashes(), expected)
+            snapshot = runtime / "MezSolver"
+            self.assertFalse((snapshot / "training/cache.pt").exists())
+            recipe.verify_runtime(self.root, training=True)
+            for folder, error in (
+                (installed, "Installed MezSolver"),
+                (snapshot, "altered model"),
+            ):
+                for name in ("training/loss.py", "preprocessing/geometry/graph.py"):
+                    with self.subTest(folder=folder, name=name):
+                        file = folder / name
+                        file.write_bytes(b"# different\n")
+                        with self.assertRaisesRegex(ValueError, error):
+                            recipe.verify_runtime(self.root)
+                        file.unlink()
+                        with self.assertRaisesRegex(ValueError, error):
+                            recipe.verify_runtime(self.root)
+                        file.write_bytes(modules[name])
+
+    def test_legacy_model_source_scope(self):
+        """Archives predating shared training modules recorded top-level files only."""
+        installed = self.root / "installed"
+        installed.mkdir()
+        (installed / "model.py").write_bytes(b"# model\n")
+        with patch.object(recipe, "_installed_package", return_value=installed):
+            recipe.archive_runtime(self.root)
+            (installed / "preprocessing").mkdir()
+            (installed / "preprocessing/graph.py").write_bytes(b"# graph\n")
+            with self.assertRaisesRegex(ValueError, "Installed MezSolver"):
+                recipe.verify_runtime(self.root)
+            path = self.root / "runtime/recipe.json"
+            record = json.loads(path.read_bytes())
+            record["model_source_glob"] = "../*.py"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Unknown model source layout"):
+                recipe.verify_runtime(self.root)
+            del record["model_source_glob"]
+            path.write_text(json.dumps(record), encoding="utf-8")
+            recipe.verify_runtime(self.root)
+            (installed / "model.py").write_bytes(b"# modified\n")
+            with self.assertRaisesRegex(ValueError, "Installed MezSolver"):
+                recipe.verify_runtime(self.root)
+
     def test_relocated_release_and_model_drift(self):
         """Check relocated release and model drift."""
         installed = self.root / "installed"

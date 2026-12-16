@@ -31,9 +31,11 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.distributed as dist
-from engine.config_loader import parse_args, recipe_config
 from engine.execution import frame_count, training_order, worker_info
+from engine.recipe import recipe_config
 from torch.nn.parallel import DistributedDataParallel as DDP
+
+from physicsnemo.experimental.models.MezSolver.training.config import parse_args
 
 from .data_geo import Shard, arrays, protocol, read_json, require, save_json
 from .loss_geo import GROUPS, NAMES, metrics, objective, sample, setup

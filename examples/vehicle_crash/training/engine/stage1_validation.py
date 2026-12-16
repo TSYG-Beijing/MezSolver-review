@@ -20,7 +20,8 @@ import json
 
 import numpy as np
 
-from .data import resolve_path
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import resolve_path
+
 from .objective import tensor_batch
 
 

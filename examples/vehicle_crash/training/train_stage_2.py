@@ -27,7 +27,6 @@ from contextlib import nullcontext
 import numpy as np
 import torch
 import torch.distributed as dist
-from engine.config_loader import parse_args, recipe_config
 from engine.encode_backbone import (
     dataset,
     load_base,
@@ -46,15 +45,17 @@ from engine.execution import (
 )
 from engine.field_cache import load_fields
 from engine.objective import tensor_batch
-from engine.training_runtime import (
-    atomic_save,
-    gather_objects,
-    write_json,
-)
+from engine.recipe import recipe_config
 from torch import nn
 from torch.nn.parallel import DistributedDataParallel as DDP
 
 from physicsnemo.experimental.models.MezSolver.model import SLOTS
+from physicsnemo.experimental.models.MezSolver.training.config import parse_args
+from physicsnemo.experimental.models.MezSolver.training.runtime import (
+    atomic_save,
+    gather_objects,
+    write_json,
+)
 
 
 def logger(label, **v):

@@ -23,11 +23,13 @@ import numpy as np
 import torch
 from engine.data import PartitionedDisplacementDataset
 from engine.part_decoder import bind_checkpoint, spatial_model
-from engine.scan_backend import configure_scan_backend
 from engine.stage1_validation import panel_batches
 from engine.temporal_objective import predict_trajectory
 
 from physicsnemo.experimental.models.MezSolver.model import TemporalPredictor
+from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
+    configure_scan_backend,
+)
 
 from .additional_metrics import extra
 from .recipe_paths import (

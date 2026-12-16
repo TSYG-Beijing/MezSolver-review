@@ -32,8 +32,11 @@ from physicsnemo.experimental.models.MezSolver.model import (
     add_routes,
     geometry_slots,
 )
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
+    file_sha256 as file_hash,
+)
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import resolve_path
 
-from .data import file_hash, resolve_path
 from .enhanced_step import restore_step
 from .part_sampling import PartGroupSampler
 from .spatial_detail import load_reference_slots, validate_reference_slots

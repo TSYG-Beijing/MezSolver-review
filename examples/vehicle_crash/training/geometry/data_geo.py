@@ -22,13 +22,14 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from engine.config_loader import load_yaml
 from engine.execution import (
     frame_count,
     geometry_world,
     storage_device,
     use_bf16,
 )
+
+from physicsnemo.experimental.models.MezSolver.training.config import load_yaml
 
 from .model_geo import GRAPH_SHA, MESH_SHA, ROOT, VERSION, N, digest
 

@@ -19,10 +19,19 @@
 import numpy as np
 import torch
 
-from .frame_sampling import focus_frame_mask, sample_future_frames
-from .losses import NoValidTarget, circular_assembly_edge_displacement_mses
+from physicsnemo.experimental.models.MezSolver.training.frame_sampling import (
+    focus_frame_mask,
+    sample_future_frames,
+)
+from physicsnemo.experimental.models.MezSolver.training.losses import (
+    NoValidTarget,
+    circular_assembly_edge_displacement_mses,
+)
+from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
+    PhysicalObjective,
+)
+
 from .objective import masked_latent_mse, precision_context, tensor_batch
-from .physical_objective import PhysicalObjective
 
 DEFAULT_LATENT_VAR_FLOOR = 0.02
 
@@ -107,7 +116,9 @@ def predict_trajectory(
     elif not indexes:
         raise ValueError("At least one output frame is required")
     if correction is not None:
-        from .dynamics_correction import apply_dynamics_correction
+        from physicsnemo.experimental.models.MezSolver.training.dynamics_correction import (
+            apply_dynamics_correction,
+        )
 
         # Frame zero is the prescribed initial condition, including on contact nodes.
         positive = [j for j, frame in enumerate(indexes) if frame > 0]

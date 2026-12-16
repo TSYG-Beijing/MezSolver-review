@@ -24,14 +24,16 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from engine.config_loader import load_yaml, recipe_config
 from engine.data import PartitionedDisplacementDataset
 from engine.field_cache import load_fields
 from engine.objective import tensor_batch
 from engine.part_decoder import bind_checkpoint, spatial_model
-from engine.recipe import check_seed
-from engine.scan_backend import configure_scan_backend
+from engine.recipe import check_seed, recipe_config
 from physicsnemo.experimental.models.MezSolver.model import TemporalPredictor
+from physicsnemo.experimental.models.MezSolver.training.config import load_yaml
+from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
+    configure_scan_backend,
+)
 
 work = Path(os.getenv("WORK11", "."))
 arrays = work / "arrays"
@@ -138,7 +140,7 @@ def region(ds, dev):
 
 def static_nodes(ds, dev, indices=None):
     """Assemble geometry and the two membership EmbeddingBag inputs in physical order."""
-    from engine.graph import csr_take
+    from physicsnemo.experimental.models.MezSolver.preprocessing.graph import csr_take
 
     m = ds.mesh
     if indices is None:

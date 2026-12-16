@@ -11,7 +11,7 @@ validation and 12 held-out test trajectories.
 | Predict a sample with the five released checkpoints | [Run the released model](#run-the-released-model) · [Inference commands](inference/) |
 | Verify or rebuild the mesh and graph | [Partition assets](vehicle_partition/README.md) · [Partition algorithm and figures](vehicle_partition/PARTITIONING.md) · [Static topology](#static-topology) |
 | Train a new model from random weights | [Required inputs](#prepare-the-example) · [Launch](#launch) · [Training guide](training/README.md) |
-| Inspect the network or try a small example | [Model API and call sites](../../docs/api/models/MezSolver.rst) · [Synthetic CPU example](../structural_mechanics/partitioned_mesh_displacement/README.md) · [Data format](../structural_mechanics/partitioned_mesh_displacement/DATA_FORMAT.md) |
+| Inspect the network or try a small example | [Model API and call sites](../../docs/api/models/MezSolver.rst) · [Synthetic CPU example](../structural_mechanics/MezSolver/README.md) · [Data format](../structural_mechanics/MezSolver/DATA_FORMAT.md) |
 
 Run the commands below from the repository root. Use Python 3.11 or newer.
 
@@ -107,8 +107,8 @@ on a Linux host with CUDA GPUs, NCCL and a matching CUDA toolkit. Install
 the training dependencies and Mamba extension for that environment.
 
 ```text
-python -m pip install -r examples/structural_mechanics/partitioned_mesh_displacement/requirements.txt
-python -m pip install --no-build-isolation -r examples/structural_mechanics/partitioned_mesh_displacement/requirements-mamba.txt
+python -m pip install -r examples/structural_mechanics/MezSolver/requirements.txt
+python -m pip install --no-build-isolation -r examples/structural_mechanics/MezSolver/requirements-mamba.txt
 ```
 
 Fetch the 13 [partition assets](vehicle_partition/README.md) with Git LFS
@@ -150,8 +150,8 @@ To reuse the extracted graph, add
 to a fresh training command. Keep both files together. The downloader refuses
 to overwrite an existing file with an unexpected digest.
 
-The [patch sampler](training/engine/graph.py) builds mini-batches from the
-partition. The [joint decoder](training/joint/joint_topology.py) and
+The shared [patch sampler](../../physicsnemo/experimental/models/MezSolver/preprocessing/graph.py)
+builds mini-batches from the partition. The [joint decoder](training/joint/joint_topology.py) and
 [geometry corrector](training/geometry/model_geo.py) use the reference
 graph. It contains 1,488,757 nodes, 3,195,891 edges, 2,382,754 adjacent face
 pairs, shared-node constraints, neighborhood weights and static features.

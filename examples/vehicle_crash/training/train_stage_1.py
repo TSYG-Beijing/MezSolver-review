@@ -37,16 +37,27 @@ from engine.config import (
     read_validation_patches,
     validate_training_args,
 )
-from engine.config_loader import parse_args, recipe_config
-from engine.data import PartitionedDisplacementDataset, file_hash, identity
+from engine.data import PartitionedDisplacementDataset
 from engine.execution import accumulation_plan, global_batch_size, worker_info
 from engine.objective import VERSION, build_models, sampled_training_loss
 from engine.part_decoder import build_grouped_models, share_routes
-from engine.physical_objective import physical_weights
-from engine.prefetch import Stage1GraphPrefetch
-from engine.recipe import check_seed
+from engine.recipe import check_seed, model_source_hashes, recipe_config
 from engine.spatial_update import accumulate_graphs, mean_metrics
-from engine.training_runtime import (
+from engine.validation import evaluate_parallel
+from torch.nn.parallel import DistributedDataParallel
+
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
+    file_sha256 as file_hash,
+)
+from physicsnemo.experimental.models.MezSolver.training.config import parse_args
+from physicsnemo.experimental.models.MezSolver.training.data import identity
+from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
+    physical_weights,
+)
+from physicsnemo.experimental.models.MezSolver.training.prefetch import (
+    Stage1GraphPrefetch,
+)
+from physicsnemo.experimental.models.MezSolver.training.runtime import (
     atomic_save,
     gather_objects,
     restore_outputs,
@@ -54,10 +65,6 @@ from engine.training_runtime import (
     save_history,
     write_json,
 )
-from engine.validation import evaluate_parallel
-from torch.nn.parallel import DistributedDataParallel
-
-from physicsnemo.experimental.models import MezSolver
 
 
 class Stage1Objective(torch.nn.Module):
@@ -188,9 +195,8 @@ def run_distributed(args, rank, world, device, stack):
     sources = {Path(__file__).name: file_hash(Path(__file__))}
     for path in (package / "engine").glob("*.py"):
         sources[path.relative_to(package).as_posix()] = file_hash(path)
-    model_dir = Path(MezSolver.__file__).resolve().parent
-    for path in model_dir.glob("*.py"):
-        sources["MezSolver/" + path.name] = file_hash(path)
+    for name, digest in model_source_hashes().items():
+        sources[f"MezSolver/{name}"] = digest
     if getattr(args, "config", None):
         sources["training_config"] = file_hash(args.config)
     source = identity(sources)

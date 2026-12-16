@@ -20,11 +20,14 @@ import numpy as np
 import torch
 import torch.distributed as dist
 
-from .circular_assembly_validation import (
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
+    file_sha256 as file_hash,
+)
+from physicsnemo.experimental.models.MezSolver.training.circular_assembly_validation import (
     CircularAssemblyFields,
     CircularAssemblyValidation,
 )
-from .data import file_hash
+
 from .focus_validation import FocusPanel, add_focus_frame, focus_history
 from .objective import precision_context, tensor_batch
 from .stage1_validation import expanded_patches, paired_fields, panel_batches
