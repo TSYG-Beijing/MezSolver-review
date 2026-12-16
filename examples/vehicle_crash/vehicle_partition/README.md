@@ -8,10 +8,15 @@ their supporting node owners. Each of the four wheels retains six concentric
 rings. The 5,009 physical regions and 46 barrier regions have separate contiguous
 ranges.
 
-Run the [CPU partition example](../../../docs/api/partition_mesh.py) on
-a small synthetic mesh. The [reconstruction guide][rebuild] shows how to
-rebuild the regional graph, encoder features and solver element labels from
-the external inputs. Use the [MezSolver API][api] for another mesh.
+Run the [CPU partition example](../../../docs/api/partition_mesh.py) to
+compare automatic and manually adjusted boundaries on a small synthetic
+mesh. The [MezSolver API][api] accepts either set of labels.
+
+The vehicle uses an [engineering-adjusted partition](PARTITIONING.md#optional-engineering-adjustments).
+The external archive `regularized.npz` holds the physical labels before
+barrier grouping and cabin merging. You only need it to [rebuild][rebuild]
+from the earlier base mesh. The published mesh is ready for training and
+inference.
 
 [rebuild]: PARTITIONING.md#rebuild-the-training-mesh
 [api]: ../../../docs/api/models/MezSolver.rst#partition-a-finite-element-mesh

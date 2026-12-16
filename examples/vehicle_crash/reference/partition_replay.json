@@ -3,7 +3,16 @@
   "inputs": {
     "base_mesh_sha256": "42efe17d1a988dbef4ab3f9abf4df9a74eecd6addb7148b201e960462c7d5862",
     "regularized_labels_sha256": "cfa98b448a7008340d90e851c0bb6325b1b8dae4a267586c9743482739d341e3",
-    "regularization": "Archived shape optimization output. The historical shape optimizer is unavailable."
+    "regularization": "Engineering-adjusted physical partition in regularized.npz. Exact vehicle replay starts from the base mesh and these labels or the verified parent mesh."
+  },
+  "engineering_adjustments": {
+    "comparison": "Historical automatic candidate (legacy) versus archived physical labels in solver node order",
+    "fields": ["node_ids", "node_region"],
+    "nodes": 1488757,
+    "physical_regions_before": 5617,
+    "physical_regions_after": 5617,
+    "changed_node_labels": 32427,
+    "changed_wall_or_reserved_labels": 0
   },
   "training_candidate": {
     "environment": {

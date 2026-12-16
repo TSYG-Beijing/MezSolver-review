@@ -177,12 +177,17 @@ pairs, shared-node constraints, neighborhood weights and static features.
 
 ### Reconstruct the partition
 
-The [partition guide](vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh)
-explains the response-based candidate, archived physical labels and
-whole-part merge. [Build the partition](preprocessing/build_partition.py)
-from the external inputs to reconstruct the region graph and optional
-encoder and element fields. Pass the verified mesh to the topology builder
-with `--mesh`.
+Training and inference use the published 5,055-region mesh directly.
+To [rebuild it](vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh),
+start with the verified parent mesh or the original base mesh and the
+archived engineering-adjusted labels in `regularized.npz`. These inputs
+are external. [build_partition.py](preprocessing/build_partition.py) checks
+their hashes and reconstructs the region graph and optional encoder and
+element fields. Pass the verified mesh to the topology builder with `--mesh`.
+
+For a new mesh, use the automatic labels directly or
+[adjust region boundaries](../../docs/api/models/MezSolver.rst#optional-engineering-adjustments)
+before merging parts. Both paths use the same `partition_mesh` function.
 
 ### Regenerate the graph from local FE data
 

@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Replay the training-response candidate before the archived shape refinement."""
+"""Replay the automatic vehicle partition before engineering adjustments."""
 
 import argparse
 import json
@@ -107,10 +107,11 @@ def _measure(data, parts, ids, xyz, edges, wall, config, formulation):
 def build_candidate(
     source: Path, data: Path, partition: Path, *, formulation: str = "legacy"
 ) -> np.ndarray:
-    """Verify a pre-refinement candidate against its own response and label digests.
+    """Verify an automatic candidate against its response and label digests.
 
     Keep the historical command reproducible. The relative formulation is an
-    independent sensitivity check and cannot replace the regularized labels.
+    independent sensitivity check. Exact vehicle replay uses the separate
+    engineering-adjusted labels or the verified parent mesh.
     """
     if formulation not in ("relative", "legacy"):
         raise ValueError("Expected relative or legacy stretch formulation")
@@ -185,7 +186,7 @@ def main():
     with args.output.open("xb") as stream:
         np.save(stream, labels, allow_pickle=False)
     print(
-        f"Verified {args.formulation} pre-refinement candidate with {labels.max() + 1:,} physical regions"
+        f"Verified {args.formulation} automatic candidate with {labels.max() + 1:,} physical regions"
     )
 
 

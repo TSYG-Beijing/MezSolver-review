@@ -7,7 +7,7 @@
 | Entry point | Purpose |
 | --- | --- |
 | [Model API and call sites](docs/api/models/MezSolver.rst) | [Runnable CPU example](docs/api/predict_partitioned_mesh.py) · Trace encoding, time prediction and nodal decoding |
-| [Mesh partition API](docs/api/models/MezSolver.rst#partition-a-finite-element-mesh) | [CPU example](docs/api/partition_mesh.py) · [Reconstruct the 5,055 training regions](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
+| [Mesh partition API](docs/api/models/MezSolver.rst#partition-a-finite-element-mesh) | [CPU example](docs/api/partition_mesh.py) · [Optional engineering adjustments](docs/api/models/MezSolver.rst#optional-engineering-adjustments) · [Reconstruct the 5,055 training regions](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
 | [Finite-element preprocessing](docs/api/models/MezSolver.rst#build-a-finite-element-graph-on-cpu) | [CPU example](docs/api/preprocess_partitioned_mesh.py) · [Rebuild the reference graph](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
 | [Vehicle training entry point](examples/vehicle_crash/training/run_all.py) | [Python launch and GPU selection](examples/vehicle_crash/training/README.md) · [Fetch or verify the static graph](examples/vehicle_crash/README.md#static-topology) · [Training code map](examples/vehicle_crash/training/README.md#find-the-training-code) · [Monitor progress](examples/vehicle_crash/training/README.md#monitor-and-verify) |
 | [Individual training stages](examples/vehicle_crash/training/README.md#run-one-stage-at-a-time) | [1. Spatial autoencoder](examples/vehicle_crash/training/train_stage_1.py) · [2. Temporal predictor](examples/vehicle_crash/training/train_stage_2.py) · [3. Residuals, joint tuning and geometry](examples/vehicle_crash/training/train_stage_3.py) · [YAML files](examples/vehicle_crash/training/config) |
@@ -17,7 +17,7 @@
 | [Shared models](physicsnemo/experimental/models/MezSolver/model.py) | Partitioned autoencoder, trajectory predictor and mesh correction network |
 | [Synthetic example](examples/structural_mechanics/MezSolver/README.md) | [Generate data](examples/structural_mechanics/MezSolver/generate_data.py) · [Train all three stages on CPU](examples/structural_mechanics/MezSolver/train.py) · [Evaluate](examples/structural_mechanics/MezSolver/evaluate.py) · [Export](examples/structural_mechanics/MezSolver/export.py) |
 | [Vehicle example](examples/vehicle_crash/README.md) | Prepare the 5,055-region mesh, external trajectories and topology |
-| [Mesh partitioning](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | Trace the 5,055 regions, replay the cabin merge and inspect the vehicle and wheel partitions |
+| [Mesh partitioning](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | [Compare the automatic and adjusted partitions](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#optional-engineering-adjustments), replay the cabin merge and inspect the vehicle and wheel partitions |
 | [Model record](examples/vehicle_crash/MezSolver_carcrash_test.json) | English checkpoint hashes, the original model digest and seven benchmark metrics |
 
 MezSolver in the figures and tables refers to the frozen `MezSolver_carcrash_test` reference. A full vehicle run is still needed to measure the accuracy of the revised training recipe.

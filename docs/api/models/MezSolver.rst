@@ -7,6 +7,8 @@ MezSolver encodes an observed displacement field into patch tokens and
 predicts nodal displacements at later times.
 
 * `Run the model API on CPU`_ with four nodes and random weights.
+* `Partition a finite-element mesh`_ automatically or apply
+  `optional engineering adjustments`_ before merging parts.
 * `Run the released vehicle forecast`_ with the trained weights and mesh.
 * `Trace the vehicle workflow`_ for the three training scripts and their YAML files.
 * `Trace the three-stage example`_ on synthetic data,
@@ -196,9 +198,9 @@ their original temporal implementation.
 Partition a finite-element mesh
 -------------------------------
 
-Use `partition_mesh.py`_ for a runnable CPU example. It creates a small
-strip with a boundary node, partitions it, merges a whole part and labels
-two elements. This example needs neither vehicle data nor PyMetis.
+Run `partition_mesh.py`_ on CPU to compare an automatic partition with a
+single boundary edit. Both paths merge a whole part and label the same
+two elements. The example runs without vehicle data or PyMetis.
 
 .. code-block:: bash
 
@@ -206,14 +208,18 @@ two elements. This example needs neither vehicle data nor PyMetis.
 
 Expected output::
 
-    Physical regions 5
-    Training cores 6
-    Owned nodes 13
-    Whole-part nodes 4
+    Automatic training cores 6
+    Automatic element regions [3, 1]
+    Adjusted training cores 6
+    Adjusted element regions [3, 2]
+
+Automatic partition
+~~~~~~~~~~~~~~~~~~~
 
 Start from node coordinates and distinct, undirected finite-element
 edges. Each row of ``edges`` contains two zero-based row offsets into
-``xyz``. Solver IDs and region numbers are separate namespaces.
+``xyz``. Pass the labels from ``adaptive_partition`` directly to
+``partition_mesh`` to run without a label file.
 
 .. code-block:: python
 
@@ -235,9 +241,10 @@ edges. Each row of ``edges`` contains two zero-based row offsets into
         xyz, edges, n_regions=6, owner=pid, wall=wall, reserved=band,
         config=AdaptiveConfig(method="tree"),
     )
+    reserved = np.unique(source[band >= 0])
     layout = partition_mesh(
         source, edges, part_ids=pid, whole_parts=[17],
-        reserved_regions=np.unique(source[band >= 0]),
+        reserved_regions=reserved,
         auxiliary_groups=np.where(wall, 9, -1),
     )
     elements = assign_element_regions(
@@ -246,6 +253,51 @@ edges. Each row of ``edges`` contains two zero-based row offsets into
         part_ids=[17, 23], part_regions=layout.part_regions,
     )
     rows = layout.core_indices[layout.core_ptr[0]:layout.core_ptr[1]]
+
+Optional engineering adjustments
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To follow a structural boundary, edit the physical labels before merging
+parts. In the strip above, move solver node 103 (row 3) into its neighbor's
+region within part 23. Both affected regions remain connected. The second
+element changes from a tied vote to a three-to-one majority. The first
+element stays in the merged part.
+
+Continue with the arrays above. The synthetic solver IDs start at 100.
+For a real mesh, use the original solver IDs in mesh row order.
+
+.. code-block:: python
+
+    node_ids = np.arange(100, 100 + len(xyz))
+    adjusted = source.copy()
+    adjusted[3] = source[2]
+    updated = partition_mesh(
+        adjusted, edges, part_ids=pid, whole_parts=[17],
+        reserved_regions=reserved,
+        auxiliary_groups=np.where(wall, 9, -1),
+    )
+    updated_elements = assign_element_regions(
+        [[0, 1, 7, 6], [2, 3, 9, 8]], adjusted,
+        region_map=updated.old_to_new,
+        part_ids=[17, 23], part_regions=updated.part_regions,
+    )
+    np.testing.assert_array_equal(elements, [3, 1])
+    np.testing.assert_array_equal(updated_elements, [3, 2])
+
+For edits in a separate tool, export the candidate with
+``np.savez_compressed("candidate.npz", node_ids=node_ids, node_region=source)``.
+Save the edited assignments to a new file with the same two fields.
+In `partition_mesh.py`_, replace the synthetic edit and temporary file
+with ``adjusted = read_adjusted_labels("adjusted.npz", node_ids, source, reserved)``.
+This helper belongs to the example.
+
+* Verify the solver IDs and row order against the mesh. Keep one integer
+  label per node and use ``-1`` only for auxiliary nodes.
+* For a boundary-only edit, keep the same set of IDs and preserve all
+  reserved memberships. Check connectivity and part boundaries for your
+  application. The generic merge permits disconnected whole parts.
+* Use the same edited vector for the core merge and the element vote.
+  Refresh any cached features or graph data that depend on the partition.
 
 Choose a partition strategy
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -702,14 +754,28 @@ can recompute activations with ``--checkpoint-encoder``. See the
 Reconstruct the vehicle partition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The `partition reconstruction guide`_ lists the external inputs, exact
-numeric environments and comparison options. `build_candidate.py`_ uses
-ten training snapshots to recover the historical pre-refinement cuts.
-Archived shape refinement separates those candidates from the reviewed
-physical labels. The optional generic smoothing passes do not reproduce
-that historical step.
+Training and inference can use the published 5,055-region mesh directly.
+The `partition reconstruction guide`_ lists the external inputs and
+numeric environments for exact replay. `build_candidate.py`_ uses ten
+training snapshots to reproduce the automatic 5,617-region candidate.
 
-Starting at the independent parent mesh, `build_partition.py`_ derives
+The vehicle example uses the engineering-adjusted physical assignments
+in ``regularized.npz``. The archive contains ``node_ids`` and ``node_region``
+in solver order. To rebuild the parent, pair it with the original base
+mesh and reference normals. The example checks the archive hash. For
+custom labels use `optional engineering adjustments`_ above.
+
+.. code-block:: bash
+
+    P=examples/vehicle_crash/preprocessing
+    python "$P/build_partition.py" --mesh /path/to/mesh_5617.npz \
+        --regularized /path/to/regularized.npz \
+        --normals /path/to/reference_normals.h5 --parent-only --output ./parent
+
+Use the resulting ``./parent/parent_mesh.npz`` or an existing verified
+5,663-region parent as ``--mesh`` below. For byte-level replay, switch to
+the merge environment in the `partition reconstruction guide`_ before
+running this second command. `build_partition.py`_ derives
 the whole-part merge from primary ownership and the ordered PID list.
 It reconstructs physical and training labels, element groups, the region
 graph and encoder features before loading the published arrays for
@@ -719,7 +785,7 @@ to the static graph builder.
 .. code-block:: bash
 
     P=examples/vehicle_crash/preprocessing
-    python "$P/build_partition.py" --mesh /path/to/mesh_5663.npz \
+    python "$P/build_partition.py" --mesh ./parent/parent_mesh.npz \
         --elements /path/to/shared_mesh.h5 --normals /path/to/reference_normals.h5 \
         --output ./repartitioned --strict-bytes
 

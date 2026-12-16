@@ -7,7 +7,7 @@
 | 入口 | 用途 |
 | --- | --- |
 | [模型 API 与实际调用位置](docs/api/models/MezSolver.rst) | [可运行的 CPU 示例](docs/api/predict_partitioned_mesh.py) · 从编码、时序预测到节点解码的调用路径 |
-| [有限元网格分区 API](docs/api/models/MezSolver.rst#partition-a-finite-element-mesh) | [CPU 运行示例](docs/api/partition_mesh.py) · [重建 5,055 个训练区域](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
+| [有限元网格分区 API](docs/api/models/MezSolver.rst#partition-a-finite-element-mesh) | [CPU 运行示例](docs/api/partition_mesh.py) · [可选的工程分区调整](docs/api/models/MezSolver.rst#optional-engineering-adjustments) · [重建 5,055 个训练区域](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
 | [有限元网格预处理](docs/api/models/MezSolver.rst#build-a-finite-element-graph-on-cpu) | [CPU 运行示例](docs/api/preprocess_partitioned_mesh.py) · [从本地有限元数据重建整车拓扑图](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
 | [整车训练入口](examples/vehicle_crash/training/run_all.py) | [Python 启动与卡数设置](examples/vehicle_crash/training/README.md) · [下载或校验静态图](examples/vehicle_crash/README.md#static-topology) · [训练代码索引](examples/vehicle_crash/training/README.md#find-the-training-code) · [查看进度](examples/vehicle_crash/training/README.md#monitor-and-verify) |
 | [分阶段训练](examples/vehicle_crash/training/README.md#run-one-stage-at-a-time) | [1. 空间自编码器](examples/vehicle_crash/training/train_stage_1.py) · [2. 时序演化器](examples/vehicle_crash/training/train_stage_2.py) · [3. 残差训练、联合微调和几何修正](examples/vehicle_crash/training/train_stage_3.py) · [三阶段配置](examples/vehicle_crash/training/config) |
@@ -17,7 +17,7 @@
 | [共享模型](physicsnemo/experimental/models/MezSolver/model.py) | 分区自编码器、时序预测器和网格修正网络 |
 | [合成数据示例](examples/structural_mechanics/MezSolver/README.md) | [生成数据](examples/structural_mechanics/MezSolver/generate_data.py) · [CPU 三阶段训练](examples/structural_mechanics/MezSolver/train.py) · [评估](examples/structural_mechanics/MezSolver/evaluate.py) · [导出](examples/structural_mechanics/MezSolver/export.py) |
 | [整车训练](examples/vehicle_crash/README.md) | 准备 5,055 个网格分区、外部响应数据和静态拓扑 |
-| [网格分区原理与可视化](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | 追溯 5,055 区网格的生成过程，复核座舱合并，查看整车、座舱和车轮分区 |
+| [网格分区原理与可视化](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | [对比自动分区与工程调整后的分区](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#optional-engineering-adjustments)，复核座舱合并，查看整车、座舱和车轮分区 |
 | [基准模型记录](examples/vehicle_crash/MezSolver_carcrash_test.json) | 核对英文版与原版的模型摘要及七项测试指标 |
 
 下文的 MezSolver 指已冻结的 `MezSolver_carcrash_test` 最佳模型。表格与图像保留了该模型的实测结果。新训练脚本的整车精度需在另一次完整训练后独立评估。

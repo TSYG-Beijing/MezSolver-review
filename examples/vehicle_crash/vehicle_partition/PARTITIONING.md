@@ -15,6 +15,38 @@ The view hides the barrier. Colors repeat across regions. Each triangle takes
 the region of its source shell element. Node counts throughout this document
 include nodes belonging to solids and beams as well.
 
+## Optional engineering adjustments
+
+For a new mesh, pass the labels from `adaptive_partition` directly to
+`partition_mesh` or edit the boundaries first. For example, an engineer
+can move a boundary to follow a flange while preserving a wheel band.
+The [CPU example][demo] runs both paths on the same mesh. The
+[API guide][adjust] shows how to check the solver node order, import the
+edited labels and update element assignments.
+
+The vehicle example uses **engineering-adjusted labels**. The archived
+`regularized.npz` stores the result of that step. It records the final
+choice of physical boundaries before the cabin merge, without an edit
+history identifying which changes were manual or tool-assisted.
+
+| Stage | Result for this vehicle |
+| --- | --- |
+| Automatic partition | The historical response-weighted cut produced 5,617 physical regions, including 24 wheel bands. |
+| Engineering adjustments | The region count stayed at 5,617. In solver order, 32,427 of 1,488,757 node labels (2.18%) differ from the historical candidate. Wheel bands and the barrier mask are unchanged. |
+| Barrier grouping | Assigning the 86 barrier nodes to 46 groups produced a parent mesh with 5,663 regions. |
+| Whole-part merge | Replacing 896 cabin regions with 288 whole parts left 5,009 physical regions and 46 barrier groups, for 5,055 training regions. |
+
+Keep the two integer vectors in the same solver order. `node_ids[i]`
+identifies the solver node. `node_region[i]` gives its physical region
+(0–5616 in this archive) or −1 for a barrier node. The training mesh
+assigns separate nonnegative core IDs to the barrier nodes.
+
+**Using the published mesh** requires no manual editing or external
+partition inputs. For **exact reconstruction**, start from the verified
+parent, or supply the original base mesh and the archived adjusted labels.
+The vehicle CLI checks the input hashes. Use the [generic API][api] for
+your own partition files.
+
 ## Rebuild the training mesh
 
 Install the MezSolver model and see the [partition API][api] or run its
@@ -44,18 +76,16 @@ early partition experiment from the production mesh.
 | Check | Result |
 | --- | --- |
 | Uniform translation on the full vehicle | Zero response at all 1,488,757 nodes |
-| Historical response and pre-refinement labels | Zero differences against both original arrays |
+| Historical response and automatic labels | Zero differences against both original arrays |
 | Relative versus historical candidate | 276,266 node label IDs differ. The cut status changes on 62,664 physical edges. |
 | Rebuilt parent | All 33 arrays and the compressed archive match |
 | Final 5,055-region mesh | All 33 arrays, 1,488,757 node assignments and 1,519,684 element labels match |
 | Downstream topology | Both graph files and all 14 arrays match |
 
-The two 5,617-region candidates are sensitive to small changes in response.
-Neither candidate is the final set of regularized labels. The historical
-shape optimizer was unavailable. To reproduce the production mesh, use the
-independently archived `regularized.npz` or the verified 5,663-region parent
-in the procedures below. The final merge never reads the released 5,055
-assignments as an input.
+The 276,266 differences measure sensitivity to the stretch calculation
+**before** engineering adjustments. The 32,427 differences above compare
+the historical candidate with the adjusted labels. The final merge
+derives the training assignments independently of the released mesh.
 
 ### Rebuild from the independent parent
 
@@ -115,14 +145,15 @@ validation panels unchanged.
 
 ### Rebuild the parent from the archived physical labels
 
-The original shape optimizer was unavailable. The earlier base mesh and
-verified `regularized.npz` provide an independent starting point after
-that step. The regularized file contains solver IDs and physical labels.
-It contains no final cabin assignments. To reconstruct only the final
-ownership and solver labels, run the first command below. Use the second
-to build the original parent cache including all its geometric features.
+Use this route if you have the earlier base mesh and `regularized.npz`.
+The `--regularized` option checks the archived SHA-256 in
+[candidate_config.json](candidate_config.json), the solver node order and
+the barrier mask. The first command reconstructs the final ownership and
+solver labels directly. The second builds the full parent cache including
+its geometric features for the subsequent merge.
 
 ```bash
+P=examples/vehicle_crash/preprocessing
 python "$P/build_partition.py" --mesh /path/to/mesh_5617.npz \
     --regularized /path/to/regularized.npz --elements /path/to/shared_mesh.h5 \
     --output ./from_labels --compare
@@ -153,6 +184,7 @@ specified in that manifest. The reference CPU run used Python 3.11,
 NumPy 2.3.2, h5py 3.16.0 and PyMetis 2025.2.2.
 
 ```bash
+P=examples/vehicle_crash/preprocessing
 python "$P/build_candidate.py" --source /path/to/source \
     --data /path/to/training_hdf5 --formulation legacy --output ./candidate.npy
 python "$P/build_candidate.py" --source /path/to/source \
@@ -161,18 +193,16 @@ python "$P/build_candidate.py" --source /path/to/source \
 
 For historical reproduction, the vehicle CLI defaults to `legacy`.
 Use `relative` for the precision experiment. Each mode checks separate
-response and candidate SHA-256 values before writing any labels. Neither
-command runs shape regularization. Install the
+response and candidate SHA-256 values before writing any labels. Install the
 [optional METIS backend](../../../docs/optional-dependencies.md) first.
 
-The historical response and pre-refinement labels matched all
-1,488,757 original rows. This candidate differs from the archived
-regularized labels at 32,427 rows. The generic smoothing option is
-available for new meshes. It does not replace the missing historical
-optimizer. The two commands above for parent reconstruction require
-the archived regularized labels.
+Both commands stop at the automatic partition and write a single
+`.npy` vector. Use that vector to study the cuts. Exact replay from
+the base mesh uses the separate two-array `regularized.npz` archive.
+The generic smoothing option is available for new meshes.
 
 [api]: ../../../docs/api/models/MezSolver.rst#partition-a-finite-element-mesh
+[adjust]: ../../../docs/api/models/MezSolver.rst#optional-engineering-adjustments
 [demo]: ../../../docs/api/partition_mesh.py
 
 ## Check the published catalog
@@ -220,16 +250,17 @@ recorded part assignments and checked against the original result.
 | R02 `build_partition.py` | `6da658e4042b` | Edge stretch and local rotation measurements |
 | R02 `adaptive/build_partition.py` | `d13fc369ba80` | Connected components within topology owners and response-dependent budgets |
 | R02 `intensity_scaled/build_intensity_partition.py` | `4b66153305f5` | Spacing correction and weighted, contiguous METIS cuts |
-| `regularized.npz` | `cfa98b448a70` | Regularized node labels and solver IDs used for comparison |
-| R03 `data_tools/prepare_manifest.py` | `795e2b2e3908` | Validate the regularized assignment and append the barrier regions |
+| `regularized.npz` | `cfa98b448a70` | Engineering-adjusted physical labels and solver IDs used to reconstruct the parent |
+| R03 `data_tools/prepare_manifest.py` | `795e2b2e3908` | Validate the adjusted assignment and append the barrier regions |
 | R03 `mesh_5663.npz` | `b886dd2bae7d` | Direct parent used by the R07 mesh link |
 | R08 `whole_parts_5055.zip` | `c9c0aaf3df1a` | December archive with the PID catalog, old-to-new map and solver labels |
 | R08 `asset_build.json` | `f63a669cb5ed` | Parent and child mesh digests, graph sizes and membership counts |
 
-The source for the final shape regularization and the original December
-merge program could not be located. The original integer labels, mapping
-and two mesh files establish the exact result of both stages. The later
-residual decoder groups consume this partition during training.
+The historical shape optimizer and December merge scripts have not been
+located. Tracing their source is a separate provenance task. The archived
+adjusted labels, mapping and mesh files allow independent verification
+of the current reconstruction. The residual decoder groups consume the
+resulting partition during training.
 
 ## How the parent regions were built
 
@@ -258,8 +289,7 @@ The historical scripts document how the candidate partition was built.
    normalized intensities on either side diverge, so a cut is less costly
    across a sharp change in deformation.
 
-The intensity-based candidate differs from the regularized result at 32,427
-node rows. The archived regularized labels agree at every row with the parent
+The archived adjusted labels agree at every row with the parent
 after setting barrier rows to −1. The raw physical label array has SHA-256
 prefix `6db5559899dd`. The parent builder takes the original barrier group IDs
 in ascending order and assigns them consecutive IDs starting at 5617. This

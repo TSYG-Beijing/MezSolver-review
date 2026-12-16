@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Rebuild training regions from an independent parent or regularized mesh."""
+"""Rebuild the reference vehicle partition from a verified parent or adjusted labels."""
 
 from __future__ import annotations
 
@@ -49,13 +49,13 @@ def _verify_source(path, expected):
 
 
 def _physical_labels(mesh, regularized):
-    """Use the historical physical labels, keeping barrier groups separate."""
+    """Read the engineering-adjusted physical labels in solver node order."""
     if regularized is None:
         labels = np.where(mesh["wall"], -1, mesh["node_patch"])
     else:
         with np.load(regularized, allow_pickle=False) as partition:
             if not np.array_equal(partition["node_ids"], mesh["node_ids"]):
-                raise ValueError("Regularized labels use a different solver node order")
+                raise ValueError("Adjusted labels use a different solver node order")
             labels = partition["node_region"]
     if not np.array_equal(labels < 0, mesh["wall"]):
         raise ValueError("Physical partition and barrier mask disagree")
@@ -334,10 +334,12 @@ def main():
         "--mesh",
         type=Path,
         required=True,
-        help="Parent mesh, or base mesh with --regularized",
+        help="Verified parent mesh, or the original base mesh with --regularized",
     )
     cli.add_argument(
-        "--regularized", type=Path, help="Historical regularized physical labels"
+        "--regularized",
+        type=Path,
+        help="Archived engineering-adjusted regularized.npz (SHA-256 checked)",
     )
     cli.add_argument(
         "--elements", type=Path, help="Solver shared_mesh.h5 for element labels"
