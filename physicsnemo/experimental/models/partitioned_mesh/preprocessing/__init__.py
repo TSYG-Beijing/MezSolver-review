@@ -16,17 +16,28 @@
 
 """Finite-element preprocessing for static partitioned mesh graphs."""
 
+from .adaptive import AdaptiveConfig, adaptive_partition, nodal_stretch
 from .connectivity import edge_csr
+from .element_labels import assign_element_regions
 from .faces import build_face_adjacency
 from .io import MeshTopology, load_mesh_topology
+from .partition import MeshPartition, partition_mesh
+from .partition_features import rebuild_partition_features
 from .topology import TopologyConfig, TopologyGroup, build_mesh_topology
 
 __all__ = [
+    "AdaptiveConfig",
+    "MeshPartition",
     "MeshTopology",
     "TopologyConfig",
     "TopologyGroup",
+    "adaptive_partition",
+    "assign_element_regions",
     "build_face_adjacency",
     "build_mesh_topology",
     "edge_csr",
     "load_mesh_topology",
+    "nodal_stretch",
+    "partition_mesh",
+    "rebuild_partition_features",
 ]

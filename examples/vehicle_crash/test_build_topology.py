@@ -79,7 +79,12 @@ def source(tmp_path, monkeypatch):
 def test_two_entry_points(source, monkeypatch):
     """Rebuilding hinges and reading cached hinges must produce identical bytes."""
     monkeypatch.setattr(recipe, "verify_topology", load_mesh_topology)
-    raw = recipe.rebuild(source, source / "raw", surface=source / "surface.npz")
+    rebuilt = source / "rebuilt.npz"
+    (source / "mesh.npz").rename(rebuilt)
+    raw = recipe.rebuild(
+        source, source / "raw", surface=source / "surface.npz", mesh_path=rebuilt
+    )
+    rebuilt.rename(source / "mesh.npz")
     cached = recipe.rebuild(source, source / "cached", faces=source / "faces.npz")
     for name in ("graph.npz", "graph.json"):
         assert (raw / name).read_bytes() == (cached / name).read_bytes()

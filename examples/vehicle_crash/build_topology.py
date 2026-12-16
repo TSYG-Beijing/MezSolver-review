@@ -85,6 +85,7 @@ def rebuild(
     *,
     surface: Path | None = None,
     faces: Path | None = None,
+    mesh_path: Path | None = None,
 ) -> Path:
     """Publish a fresh graph directory only after verifying both release hashes."""
     if (surface is None) == (faces is None):
@@ -93,7 +94,7 @@ def rebuild(
         raise FileExistsError(f"Choose a new graph directory: {output}")
     settings = json.loads((HERE / "topology_config.json").read_bytes())
     manifest = json.loads((partition / "manifest.json").read_bytes())
-    path = partition / manifest["mesh_cache"]
+    path = mesh_path if mesh_path is not None else partition / manifest["mesh_cache"]
     digest = file_sha256(path)
     if digest != MESH_SHA256 or digest != manifest["mesh_sha256"]:
         raise ValueError("Partition mesh SHA-256 does not match the vehicle recipe")
@@ -133,6 +134,11 @@ def main():
     """Parse the two mutually exclusive sources for exact vehicle replay."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--partition", type=Path, default=HERE / "vehicle_partition")
+    parser.add_argument(
+        "--mesh",
+        type=Path,
+        help="Use a rebuilt partition with the published mesh digest",
+    )
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument(
         "--surface",
@@ -150,7 +156,11 @@ def main():
     )
     args = parser.parse_args()
     result = rebuild(
-        args.partition, args.output, surface=args.surface, faces=args.faces
+        args.partition,
+        args.output,
+        surface=args.surface,
+        faces=args.faces,
+        mesh_path=args.mesh,
     )
     print(f"Verified both graph files against the published SHA-256 values in {result}")
 

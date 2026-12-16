@@ -1,0 +1,28 @@
+{
+  "frames": [3, 6, 9, 12, 15, 18, 21, 24, 27, 30],
+  "min_length": 0.1,
+  "base_mesh_sha256": "42efe17d1a988dbef4ab3f9abf4df9a74eecd6addb7148b201e960462c7d5862",
+  "map_sha256": "d00b009ebd64e5df6ccc196cca521af14213c236e06d8b8d531f1ae1943dfe07",
+  "regularized_sha256": "cfa98b448a7008340d90e851c0bb6325b1b8dae4a267586c9743482739d341e3",
+  "partition": {
+    "method": "metis",
+    "seed": 116,
+    "max_size": 16000,
+    "min_size": 56,
+    "max_spacing": 30.0,
+    "quantile": 0.98,
+    "gain": 320.0,
+    "power": 2.3,
+    "neighbor_mix": 0.25,
+    "spacing_min": 0.35,
+    "spacing_max": 2.5,
+    "edge_gain": 80.0,
+    "contrast_scale": 0.18,
+    "vertex_scale": 16.0,
+    "metis_cuts": 3,
+    "metis_iterations": 20,
+    "metis_ufactor": 60
+  },
+  "response_sha256": "e60127866f28b475e378d8cafd26db76ed8047744c8aa35aa70c8e827d19b42f",
+  "candidate_sha256": "e6a5181151d2cb9885ba743bdd3e5257dc088d818d45f7fa5ce8aa4405af7ed9"
+}

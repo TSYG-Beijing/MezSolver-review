@@ -36,35 +36,44 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def rebuild(parts):
-    """Map parent IDs using only the whole-part catalog and fixed region ranges."""
-    require(
-        len(parts) == len({p["pid"] for p in parts}) == 288,
-        "Expected 288 distinct cabin parts",
+def rebuild(parts, details=None):
+    """Check the published part catalog without a parent mesh or installed model."""
+    if details is None:
+        details = json.loads(Path(__file__).with_name("manifest.json").read_bytes())[
+            "partition"
+        ]
+    rings = np.asarray(
+        [r for band in details["parent_ring_ids_by_wheel"].values() for r in band]
     )
-    mapping = np.full(5663, -1, dtype="<i4")
-    # The catalog records the actual IDs. Translated location names cannot define their order.
-    for target, part in enumerate(sorted(parts, key=lambda p: p["region_id"]), 4697):
+    barriers = details["auxiliary_wall_groups"]
+    physical = details["physical_regions"]
+    parent_count = int(rings.max()) + 1
+    start = physical - len(rings) - len(parts)
+    require(
+        len(parts) == len({p["pid"] for p in parts}) > 0,
+        "Expected unique whole-part PIDs",
+    )
+    mapping = np.full(parent_count + barriers, -1, dtype="<i4")
+    mapping[rings] = np.arange(physical - len(rings), physical)
+    mapping[parent_count:] = physical + np.arange(barriers)
+    for target, part in enumerate(sorted(parts, key=lambda p: p["region_id"]), start):
         old = np.asarray(part["old_region_ids"])
-        require(part["region_id"] == target, "Cabin IDs must span 4697 through 4984")
+        require(part["region_id"] == target, "Unexpected whole-part region order")
         require(
             old.ndim == 1
             and old.size
             and old.dtype.kind in "iu"
-            and np.all((0 <= old) & (old < 5593)),
-            f"Invalid parent IDs for cabin region {target}",
+            and np.all((0 <= old) & (old < parent_count)),
+            "Invalid parent IDs",
         )
         require(
             len(np.unique(old)) == old.size and np.all(mapping[old] == -1),
-            f"Duplicate parent assignment for cabin region {target}",
+            "Duplicate parent assignment",
         )
         mapping[old] = target
-    # Compact the retained cores in parent order, then append wheel rings and barriers.
-    retained = np.flatnonzero(mapping[:5593] < 0)
-    require(retained.size == 4697, "Expected 896 cabin parent regions")
-    mapping[retained] = np.arange(4697)
-    mapping[5593:5617] = np.arange(4985, 5009)
-    mapping[5617:] = np.arange(5009, 5055)
+    retained = np.flatnonzero(mapping < 0)
+    require(retained.size == start, "Wrong whole-part membership count")
+    mapping[retained] = np.arange(start)
     return mapping
 
 
@@ -75,7 +84,9 @@ def replay(root, parent=None):
     parts = json.loads((root / info["whole_parts"]).read_text(encoding="utf-8"))[
         "parts"
     ]
-    mapping = rebuild(parts)
+    mapping = rebuild(parts, info)
+    count = info["node_training_regions"]
+    physical_count = info["physical_regions"]
     checks = json.loads((root / "checksums.json").read_text(encoding="utf-8"))
     assets = root / "assets"
     for name, expected in checks.items():
@@ -105,16 +116,16 @@ def replay(root, parent=None):
         "Wrong node counts",
     )
     require(
-        manifest["patches"] == info["node_training_regions"] == 5055,
+        manifest["patches"] == count == physical_count + info["auxiliary_wall_groups"],
         "Wrong region count",
     )
     require(ptr[0] == 0 and ptr[-1] == len(ids), "Invalid core offsets")
     np.testing.assert_array_equal(np.diff(ptr), np.bincount(mapping, weights=sizes))
     np.testing.assert_array_equal(np.sort(rows), np.arange(len(ids)))
     np.testing.assert_array_equal(
-        owners[rows], np.repeat(np.arange(5055), np.diff(ptr))
+        owners[rows], np.repeat(np.arange(count), np.diff(ptr))
     )
-    np.testing.assert_array_equal(wall, owners >= 5009)
+    np.testing.assert_array_equal(wall, owners >= physical_count)
     require(
         all(
             ptr[p["region_id"] + 1] - ptr[p["region_id"]] == p["node_count"]
@@ -123,7 +134,9 @@ def replay(root, parent=None):
         "Cabin node counts differ from the catalog",
     )
     training = np.load(root / info["training_region_ids"], allow_pickle=False)
-    np.testing.assert_array_equal(training, np.r_[np.arange(5009), np.full(46, -1)])
+    np.testing.assert_array_equal(
+        training, np.r_[np.arange(physical_count), np.full(count - physical_count, -1)]
+    )
     with np.load(assets / "solver_region_labels.npz", allow_pickle=False) as labels:
         physical = labels["node_region"]
     np.testing.assert_array_equal(physical, training[owners])
@@ -145,10 +158,10 @@ def replay(root, parent=None):
         np.testing.assert_array_equal(mapping[old], owners)
         print(f"Parent mesh verified for all {len(ids):,} nodes.")
     print(
-        f"Verified {len(checks)} assets and {len(ids):,} nodes in 5,009 physical and 46 barrier regions."
+        f"Verified {len(checks)} assets and {len(ids):,} nodes in {physical_count:,} physical and {count - physical_count:,} barrier regions."
     )
     print(
-        "Rebuilt 5,055 regions from 5,663 by merging 896 cabin regions into 288 parts."
+        f"Rebuilt {count:,} regions from {len(mapping):,} with {len(parts)} whole parts."
     )
     return mapping
 

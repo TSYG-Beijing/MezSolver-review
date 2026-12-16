@@ -7,6 +7,7 @@
 | Entry point | Purpose |
 | --- | --- |
 | [Model API and call sites](docs/api/models/partitioned_mesh.rst) | [Runnable CPU example](docs/api/predict_partitioned_mesh.py) · Trace encoding, time prediction and nodal decoding |
+| [Mesh partition API](docs/api/models/partitioned_mesh.rst#partition-a-finite-element-mesh) | [CPU example](docs/api/partition_mesh.py) · [Reconstruct the 5,055 training regions](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
 | [Finite-element preprocessing](docs/api/models/partitioned_mesh.rst#build-a-finite-element-graph-on-cpu) | [CPU example](docs/api/preprocess_partitioned_mesh.py) · [Rebuild the reference graph](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
 | [Vehicle training entry point](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.py) | [Python launch and GPU selection](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md) · [Fetch or verify the static graph](examples/vehicle_crash/README.md#static-topology) |
 | [Download weights and inference code](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip) | 1.11 GB ZIP with five checkpoints, the mesh, topology and a 46.7 km/h sample · [Run the example](examples/vehicle_crash/README.md#run-the-released-model) |

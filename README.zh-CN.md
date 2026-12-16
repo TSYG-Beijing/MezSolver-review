@@ -7,6 +7,7 @@
 | 入口 | 用途 |
 | --- | --- |
 | [模型 API 与实际调用位置](docs/api/models/partitioned_mesh.rst) | [可运行的 CPU 示例](docs/api/predict_partitioned_mesh.py) · 从编码、时序预测到节点解码的调用路径 |
+| [有限元网格分区 API](docs/api/models/partitioned_mesh.rst#partition-a-finite-element-mesh) | [CPU 运行示例](docs/api/partition_mesh.py) · [重建 5,055 个训练区域](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
 | [有限元网格预处理](docs/api/models/partitioned_mesh.rst#build-a-finite-element-graph-on-cpu) | [CPU 运行示例](docs/api/preprocess_partitioned_mesh.py) · [从本地有限元数据重建整车拓扑图](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
 | [整车训练入口](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.py) | [Python 启动与卡数设置](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md) · [下载或校验静态图](examples/vehicle_crash/README.md#static-topology) |
 | [下载英文权重与推理包](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip) | 1.11 GB，包含五个权重文件、网格、拓扑和 46.7 km/h 初始帧样例 · [推理说明](examples/vehicle_crash/README.md#run-the-released-model) |

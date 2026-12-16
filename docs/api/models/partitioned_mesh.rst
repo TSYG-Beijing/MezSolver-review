@@ -56,6 +56,106 @@ shows the calls below for two patches with eight latent channels each.
    call ``one_step(...)`` with both states and pass the result to
    ``spatial.decode(graph, next_state)``.
 
+Partition a finite-element mesh
+-------------------------------
+
+Use `partition_mesh.py`_ for a runnable CPU example. It creates a small
+strip with a boundary node, partitions it, merges a whole part and labels
+two elements. This example needs neither vehicle data nor PyMetis.
+
+.. code-block:: bash
+
+    python docs/api/partition_mesh.py
+
+Expected output::
+
+    Physical regions 5
+    Training cores 6
+    Owned nodes 13
+    Whole-part nodes 4
+
+Start from node coordinates and distinct, undirected finite-element
+edges. Each row of ``edges`` contains two zero-based row offsets into
+``xyz``. Solver IDs and region numbers are separate namespaces.
+
+.. code-block:: python
+
+    import numpy as np
+    from physicsnemo.experimental.models.partitioned_mesh.preprocessing import (
+        AdaptiveConfig, adaptive_partition, assign_element_regions, partition_mesh,
+    )
+
+    xyz = np.array([[x, y, 0] for y in range(2) for x in range(6)] + [[6, 0, 0]])
+    edges = np.array(
+        [(i, i + 1) for i in range(12) if i % 6 != 5]
+        + [(i, i + 6) for i in range(6)]
+    )
+    wall = xyz[:, 0] == 6
+    pid = np.where(xyz[:, 0] < 2, 17, 23)
+    pid[wall] = -1
+    band = np.where(xyz[:, 0] == 5, 42, -1)
+    source = adaptive_partition(
+        xyz, edges, n_regions=6, owner=pid, wall=wall, reserved=band,
+        config=AdaptiveConfig(method="tree"),
+    )
+    layout = partition_mesh(
+        source, edges, part_ids=pid, whole_parts=[17],
+        reserved_regions=np.unique(source[band >= 0]),
+        auxiliary_groups=np.where(wall, 9, -1),
+    )
+    elements = assign_element_regions(
+        [[0, 1, 7, 6], [2, 3, 9, 8]], source,
+        region_map=layout.old_to_new,
+        part_ids=[17, 23], part_regions=layout.part_regions,
+    )
+    rows = layout.core_indices[layout.core_ptr[0]:layout.core_ptr[1]]
+
+Choose a partition strategy
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. **Create candidate regions.** ``adaptive_partition`` in `adaptive.py`_
+   separates topology owners, finds connected components and distributes
+   a physical region budget by mesh spacing and optional response weights.
+   The default tree backend uses NumPy. Select ``method="metis"`` with
+   PyMetis for weighted cuts. Supply ``reserved`` to keep prescribed bands
+   intact. Each band counts toward the budget. Wall nodes get -1.
+2. **Optionally use a training trajectory.** Compute
+   ``response = nodal_stretch(xyz, edges, displacement, valid=mask)``
+   with displacements of shape (T, N, 3) and a boolean (T, N) mask.
+   Pass ``response=response`` to the candidate builder. Exclude invalid
+   and deleted nodes. Use training data only. Omit this step for a
+   geometry-only partition.
+3. **Assign a unique core.** ``partition_mesh`` in `partition.py`_ accepts
+   either these labels or an existing partition. Each selected PID must
+   cover complete parent cores. Use a compatible ``owner`` during the cut.
+   The output order is ordinary cores, whole parts in the supplied order,
+   reserved cores, then auxiliary groups. Merges change the final count.
+4. **Label elements.** ``assign_element_regions`` in `element_labels.py`_
+   votes over distinct physical corners in the source partition, resolves
+   ties by smallest label, remaps the result and applies whole-part PID
+   overrides. The example uses contiguous source labels. For sparse labels,
+   first map physical IDs to their row offsets in ``layout.parent_ids``.
+5. **Refresh an existing encoder cache.** ``rebuild_partition_features``
+   in `partition_features.py`_ takes the parent mesh, ``layout.node_patch``,
+   ``layout.core_ptr``, ``layout.core_indices``, per-node ``normal_areas``
+   and ``min_coherence``. It recomputes local principal axes and surface
+   moments while retaining the coordinate frames of unchanged cores.
+
+Inspect the result
+~~~~~~~~~~~~~~~~~~
+
+``layout.mesh_fields()`` returns five NumPy arrays in training order.
+``node_patch`` indexes the unique core of every node. ``core_ptr`` and
+``core_indices`` give the nodes in each core. ``region_ptr`` and
+``region_neighbors`` give the directed adjacency of the collapsed graph.
+``layout.node_region`` marks auxiliary nodes with -1. Save the five fields
+with ``np.savez_compressed("partition.npz", **layout.mesh_fields())``.
+
+Keep core ownership separate from multi-region geometry membership.
+``topology_ptr`` and ``topology_indices`` in the static graph example can
+describe both sides of a shared interface even though ``node_patch``
+contains only one ID per node.
+
 Build a finite-element graph on CPU
 -----------------------------------
 
@@ -270,6 +370,11 @@ Further API details
     at selected nodes and do not capture sliding surface contact.
 
 .. _installation instructions: ../../../examples/structural_mechanics/partitioned_mesh_displacement/README.md#run-all-three-stages-on-cpu
+.. _partition_mesh.py: ../partition_mesh.py
+.. _adaptive.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/adaptive.py
+.. _partition.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/partition.py
+.. _element_labels.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/element_labels.py
+.. _partition_features.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/partition_features.py
 .. _preprocessing package: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/__init__.py
 .. _preprocess_partitioned_mesh.py: ../preprocess_partitioned_mesh.py
 .. _faces.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/faces.py
@@ -313,6 +418,34 @@ The vehicle example shares the model API and has its own training sequence.
    constructs ``TemporalPredictor`` in ``new_dynamics()``. See
    ``Forecast.forward()`` in `temporal11.py`_ for the temporal call and
    `inference1214.py`_ for the selected ensemble's prediction path.
+
+Reconstruct the vehicle partition
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The `partition reconstruction guide`_ lists the external inputs, exact
+numeric environments and comparison options. `build_candidate.py`_ uses
+ten training snapshots to recover the historical pre-refinement cuts.
+Archived shape refinement separates those candidates from the reviewed
+physical labels. The optional generic smoothing passes do not reproduce
+that historical step.
+
+Starting at the independent parent mesh, `build_partition.py`_ derives
+the whole-part merge from primary ownership and the ordered PID list.
+It reconstructs physical and training labels, element groups, the region
+graph and encoder features before loading the published arrays for
+comparison. The training cache and reference surface are separate inputs
+to the static graph builder.
+
+.. code-block:: bash
+
+    P=examples/vehicle_crash/vehicle_partition
+    python "$P/build_partition.py" --mesh /path/to/mesh_5663.npz \
+        --elements /path/to/shared_mesh.h5 --normals /path/to/reference_normals.h5 \
+        --output ./repartitioned --strict-bytes
+
+.. _partition reconstruction guide: ../../../examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh
+.. _build_candidate.py: ../../../examples/vehicle_crash/vehicle_partition/build_candidate.py
+.. _build_partition.py: ../../../examples/vehicle_crash/vehicle_partition/build_partition.py
 
 Rebuild the vehicle graph offline
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

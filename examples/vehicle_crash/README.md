@@ -145,6 +145,16 @@ vehicle's precomputed reference graph. It contains 1,488,757 nodes,
 neighborhood weights and static features. The JSON file stores identity
 checks and graph statistics.
 
+### Reconstruct the partition
+
+The [partition guide][rebuild] covers the response-based candidate,
+the archived physical labels and the whole-part merge. The independent
+[builder](vehicle_partition/build_partition.py) reconstructs the region
+graph and optional encoder and element fields. Supply its byte-identical
+mesh to the topology builder using the optional `--mesh` argument.
+
+[rebuild]: vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh
+
 ### Regenerate the graph from local FE data
 
 Use the [model preprocessing API][preprocess] for a new mesh. The

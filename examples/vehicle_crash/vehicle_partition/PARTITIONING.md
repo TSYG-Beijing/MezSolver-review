@@ -15,7 +15,125 @@ The view hides the barrier. Colors repeat across regions. Each triangle takes
 the region of its source shell element. Node counts throughout this document
 include nodes belonging to solids and beams as well.
 
-## Reproduce the final merge
+## Rebuild the training mesh
+
+Install the model package and see the [partition API][api] or run its
+[small CPU example][demo] first. The new model API works on other
+finite-element meshes. The commands below check the reference vehicle.
+All historical inputs in these commands are external. They are not
+included in this code update.
+
+### Rebuild from the independent parent
+
+[build_partition.py](build_partition.py) derives the whole-part membership
+from primary topology owners, the topology-to-PID table and **only the
+ordered PIDs** in the cabin catalog. It never uses the catalog's target
+IDs, old region lists, saved node counts or the published overlap map to
+assign nodes. The original wheel bands remain distinct. Auxiliary groups
+use their ascending original IDs. The assignment hashes are checked on
+every run. Output directories must be new.
+
+```bash
+P=examples/vehicle_crash/vehicle_partition
+python "$P/build_partition.py" --mesh /path/to/mesh_5663.npz \
+    --elements /path/to/shared_mesh.h5 \
+    --normals /path/to/reference_normals.h5 \
+    --output ./repartitioned --strict-bytes
+```
+
+| Input | Purpose |
+| --- | --- |
+| `--mesh` | Parent geometry, edge CSR, independent ownership, wall mask and encoder features |
+| `--elements` | Optional solver `nodes/ids` and `elements/{shell,solid,beam}` containing `node_indexes` and `part_ids` |
+| `--normals` | Optional reference surface areas, solver IDs, topology owners and direction coherence threshold |
+| `--compare` | Check array order, shapes, dtypes and values against the local release after reconstruction |
+| `--strict-bytes` | Include the array comparison and require matching archive bytes |
+
+Install `h5py` for the optional HDF5 inputs. Omit `--normals` to write
+`partition.npz` with the five ownership and adjacency fields and the
+physical node labels. The complete feature cache requires the original
+surface areas. Omit `--elements` to skip solver element labels. Both
+modes write the training IDs, parent overlap counts and old-to-new map.
+
+Vote on each element's distinct corner nodes **before** collapsing
+parent labels. Apply the PID override last. Voting directly on final
+node labels misassigns 16 beams in this vehicle. Across primary and
+auxiliary groups, regeneration matched all 1,488,757 node rows and all
+1,519,684 shell, solid and beam rows.
+
+The full reference run reproduced all 33 mesh fields and byte-identical
+`mesh_5055.npz`, `solver_region_labels.npz`, `parent_core_overlaps.npz`,
+`training_region_ids.npy` and `old_to_new_training_region.npy`.
+The last file's digest is listed below. To use the rebuilt cache with
+the [static graph builder](../build_topology.py), pass its explicit path.
+
+```bash
+python examples/vehicle_crash/build_topology.py \
+    --mesh ./repartitioned/mesh_5055.npz \
+    --surface /path/to/triangulated_surface.npz --output ./rebuilt_graph
+```
+
+The original shell and solid surface is required for that command.
+The two resulting graph files matched the release byte for byte.
+This workflow rebuilds the partition and static graph. It leaves
+separate training artifacts such as the signed-distance cache and the
+validation panels unchanged.
+
+### Rebuild the parent from the archived physical labels
+
+The original shape optimizer was unavailable. The earlier base mesh and
+verified `regularized.npz` provide an independent starting point after
+that step. The regularized file contains solver IDs and physical labels.
+It contains no final cabin assignments. To reconstruct only the final
+ownership and solver labels, run the first command below. Use the second
+to build the original parent cache including all its geometric features.
+
+```bash
+python "$P/build_partition.py" --mesh /path/to/mesh_5617.npz \
+    --regularized /path/to/regularized.npz --elements /path/to/shared_mesh.h5 \
+    --output ./from_labels --compare
+
+python "$P/build_partition.py" --mesh /path/to/mesh_5617.npz \
+    --regularized /path/to/regularized.npz --normals /path/to/reference_normals.h5 \
+    --parent-only --output ./parent
+```
+
+The parent step verifies its entire archive. Use `./parent/parent_mesh.npz`
+as `--mesh` in the final merge. Keep these as two separate processes.
+In the verified Windows x86-64 environment, the parent step used NumPy
+2.4.4 with `OPENBLAS_CORETYPE=Haswell` and `OPENBLAS_NUM_THREADS=1`.
+The final merge used NumPy 2.5.3 with the default CPU kernel and two
+OpenBLAS threads. Set variables before starting Python. The CPU kernel
+affects rounding in the principal-axis projection. A different backend
+changed one final local coordinate by about 3.73e-9 without changing
+ownership. ZIP compression and platform headers can also change archive
+hashes. The downstream vehicle graph builder requires the exact mesh hash.
+
+### Reproduce the earlier response-weighted candidate
+
+[build_candidate.py](build_candidate.py) uses the historical training
+trajectory, the initial mesh and wheel groups, with the settings in
+[candidate_config.json](candidate_config.json). The source directory
+contains `toyota_manifest.json`, `wheel_training_groups.npz` and the mesh
+specified in that manifest. The reference CPU run used Python 3.11,
+NumPy 2.3.2, h5py 3.16.0 and PyMetis 2025.2.2.
+
+```bash
+python "$P/build_candidate.py" --source /path/to/source \
+    --data /path/to/training_hdf5 --output ./candidate.npy
+```
+
+The reconstructed response and pre-refinement labels matched all
+1,488,757 original rows. This candidate differs from the archived
+regularized labels at 32,427 rows. The generic smoothing option is
+available for new meshes. It does not replace the missing historical
+optimizer. The two commands above for parent reconstruction require
+the archived regularized labels.
+
+[api]: ../../../docs/api/models/partitioned_mesh.rst#partition-a-finite-element-mesh
+[demo]: ../../../docs/api/partition_mesh.py
+
+## Check the published catalog
 
 Use Python 3.11 or later and NumPy. Run the commands from the repository root
 with the assets in [the partition directory](README.md) available locally.
@@ -44,8 +162,8 @@ python "$P/replay_partition.py" --parent /path/to/mesh_5663.npz
 This check compares solver node IDs, parent core sizes and the region assignment
 of every node. The original parent mesh gave **zero mismatches** across all
 1,488,757 nodes. The saved map also matched the archived NumPy file byte for
-byte. The replay covers the final merge. It does not generate the parent mesh
-from a raw finite-element model.
+byte. This lightweight check needs only NumPy. The independent builder above
+uses the original mesh and generates the core arrays before comparison.
 
 ## Historical scripts and evidence
 

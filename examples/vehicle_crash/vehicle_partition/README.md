@@ -8,6 +8,14 @@ their supporting node owners. Each of the four wheels retains six concentric
 rings. The 5,009 physical regions and 46 barrier regions have separate contiguous
 ranges.
 
+Run the [CPU partition example](../../../docs/api/partition_mesh.py) on
+a small synthetic mesh. The [reconstruction guide][rebuild] shows how to
+rebuild the regional graph, encoder features and solver element labels from
+the external inputs. Use the [model API][api] for another mesh.
+
+[rebuild]: PARTITIONING.md#rebuild-the-training-mesh
+[api]: ../../../docs/api/models/partitioned_mesh.rst#partition-a-finite-element-mesh
+
 See [How the Toyota Yaris mesh is partitioned](PARTITIONING.md) for the
 original construction, verified merge algorithm and shell renderings.
 
