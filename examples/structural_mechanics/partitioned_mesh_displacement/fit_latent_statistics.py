@@ -24,7 +24,7 @@ import torch
 from displacement.data import PartitionedDisplacementDataset, file_hash
 from displacement.objective import tensor_batch
 
-from physicsnemo.experimental.models.partitioned_mesh.model import PartitionAutoencoder
+from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder
 
 
 @torch.inference_mode()

@@ -30,7 +30,7 @@ from displacement.temporal_objective import predict_trajectory
 from export_models import export_models
 from make_synthetic_data import generate
 
-from physicsnemo.experimental.models.partitioned_mesh.model import (
+from physicsnemo.experimental.models.MezSolver.model import (
     PartitionAutoencoder,
     TemporalPredictor,
 )

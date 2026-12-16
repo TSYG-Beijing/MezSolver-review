@@ -17,15 +17,15 @@ include nodes belonging to solids and beams as well.
 
 ## Rebuild the training mesh
 
-Install the model package and see the [partition API][api] or run its
-[small CPU example][demo] first. The new model API works on other
-finite-element meshes. The commands below check the reference vehicle.
-All historical inputs in these commands are external. They are not
-included in this code update.
+Install the MezSolver model and see the [partition API][api] or run its
+[small CPU example][demo] first. The [preprocessing commands](../preprocessing/)
+use `physicsnemo.experimental.models.MezSolver.preprocessing`. Run them from
+the repository root. They read the vehicle metadata from `vehicle_partition/`
+by default. Historical inputs for rebuilding the mesh are supplied separately.
 
 ### Rebuild from the independent parent
 
-[build_partition.py](build_partition.py) derives the whole-part membership
+[build_partition.py](../preprocessing/build_partition.py) derives the whole-part membership
 from primary topology owners, the topology-to-PID table and **only the
 ordered PIDs** in the cabin catalog. It never uses the catalog's target
 IDs, old region lists, saved node counts or the published overlap map to
@@ -34,7 +34,7 @@ use their ascending original IDs. The assignment hashes are checked on
 every run. Output directories must be new.
 
 ```bash
-P=examples/vehicle_crash/vehicle_partition
+P=examples/vehicle_crash/preprocessing
 python "$P/build_partition.py" --mesh /path/to/mesh_5663.npz \
     --elements /path/to/shared_mesh.h5 \
     --normals /path/to/reference_normals.h5 \
@@ -65,10 +65,10 @@ The full reference run reproduced all 33 mesh fields and byte-identical
 `mesh_5055.npz`, `solver_region_labels.npz`, `parent_core_overlaps.npz`,
 `training_region_ids.npy` and `old_to_new_training_region.npy`.
 The last file's digest is listed below. To use the rebuilt cache with
-the [static graph builder](../build_topology.py), pass its explicit path.
+the [static graph builder](../preprocessing/build_topology.py), pass its explicit path.
 
 ```bash
-python examples/vehicle_crash/build_topology.py \
+python "$P/build_topology.py" \
     --mesh ./repartitioned/mesh_5055.npz \
     --surface /path/to/triangulated_surface.npz --output ./rebuilt_graph
 ```
@@ -111,7 +111,7 @@ hashes. The downstream vehicle graph builder requires the exact mesh hash.
 
 ### Reproduce the earlier response-weighted candidate
 
-[build_candidate.py](build_candidate.py) uses the historical training
+[build_candidate.py](../preprocessing/build_candidate.py) uses the historical training
 trajectory, the initial mesh and wheel groups, with the settings in
 [candidate_config.json](candidate_config.json). The source directory
 contains `toyota_manifest.json`, `wheel_training_groups.npz` and the mesh
@@ -130,7 +130,7 @@ available for new meshes. It does not replace the missing historical
 optimizer. The two commands above for parent reconstruction require
 the archived regularized labels.
 
-[api]: ../../../docs/api/models/partitioned_mesh.rst#partition-a-finite-element-mesh
+[api]: ../../../docs/api/models/MezSolver.rst#partition-a-finite-element-mesh
 [demo]: ../../../docs/api/partition_mesh.py
 
 ## Check the published catalog
@@ -140,12 +140,12 @@ with the assets in [the partition directory](README.md) available locally.
 The checks require no response fields, trained weights or GPU.
 
 ```bash
-P=examples/vehicle_crash/vehicle_partition
+P=examples/vehicle_crash/preprocessing
 python "$P/verify_partition.py"
 python "$P/replay_partition.py" --output old_to_new_training_region.npy
 ```
 
-[replay_partition.py](replay_partition.py) builds the map from the part catalog
+[replay_partition.py](../preprocessing/replay_partition.py) builds the map from the part catalog
 before reading the published overlap table. It checks all 13 asset hashes,
 compares the two maps, and verifies node order, ownership, core sizes and the
 physical labels. Omit `--output` to run without writing a file. When requested,
@@ -303,12 +303,14 @@ recipe scores before comparing validation results.
 
 ## Regenerate the figures
 
-[plot_partition.py](plot_partition.py) uses NumPy, SciPy, Matplotlib, Pillow
+[plot_partition.py](../preprocessing/plot_partition.py) uses NumPy, SciPy, Matplotlib, Pillow
 and VTK with offscreen OpenGL support. It renders the final shell triangulation
 and assigns the stored element labels to the triangles.
 
 ```bash
-python "$P/plot_partition.py" --partition "$P" --output "$P/figures"
+P=examples/vehicle_crash/preprocessing
+DATA=examples/vehicle_crash/vehicle_partition
+python "$P/plot_partition.py" --partition "$DATA" --output "$DATA/figures"
 ```
 
 ## Reference hashes

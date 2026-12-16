@@ -21,7 +21,7 @@ from contextlib import nullcontext
 import numpy as np
 import torch
 
-from physicsnemo.experimental.models.partitioned_mesh.model import (
+from physicsnemo.experimental.models.MezSolver.model import (
     OneStepPredictor,
     PartitionAutoencoder,
 )

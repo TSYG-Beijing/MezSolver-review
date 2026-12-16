@@ -18,7 +18,7 @@
 
 import numpy as np
 
-from physicsnemo.experimental.models.partitioned_mesh.preprocessing import (
+from physicsnemo.experimental.models.MezSolver.preprocessing import (
     adaptive_partition,
     assign_element_regions,
     partition_mesh,

@@ -60,7 +60,7 @@ def test_physical_clock_and_archived_case_duration(tmp_path):
     manifest.write_text(json.dumps(settings))
     with PartitionedDisplacementDataset(manifest, "val") as data:
         assert data.trajectory_time_scale(case) == pytest.approx(0.05)
-        from physicsnemo.experimental.models.partitioned_mesh.model import (
+        from physicsnemo.experimental.models.MezSolver.model import (
             PartitionAutoencoder,
             TemporalPredictor,
         )
@@ -351,7 +351,7 @@ def test_cuda_selective_scan_matches_outputs_and_gradients():
     pytest.importorskip("mamba_ssm.ops.selective_scan_interface")
     from displacement.scan_backend import configure_scan_backend
 
-    from physicsnemo.experimental.models.partitioned_mesh.model import (
+    from physicsnemo.experimental.models.MezSolver.model import (
         SelectiveStateSpaceBlock,
     )
 

@@ -1,0 +1,183 @@
+# SPDX-FileCopyrightText: Copyright (c) 2023 - 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-FileCopyrightText: All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Ensure that only a matching reference bundle can start the portable runner."""
+
+import hashlib
+import json
+import sys
+
+import pytest
+
+from examples.vehicle_crash.inference import inference, verify_release
+
+
+def _sample(tmp_path, monkeypatch, *, edition=None, omit_validation=False):
+    """Build a tiny inventory with the same format as the packaged one."""
+    file = tmp_path / "predict.py"
+    file.write_bytes(b"pass\n")
+    pin = "LEGACY_BUNDLE_SHA256"
+    if edition:
+        pin = f"{edition}_BUNDLE_SHA256"
+        model = tmp_path / "model"
+        model.mkdir()
+        (model / "__init__.py").write_text("value = 'bundled'\n", encoding="utf-8")
+        file.write_bytes(
+            b"from pathlib import Path\n"
+            b"import sys\n"
+            b"from model import value\n"
+            b"if not sys.flags.ignore_environment or not sys.dont_write_bytecode:\n"
+            b"    raise SystemExit('Unexpected interpreter flags')\n"
+            b"Path(sys.argv[-1]).write_text(value, encoding='utf-8')\n"
+        )
+        (model / "SHA256SUMS").write_bytes(b"model inventory")
+        monkeypatch.setattr(
+            verify_release,
+            f"{edition}_MANIFEST_SHA256",
+            hashlib.sha256(b"model inventory").hexdigest(),
+        )
+        runtime = {
+            "entrypoints": {"predict.py": hashlib.sha256(file.read_bytes()).hexdigest()}
+        }
+        if edition == "V3":
+            for name in (
+                "predict_validation.py",
+                "verify_release.py",
+                "model/__init__.py",
+            ):
+                entry = tmp_path / name
+                entry.touch()
+                runtime["entrypoints"][name] = hashlib.sha256(
+                    entry.read_bytes()
+                ).hexdigest()
+            if omit_validation:
+                del runtime["entrypoints"]["predict_validation.py"]
+        (model / "runtime.json").write_text(json.dumps(runtime), encoding="utf-8")
+    lines = [
+        f"{hashlib.sha256(item.read_bytes()).hexdigest()}  {item.relative_to(tmp_path).as_posix()}\n"
+        for item in tmp_path.rglob("*")
+        if item.is_file()
+    ]
+    manifest = tmp_path / "SHA256SUMS"
+    manifest.write_bytes("".join(lines).encode())
+    monkeypatch.setattr(
+        verify_release,
+        pin,
+        hashlib.sha256(manifest.read_bytes()).hexdigest(),
+    )
+    return file
+
+
+@pytest.mark.parametrize("check", [False, True])
+def test_launch_modes(tmp_path, monkeypatch, check):
+    """Select a dry load or an output path without building a shell command."""
+    entry = _sample(tmp_path, monkeypatch)
+    out = tmp_path / "my result.npz"
+    calls = []
+    monkeypatch.setattr(
+        inference.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw))
+    )
+    inference.run(tmp_path, "cpu", 2, None if check else out)
+    assert calls == [
+        (
+            [
+                sys.executable,
+                "-E",
+                "-B",
+                str(entry.resolve()),
+                "--device",
+                "cpu",
+                "--threads",
+                "2",
+            ]
+            + (["--check"] if check else ["--out", str(out)]),
+            {"cwd": tmp_path.resolve(), "check": True},
+        )
+    ]
+
+
+@pytest.mark.parametrize("edition", ["PACKAGED", "CORE", "V2", "V3"])
+def test_packaged_imports(tmp_path, monkeypatch, edition):
+    """Resolve the model inside the checked bundle from another working directory."""
+    bundle = tmp_path / "extracted package"
+    bundle.mkdir()
+    _sample(bundle, monkeypatch, edition=edition)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    (tmp_path / "model.py").write_bytes(b"raise RuntimeError('Wrong model')\n")
+    out = tmp_path / "out.npz"
+    inference.run(bundle, "cpu", 2, out.relative_to(tmp_path))
+    assert out.read_text(encoding="utf-8") == "bundled"
+    assert not list(bundle.rglob("*.pyc"))
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "manifest",
+        "runner",
+        "model/source/extra.py",
+        "torch.py",
+        "model/__init__.py",
+        "__pycache__/model.pyc",
+    ],
+)
+def test_reject_changed_inputs(tmp_path, monkeypatch, kind):
+    """Reject altered manifests, changed script bytes and extra importable files."""
+    entry = _sample(tmp_path, monkeypatch)
+    if kind == "manifest":
+        (tmp_path / "SHA256SUMS").write_bytes(b"")
+    elif kind == "runner":
+        entry.write_bytes(b"modified")
+    else:
+        source = tmp_path / kind
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(b"")
+    with pytest.raises(ValueError):
+        verify_release.verify_bundle(tmp_path)
+
+
+def test_protect_output(tmp_path):
+    """Avoid replacing previous results or starting a loader on invalid arguments."""
+    with pytest.raises(ValueError, match="unused"):
+        inference.run(tmp_path, "cpu", 2, tmp_path / "file.csv")
+    result = tmp_path / "existing.npz"
+    result.touch()
+    with pytest.raises(ValueError, match="unused"):
+        inference.run(tmp_path, "cpu", 2, result)
+    with pytest.raises(ValueError, match="threads|thread"):
+        inference.run(tmp_path, "cpu", 0, None)
+
+
+@pytest.mark.parametrize("edition", ["CORE", "V2", "V3"])
+def test_core_inventory_cannot_use_another_model_pin(tmp_path, monkeypatch, edition):
+    """Bind each runtime release to its own model manifest."""
+    _sample(tmp_path, monkeypatch, edition=edition)
+    monkeypatch.setattr(
+        verify_release,
+        "PACKAGED_MANIFEST_SHA256",
+        getattr(verify_release, f"{edition}_MANIFEST_SHA256"),
+    )
+    monkeypatch.setattr(verify_release, f"{edition}_MANIFEST_SHA256", "0" * 64)
+    with pytest.raises(ValueError, match="Wrong model inventory"):
+        verify_release.verify_bundle(tmp_path)
+
+
+def test_v3_requires_validation_entry(tmp_path, monkeypatch):
+    """Require the validation command in the current Python-only release."""
+    _sample(tmp_path, monkeypatch, edition="V3", omit_validation=True)
+    with pytest.raises(ValueError, match="Wrong runtime entry points"):
+        verify_release.verify_bundle(tmp_path)

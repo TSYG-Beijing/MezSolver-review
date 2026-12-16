@@ -1,174 +1,143 @@
-# MezSolver_carcrash_test
+# MezSolver vehicle crash example
 
-This fixed-mesh example forecasts three displacement components over 150 ms of
-frontal impact. The initial mesh, prescribed speed and frame-zero observations
-are available at prediction time. Only the training and validation sets take
-part in fitting and model selection. The split contains 92 training, 12
-validation and 12 test trajectories.
+MezSolver predicts the three components of nodal displacement for a Toyota
+Yaris frontal impact. It uses the reference mesh, impact speed and frame-zero
+state to forecast **30 frames from 5 to 150 ms**. The mesh contains
+1,488,757 nodes in 5,055 regions. The fixed split has 92 training, 12
+validation and 12 held-out test trajectories.
 
-- [Model API and call sites](../../docs/api/models/partitioned_mesh.rst)
-- [Python launcher](branch_decoder/recipes/MezSolver_carcrash_test/train.py)
-- [Static topology](#static-topology)
-- [Training recipe and YAML options](branch_decoder/recipes/MezSolver_carcrash_test/README.md)
-- [Mesh partitioning and visualizations](vehicle_partition/PARTITIONING.md)
-- [Reference release and measured errors](MezSolver_carcrash_test.json)
-- [Data contract](../structural_mechanics/partitioned_mesh_displacement/DATA_FORMAT.md)
-- [CPU example with synthetic data](../structural_mechanics/partitioned_mesh_displacement/README.md)
+| Goal | Start here |
+| --- | --- |
+| Predict a sample with the five released checkpoints | [Run the released model](#run-the-released-model) · [Inference commands](inference/) |
+| Verify or rebuild the mesh and graph | [Partition assets](vehicle_partition/README.md) · [Partition algorithm and figures](vehicle_partition/PARTITIONING.md) · [Static topology](#static-topology) |
+| Train a new model from random weights | [Required inputs](#prepare-the-example) · [Launch](#launch) · [Training guide](training/README.md) |
+| Inspect the network or try a small example | [Model API and call sites](../../docs/api/models/MezSolver.rst) · [Synthetic CPU example](../structural_mechanics/partitioned_mesh_displacement/README.md) · [Data format](../structural_mechanics/partitioned_mesh_displacement/DATA_FORMAT.md) |
+
+Run the commands below from the repository root. Use Python 3.11 or newer.
 
 ## Run the released model
 
-From the repository root, use [download_assets.py](download_assets.py)
-to verify and extract the pinned [v2 release][release] into a new directory.
-Follow the bundle's `ENVIRONMENT.md` to install the inference dependencies.
+[Download and extract](inference/download_assets.py) the [v3 release][release]
+into a new directory. The downloader verifies the ZIP against the
+[recorded SHA-256 digest](reference/MezSolver_carcrash.zip.sha256) before
+extracting any files.
 
-```bash
-V=examples/vehicle_crash
-BUNDLE="$PWD/MezSolver_carcrash_test"
-python "$V/download_assets.py" --output "$BUNDLE"
-python "$V/verify_release.py" --bundle "$BUNDLE" --model "$BUNDLE/model" --benchmark "$BUNDLE/benchmark"
-python "$V/inference.py" --bundle "$BUNDLE" --device cpu --check
-python "$V/inference.py" --bundle "$BUNDLE" --device cpu --out prediction.npz
+```text
+python examples/vehicle_crash/inference/download_assets.py --output MezSolver_carcrash_test
 ```
 
-For offline setup, add `--archive /path/to/MezSolver_carcrash.zip` to the
-download command. [inference.py](inference.py) verifies the entire package
-before running its matching predictor. The separate `--gpu-replay DIRECTORY`
-option of [verify_release.py](verify_release.py) checks an existing local
-replay against the release hashes and all 12 test speeds. Supply
-`comparison.json`, `frames.csv`, `overall.csv` and `per_speed.csv` in that
-directory. The verifier reads aggregate records and runs on CPU.
+For offline installation, download the [1.11 GB ZIP][zip] and its
+[checksum][checksum] separately. Add `--archive /path/to/MezSolver_carcrash.zip`
+to the command above. The downloader also recognizes four earlier archives
+when supplied explicitly. Network downloads require the current v3 digest.
 
-### Manual setup
+Follow `MezSolver_carcrash_test/ENVIRONMENT.md` to install PyTorch,
+PhysicsNeMo and the other inference dependencies. The bundled example uses
+the initial state at **46.7 km/h**. It runs on CPU without the training data.
 
-[Download the English inference package][zip] (1.11 GB) or open the
-[release page][release]. Extract the ZIP and enter `MezSolver_carcrash_test`.
-It includes the backbone, three residual branches, the geometry corrector,
-the matching inference scripts, the finite-element mesh and its topology.
-The included sample uses only the initial state at **46.7 km/h**.
-
-With Python 3.11 or newer, install PyTorch for your machine and follow
-`ENVIRONMENT.md` in the extracted directory. The sample ran on CPU with
-NVIDIA PhysicsNeMo 2.2.2. Run these commands from the extracted directory.
-
-```bash
-python -B verify_release.py --model model --benchmark benchmark
-python -B predict.py --device cpu --check
-python -B predict.py --device cpu --out prediction.npz
+```text
+python examples/vehicle_crash/inference/verify_release.py --bundle MezSolver_carcrash_test --model MezSolver_carcrash_test/model --benchmark MezSolver_carcrash_test/benchmark
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver_carcrash_test --device cpu --check
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver_carcrash_test --device cpu --threads 4 --out prediction.npz
 ```
 
-For v2, the first command checks 108 model files and recomputes the seven
-archived test metrics. The second loads the networks and verifies the mesh and node
-assignments. The third writes a new NPZ file of about 542 MB. Its
-`displacement_mm` array has shape `(30, 1488757, 3)` and follows `node_ids`
-in solver order. The first prediction is at 5 ms and the last at 150 ms.
-For GPU inference, see the CUDA and Mamba requirements in `ENVIRONMENT.md`.
+1. [Verify the release](inference/verify_release.py) checks 103 package files,
+   including 69 model files, and recomputes seven metrics from archived
+   frame records.
+2. [Load the model](inference/inference.py) with `--check` to verify the
+   backbone, three residual branches, geometry corrector and mesh bindings.
+3. Use `--out` with a new filename for the forecast. The NPZ takes about
+   542 MB. Its `displacement_mm` array has shape `(30, 1488757, 3)`. The node
+   axis follows `node_ids` in solver order. The `times_s` array gives the
+   prediction times in seconds.
 
-To verify the download before extraction, save the [SHA-256 file][checksum]
-beside the ZIP and run `sha256sum -c MezSolver_carcrash.zip.sha256`.
-On Windows, run `Get-FileHash .\MezSolver_carcrash.zip -Algorithm SHA256`
-and compare its output with the [recorded digest](reference/MezSolver_carcrash.zip.sha256).
+Use `--device cuda` with the CUDA and Mamba dependencies listed in
+`ENVIRONMENT.md`. The archive also includes `predict_validation.py` for
+users with the full validation dataset. See the README inside the ZIP for
+that workflow.
 
 ### Check the shared model and CPU prediction
 
-The v2 runtime loads the installed
-`physicsnemo.experimental.models.partitioned_mesh.model` when its sources
-match the archive. A stock PhysicsNeMo installation without that package
-uses the bundled copy of the same 11 Python files. A conflicting installation
-raises an error. The loader prints the spatial and temporal class paths.
-The vehicle adapter binds the saved part groups and detail slots.
+The predictor uses `physicsnemo.experimental.models.MezSolver.model` from
+the installed contribution. On a stock installation without this module,
+it uses the same 11 Python files in `model/source/runtime/MezSolver/`.
+A conflicting installed revision raises an error. The loader reports the
+spatial and temporal class paths.
 
-All five weight files, the training record and the mesh match the
-[first English release][legacy]. The new `model/runtime.json` identifies the
-active inference code separately from the original training source hashes.
-For earlier local archives, use `--archive` to select the exact ZIP. Network
-downloads accept only the v2 digest.
-
-From the repository root, compare the extracted model sources with this
-checkout. The second command optionally checks a four-thread CPU prediction
-against the [original sample fingerprints](reference/v2_parity.json).
-
-```bash
-python "$V/verify_release.py" --bundle "$BUNDLE" --compare-source physicsnemo/experimental/models/partitioned_mesh
-python "$V/verify_release.py" --prediction prediction.npz
+```text
+python examples/vehicle_crash/inference/verify_release.py --bundle MezSolver_carcrash_test --compare-source physicsnemo/experimental/models/MezSolver
+python examples/vehicle_crash/inference/verify_release.py --prediction prediction.npz
 ```
 
-On the bundled 46.7 km/h sample, v2 matched all 133,988,130 float32
-displacement components from the first English release exactly. The maximum
-absolute difference over 30 frames was 0 mm. The prediction check also
-covers solver IDs, timestamps, speed and model identity. It requires identical bits.
-Different hardware, thread counts or math libraries can change rounding.
-Use the environment in the reference file for this regression check.
+The first command compares the packaged model sources with the checkout.
+The second checks the NPZ against the earlier CPU prediction, including
+node order, times, speed and checkpoint identity. In the
+[v3 CPU regression](reference/v3_parity.json), all 133,988,130 float32
+displacement components matched exactly, with a maximum absolute difference
+of 0 mm. This check covers one trajectory. Use the recorded environment and
+four CPU threads for a bitwise comparison. Hardware, thread count and math
+libraries can affect rounding.
 
-## Which checkpoint produced the benchmark?
+### Which checkpoint produced the benchmark?
 
-The figures and seven test metrics come from the [original evaluation](reference/original.json)
-of 12 held-out trajectories. The [English edition](MezSolver_carcrash_test.json)
-keeps the same learned weights. Translating the labels for 918 parts across 36
-groups changed the checkpoint metadata and dependent file hashes. The
-[conversion record](reference/conversion.json) lists both sets of hashes.
-All 3,433 tensor storage blocks matched byte for byte.
+The [reference metrics](MezSolver_carcrash_test.json) come from the
+[original evaluation](reference/original.json) of 12 held-out trajectories
+and 360 frames. Translating the labels of 918 parts across 36 groups changed
+the metadata and dependent hashes. The [conversion record](reference/conversion.json)
+and [paired CPU check](reference/parity.json) document the 3,433 matching
+tensor storage blocks and the original sample comparison.
 
-In a separate [CPU comparison](reference/parity.json), both editions produced
-identical displacement arrays for the bundled sample. The largest difference
-across 133,988,130 components was 0 mm. This check covers one trajectory.
-The full 360-frame benchmark uses the original archived results.
+The v3 release preserves the five weight files and `model/model.json` from
+the [first English release][legacy]. The `training_source` field in
+`model/runtime.json` preserves the training source hashes. Its `source`
+field identifies the files needed for inference.
 
-Use the matching `model/source` and `vehicle_partition` in the ZIP for
-inference. The training recipe below creates a new release with its own
-source hashes. The complete simulation histories must be supplied separately.
+To verify an independent local replay, run the command below with a directory
+containing `comparison.json`, `frames.csv`, `overall.csv` and `per_speed.csv`.
+It checks both model identities and the totals for all 12 test speeds on CPU.
 
-[zip]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v2/MezSolver_carcrash.zip
-[release]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v2
-[legacy]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test
-[checksum]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v2/MezSolver_carcrash.zip.sha256
+```text
+python examples/vehicle_crash/inference/verify_release.py --gpu-replay /absolute/path/to/replay
+```
 
 ## Prepare the example
 
-Use the [review installation guide](../../README.md#install-the-models).
-Use the synthetic training example for CPU development. Full vehicle
-training requires one Linux host with CUDA GPUs, NCCL, a suitable CUDA
-toolkit and the matching selective scan extension. The launcher selects BF16
-when every chosen device supports it natively and FP32 otherwise.
+For full vehicle training, follow the [installation guide](../../README.md#install-the-models)
+on a Linux host with CUDA GPUs, NCCL and a matching CUDA toolkit. Install
+the training dependencies and Mamba extension for that environment.
 
-```bash
-GEN=examples/structural_mechanics/partitioned_mesh_displacement
-python -m pip install -r "$GEN/requirements.txt"
-python -m pip install --no-build-isolation -r "$GEN/requirements-mamba.txt"
-RECIPE=examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test
-python "$RECIPE/train.py" preflight
+```text
+python -m pip install -r examples/structural_mechanics/partitioned_mesh_displacement/requirements.txt
+python -m pip install --no-build-isolation -r examples/structural_mechanics/partitioned_mesh_displacement/requirements-mamba.txt
 ```
 
-Supply the 13 [mesh assets](vehicle_partition/README.md) under
-`examples/vehicle_crash/vehicle_partition/assets/`. In a review checkout
-with Git LFS pointers, first run the following command.
+Fetch the 13 [partition assets](vehicle_partition/README.md) with Git LFS
+if the checkout contains pointers. Verify the assets before starting a run.
 
-```bash
+```text
 git lfs pull --include="examples/vehicle_crash/vehicle_partition/assets/*"
+python examples/vehicle_crash/preprocessing/verify_partition.py
 ```
 
-The [manifest](vehicle_partition/manifest.json) specifies the ordering,
-normalization and split. Supply the HDF5 responses under `training_hdf5`.
-The input directory must contain `dataset_manifest.json`,
-`Toyota_yaris_116_front_v4.h5`, `training_masks.h5`, `element_activity.h5` and
-a separate `cases/<case_id>.h5` for each of the 116 cases. With `TOYOTA_DATA`
-set to the absolute path of that directory, run the following once.
-
-```bash
-PART=examples/vehicle_crash/vehicle_partition
-python "$PART/verify_partition.py"
-ln -s "$TOYOTA_DATA" "$PART/training_hdf5"
-```
+The [partition manifest](vehicle_partition/manifest.json) fixes the node
+order, normalization and split. Provide the external simulation dataset
+under `examples/vehicle_crash/vehicle_partition/training_hdf5/`, or link
+that directory to the dataset. The complete dataset contains
+`dataset_manifest.json`, `Toyota_yaris_116_front_v4.h5`, `training_masks.h5`,
+`element_activity.h5` and `cases/<case_id>.h5` for each of the 116 cases.
+Training and model selection use only the training and validation splits.
+The inference ZIP includes just the sample's initial state and validity mask.
 
 ## Static topology
 
-The launcher fetches missing files to `examples/vehicle_crash/topology/`
-and verifies their SHA-256 digests before starting the workers. You can also
-[run the downloader](download_topology.py) separately, without a GPU, the
-simulation histories or the checkpoint ZIP.
+The training launcher downloads missing graph files to
+`examples/vehicle_crash/topology/` and verifies their hashes. To prepare the
+graph separately, use the [topology downloader](preprocessing/download_topology.py).
+The second command checks the local files without network access.
 
-```bash
-python examples/vehicle_crash/download_topology.py
-python examples/vehicle_crash/download_topology.py --offline
+```text
+python examples/vehicle_crash/preprocessing/download_topology.py
+python examples/vehicle_crash/preprocessing/download_topology.py --offline
 ```
 
 | File | Bytes | SHA-256 |
@@ -176,110 +145,126 @@ python examples/vehicle_crash/download_topology.py --offline
 | [graph.npz][npz] | 331,411,341 | `1c320fe7fd9d612a909bdc75a8e7433e76643dfcfa77c6606e24beb3036748ea` |
 | [graph.json][meta] | 928 | `a3726eb23c4fb5b3522ffd39a855950f4c8a97c031ee60e73ae131631b2e6bc5` |
 
-To reuse an extracted model bundle, pass
-`--topology-dir /absolute/path/to/model/topology --offline` to the Python
-trainer or set `TOPOLOGY_DIR`. Keep both files together. The downloader
-refuses to replace an existing file with an unexpected digest.
+To reuse the extracted graph, add
+`--topology-dir /absolute/path/to/MezSolver_carcrash_test/model/topology --offline`
+to a fresh training command. Keep both files together. The downloader refuses
+to overwrite an existing file with an unexpected digest.
 
-If an existing run stopped because the graph was missing, target that
-run's topology folder directly. Use the matching launcher for that run.
-Do not replace any model files or start a fresh run in its output folder.
-
-```bash
-python examples/vehicle_crash/download_topology.py \
-    --output "${OUTPUT_DIR:?Set the existing run path}/geometry/topology"
-```
-
-[npz]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/graph.npz
-[meta]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/graph.json
-
-### Where the graph comes from
-
-The model's [patch sampler][patch] constructs mini-batches from the partition.
-The [joint decoder][joint] and [geometry corrector][geo] instead read the
-vehicle's precomputed reference graph. It contains 1,488,757 nodes,
-3,195,891 edges, 2,382,754 adjacent face pairs, shared-node constraints,
-neighborhood weights and static features. The JSON file stores identity
-checks and graph statistics.
+The [patch sampler](training/engine/graph.py) builds mini-batches from the
+partition. The [joint decoder](training/joint/joint_topology.py) and
+[geometry corrector](training/geometry/model_geo.py) use the reference
+graph. It contains 1,488,757 nodes, 3,195,891 edges, 2,382,754 adjacent face
+pairs, shared-node constraints, neighborhood weights and static features.
 
 ### Reconstruct the partition
 
-The [partition guide][rebuild] covers the response-based candidate,
-the archived physical labels and the whole-part merge. The independent
-[builder](vehicle_partition/build_partition.py) reconstructs the region
-graph and optional encoder and element fields. Supply its byte-identical
-mesh to the topology builder using the optional `--mesh` argument.
-
-[rebuild]: vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh
+The [partition guide](vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh)
+explains the response-based candidate, archived physical labels and
+whole-part merge. [Build the partition](preprocessing/build_partition.py)
+from the external inputs to reconstruct the region graph and optional
+encoder and element fields. Pass the verified mesh to the topology builder
+with `--mesh`.
 
 ### Regenerate the graph from local FE data
 
-Use the [model preprocessing API][preprocess] for a new mesh. The
-[vehicle adapter](build_topology.py) replays the fixed reference using
-[its group IDs and feature scales](topology_config.json). It needs the
-installed model package, the public partition and **one** local input.
+For a new mesh, use the [model preprocessing API](../../docs/api/models/MezSolver.rst#build-a-finite-element-graph-on-cpu).
+For this vehicle, the [topology builder](preprocessing/build_topology.py)
+uses the published [group IDs and feature scales](topology_config.json).
+It requires the installed model, the public partition and one external input.
 
 | Option | Local input |
 | --- | --- |
 | `--surface` | Complete shell and solid surface with `xyz`, `node_ids`, zero-based triangle rows `tri`, per-triangle `pid` and original `element_row` |
-| `--faces` | Original adjacent-face archive containing `quad`, `pid`, `xyz_sha` and `node_sha` |
+| `--faces` | Original adjacent-face archive with `quad`, `pid`, `xyz_sha` and `node_sha` |
 
-The additional inputs are external. The partition contains shell
-triangles only. Download the [verified graph pair](#static-topology)
-if you do not have either source. Graph construction uses only
-the reference geometry and topology.
+The public partition includes only shell triangles. Use the
+[verified graph pair](#static-topology) if neither source is available.
+Otherwise, choose one command and a new output directory.
 
-From the repository root, choose one of these commands. Each output
-directory must be new.
-
-```bash
-V=examples/vehicle_crash
-python "$V/build_topology.py" --surface /path/to/mesh.npz --output ./rebuilt
-python "$V/build_topology.py" --faces /path/to/faces12.npz --output ./cached
+```text
+python examples/vehicle_crash/preprocessing/build_topology.py --surface /path/to/mesh.npz --output rebuilt
+python examples/vehicle_crash/preprocessing/build_topology.py --faces /path/to/faces12.npz --output cached
 ```
 
-With `--surface` the adapter checks node order, removes redundant skins
-and pairs triangles across real element boundaries. It verifies both
-uncompressed hinge arrays against the canonical archive before recording
-that archive's identity. This avoids differences in DEFLATE compression
-between platforms. With `--faces` it verifies the archive itself.
-Both paths build all graph arrays and check both published SHA-256
-values before exposing the directory. Use
-`--topology-dir ./rebuilt --offline` with the training launcher.
-
-The reference replay from 2,678,184 surface triangles reproduced all
-14 arrays, including the 16 static channels and the normalized weights.
-Both serialized files matched the release byte for byte. No model weights
-or simulation histories are required.
-
-[preprocess]: ../../docs/api/models/partitioned_mesh.rst#build-a-finite-element-graph-on-cpu
-
-[patch]: branch_decoder/recipes/MezSolver_carcrash_test/training/displacement/graph.py
-[joint]: branch_decoder/recipes/MezSolver_carcrash_test/joint/joint_topology.py
-[geo]: branch_decoder/recipes/MezSolver_carcrash_test/geometry/model_geo.py
+With `--surface`, the builder verifies node order, removes redundant skins
+and pairs triangles across element boundaries. It compares the decompressed
+hinge arrays to avoid platform-specific compression differences. With
+`--faces`, it verifies the archive directly. Both paths check the two output
+digests. The reference reconstruction from 2,678,184 surface triangles
+reproduced all 14 graph arrays and both serialized files byte for byte.
 
 ## Launch
 
-Run the synthetic checks and preview a two-GPU plan without running a fit.
-Both commands work on CPU. For training, first prepare the partition and
-trajectories above and choose unused absolute paths for results and scratch
-storage. The launcher starts one worker per selected GPU on a single host.
+[Run the synthetic checks](training/run_all.py) and preview the complete
+schedule or any individual stage. These commands run on CPU without
+downloading data or writing a training run.
 
-```bash
-RECIPE=examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test
-python "$RECIPE/train.py" check
-python "$RECIPE/train.py" train --num-gpus 2 --dry-run
-python "$RECIPE/train.py" train --num-gpus 2 \
-    --output-dir "$PWD/runs/vehicle-2gpu" --work-dir /scratch/vehicle-2gpu
+```text
+python examples/vehicle_crash/training/run_all.py check
+python examples/vehicle_crash/training/run_all.py --num-gpus 2 --dry-run
+python examples/vehicle_crash/training/train_stage_1.py --num-gpus 2 --dry-run
+python examples/vehicle_crash/training/train_stage_2.py --num-gpus 2 --dry-run
+python examples/vehicle_crash/training/train_stage_3.py --num-gpus 2 --dry-run
 ```
 
-Omit `--num-gpus` to use all visible GPUs when `NUM_GPUS` is unset.
-Run `python "$RECIPE/train.py" preflight --num-gpus 2` to test both GPU
-kernels and communication without the dataset. See the [batch and memory
-settings](branch_decoder/recipes/MezSolver_carcrash_test/README.md#effective-batch-size)
-for uneven worker counts, FP32, encoder checkpointing and host caches.
+On the training host, verify the selective scan and NCCL communication
+before launching a fit. The probe needs no vehicle data.
 
-The Python entry point needs no shell scripts. The optional wrapper
-`bash "$RECIPE/train.sh" train --num-gpus 2` calls the same launcher.
-See the [recipe](branch_decoder/recipes/MezSolver_carcrash_test/README.md)
-for environment variables, recovery and storage requirements.
+```text
+python examples/vehicle_crash/training/run_all.py preflight --num-gpus 2
+```
+
+Start one Python process outside `torchrun`. The launcher uses one worker per
+selected GPU. `--num-gpus` overrides `NUM_GPUS`. With neither set it uses all
+visible GPUs. See the [GPU settings](training/README.md#check-your-gpus)
+for batch accumulation,
+precision, CPU caches and encoder checkpointing. The probe checks kernel
+and communication support. Memory requirements depend on the training settings.
+
+### Run all three stages
+
+Choose two separate, unused absolute paths for results and scratch storage.
+Start the launcher once. It initializes the model randomly and runs all
+three stages in sequence. The `train` subcommand is optional.
+
+```text
+python examples/vehicle_crash/training/run_all.py --num-gpus 2 --output-dir /absolute/runs/vehicle --work-dir /absolute/scratch/vehicle
+```
+
+### Run individual stages
+
+For manual control, start a separate run with stage 1. Wait for each stage
+to finish before starting the next one. Stages 2 and 3 use the saved settings
+in the output directory to find checkpoints in the original work directory.
+
+| Stage | Python entry point | Configuration |
+| --- | --- | --- |
+| Spatial autoencoder | [train_stage_1.py](training/train_stage_1.py) | [stage_1.yaml](training/config/stage_1.yaml) |
+| Temporal evolution | [train_stage_2.py](training/train_stage_2.py) | [stage_2.yaml](training/config/stage_2.yaml) |
+| Residual branches, joint fine-tuning and geometry correction | [train_stage_3.py](training/train_stage_3.py) | [stage_3.yaml](training/config/stage_3.yaml) |
+
+```text
+python examples/vehicle_crash/training/train_stage_1.py --num-gpus 2 --output-dir /absolute/runs/staged --work-dir /absolute/scratch/staged
+python examples/vehicle_crash/training/train_stage_2.py --output-dir /absolute/runs/staged
+python examples/vehicle_crash/training/train_stage_3.py --output-dir /absolute/runs/staged
+```
+
+### Resume an interrupted run
+
+Keep the original work directory, partition, worker count and environment.
+Use the saved launcher in the output directory to resume the run.
+
+```text
+python /absolute/runs/vehicle/run_all.py resume
+```
+
+See the [training guide](training/README.md) for checkpoint selection,
+recovery, logs and validation of a newly trained model. Each training run
+records its own source hashes and results.
+
+[zip]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip
+[release]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v3
+[legacy]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test
+[checksum]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip.sha256
+[npz]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/graph.npz
+[meta]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/graph.json

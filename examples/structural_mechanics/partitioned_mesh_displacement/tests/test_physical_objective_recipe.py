@@ -30,7 +30,7 @@ from displacement.temporal_config import parser as temporal_parser
 from displacement.temporal_seams import enable_seams
 from make_synthetic_data import generate
 
-from physicsnemo.experimental.models.partitioned_mesh.model import (
+from physicsnemo.experimental.models.MezSolver.model import (
     DynamicsCorrectionNetwork,
     TemporalPredictor,
 )

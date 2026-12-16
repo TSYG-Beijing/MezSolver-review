@@ -26,7 +26,7 @@ from displacement.data import PartitionedDisplacementDataset
 from displacement.objective import tensor_batch
 from displacement.validation import fixed_validation_mask
 
-from physicsnemo.experimental.models.partitioned_mesh.model import (
+from physicsnemo.experimental.models.MezSolver.model import (
     OneStepPredictor,
     PartitionAutoencoder,
     TemporalPredictor,

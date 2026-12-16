@@ -23,7 +23,7 @@ from tempfile import TemporaryDirectory
 
 import torch
 
-from physicsnemo.experimental.models.partitioned_mesh.model import (
+from physicsnemo.experimental.models.MezSolver.model import (
     OneStepPredictor,
     PartitionAutoencoder,
     TemporalPredictor,
@@ -71,7 +71,7 @@ def export_models(checkpoint: Path, output: Path) -> None:
                 raise ValueError(
                     "Stage 3 dynamics correction requires a manifest_signature"
                 )
-            from physicsnemo.experimental.models.partitioned_mesh.model import (
+            from physicsnemo.experimental.models.MezSolver.model import (
                 DynamicsCorrectionNetwork,
             )
 

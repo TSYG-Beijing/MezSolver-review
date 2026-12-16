@@ -30,7 +30,7 @@ from evaluate_components import evaluate
 from make_synthetic_data import generate
 from train_stage_1 import train
 
-from physicsnemo.experimental.models.partitioned_mesh.model import OneStepPredictor
+from physicsnemo.experimental.models.MezSolver.model import OneStepPredictor
 
 
 @pytest.mark.parametrize("rows", [[-1, 1], [0, 4], [1, 0], [1, 1], [0, 1], [0.5, 2]])

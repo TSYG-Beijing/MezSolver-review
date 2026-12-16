@@ -1,8 +1,8 @@
 {
   "name": "MezSolver_carcrash_test",
   "release_sha256": "d12b21e1208c66da96c4606b1ea3c66087ca054c5627a68bea2f219d1008cdf7",
-  "manifest_sha256": "9259d4ae345de9af859484bd54dfa81d429ed131cb8f75c2087f1a0f2237a97a",
-  "runtime_sha256": "266ec3e392716832036326da3ec869dd6cee058781e931af7aab448d4d21b2bc",
+  "manifest_sha256": "3421b8452a8cd8a94862beb2475ad153578516035a62238e5ade8d5b4abeaedb",
+  "runtime_sha256": "15aa14b0c4998b201b537d4084d1f42344c12add505a77dffa20d4cdc6ec9484",
   "dataset": "Toyota Yaris frontal impact",
   "input_frames": [
     0

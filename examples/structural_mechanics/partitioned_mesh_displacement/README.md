@@ -1,4 +1,4 @@
-# Three-stage displacement prediction on partitioned meshes
+# Three-stage displacement prediction with MezSolver
 
 This example learns three displacement components on a fixed finite-element
 mesh. A graph encoder uses surrounding mesh nodes to give each region local
@@ -15,7 +15,7 @@ See the [model API and call sites][api] for the exact encoder, predictor and
 decoder calls, including inference with the exported models. This synthetic
 example generates its own mesh and needs no vehicle topology files.
 
-[api]: ../../../docs/api/models/partitioned_mesh.rst
+[api]: ../../../docs/api/models/MezSolver.rst
 
 ## Training order and checkpoint handoff
 
@@ -76,7 +76,10 @@ cumulative optimizer steps at each epoch. The best epoch and its score are
 in `completion.json`. The latest validation report in `validation.json` can
 refer to a later epoch. For Stages 2 and 3, `parent_checkpoint.json` records
 the SHA-256 of the selected input checkpoint. Keep the same device, precision
-and CPU thread count when checking numerical reproducibility.
+and CPU thread count when checking numerical reproducibility. Resume an
+interrupted run with its original source revision and worker count. The
+trainer checks its source hashes, which change with the package rename.
+Existing model weights can still be loaded for inference as described below.
 
 To check the example with temporary synthetic inputs, run the following
 commands from the example directory. The directory boundary keeps the
@@ -90,7 +93,7 @@ python -m pytest -q --confcutdir=. tests
 Import the model classes from the package's public entry point.
 
 ```python
-from physicsnemo.experimental.models.partitioned_mesh.model import (
+from physicsnemo.experimental.models.MezSolver.model import (
     OneStepPredictor,
     PartitionAutoencoder,
     TemporalPredictor,
@@ -153,9 +156,12 @@ and `correction_topology.pt`. Load the exported bundle with
 `displacement.prediction_bundle.load_trajectory_bundle` and pass its
 correction module to `predict_trajectory` for Stage 3 inference.
 Each export contains `autoencoder.mdlus` and either `one_step.mdlus`
-(Stage 1) or `temporal.mdlus` (Stages 2 and 3). For inference, load with
-`physicsnemo.core.Module.from_checkpoint(...)` and use the mesh preprocessing,
-physical time grid and normalization statistics supplied with the dataset.
+(Stage 1) or `temporal.mdlus` (Stages 2 and 3). To read exports from an
+earlier package layout, call `from_checkpoint` on the model class, for
+example `PartitionAutoencoder.from_checkpoint("autoencoder.mdlus")`.
+The trajectory loader uses this approach for each component. Supply the
+mesh preprocessing, physical time grid and normalization statistics from
+the training dataset.
 
 For Stage 2 and Stage 3 the export also writes `trajectory_clock.json`. Pass
 its `temporal_reference_time` as the predictor's `time_scale` argument when

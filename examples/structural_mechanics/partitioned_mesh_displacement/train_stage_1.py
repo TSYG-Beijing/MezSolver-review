@@ -54,7 +54,7 @@ from displacement.training_runtime import (
 from displacement.validation import evaluate_parallel
 from torch.nn.parallel import DistributedDataParallel
 
-from physicsnemo.experimental.models import partitioned_mesh
+from physicsnemo.experimental.models import MezSolver
 
 
 class Stage1Objective(torch.nn.Module):
@@ -189,9 +189,9 @@ def run_distributed(args, rank, world, device, stack):
     sources = {Path(__file__).name: file_hash(Path(__file__))}
     for path in (package / "displacement").glob("*.py"):
         sources[path.relative_to(package).as_posix()] = file_hash(path)
-    model_dir = Path(partitioned_mesh.__file__).resolve().parent
+    model_dir = Path(MezSolver.__file__).resolve().parent
     for path in model_dir.glob("*.py"):
-        sources["partitioned_mesh/" + path.name] = file_hash(path)
+        sources["MezSolver/" + path.name] = file_hash(path)
     source = identity(sources)
     candidates = np.asarray(
         args.patch_ids if args.patch_ids else np.arange(data.patch_count), np.int64

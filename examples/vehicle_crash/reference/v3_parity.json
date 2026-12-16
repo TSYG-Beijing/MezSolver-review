@@ -1,0 +1,58 @@
+{
+  "sample": "English release, frame zero at 46.7 km/h",
+  "reference_tag": "MezSolver_carcrash_test-v2",
+  "release_tag": "MezSolver_carcrash_test-v3",
+  "environment": {
+    "python": "3.14.6",
+    "torch": "2.14.0",
+    "physicsnemo": "2.2.2",
+    "numpy": "2.5.3",
+    "device": "cpu",
+    "threads": 4,
+    "scan_backend": "parallel",
+    "matmul_precision": "highest"
+  },
+  "arrays": {
+    "displacement_mm": {
+      "shape": [
+        30,
+        1488757,
+        3
+      ],
+      "dtype": "float32",
+      "sha256": "f13d4d747b1958e2b6eb6584c32409065d75413b45cb55321b5f72ff8372e95d"
+    },
+    "node_ids": {
+      "shape": [
+        1488757
+      ],
+      "dtype": "int32",
+      "sha256": "3c55a20e076f77398a4bb0d9e4689a240d19e61e2d268fe18bd4e00aaf16d764"
+    },
+    "times_s": {
+      "shape": [
+        30
+      ],
+      "dtype": "float64",
+      "sha256": "79e3b63600a52e73f63b80f668c1e01c611ff4ec9b43ba89e6826dced67b4448"
+    },
+    "speed_kmh": {
+      "shape": [],
+      "dtype": "float64",
+      "sha256": "b21c84b05ab813e10447a95ece6907828dc5a0c86433655d98e2b2e7c8b64da2"
+    },
+    "release_sha": {
+      "shape": [],
+      "dtype": "<U64",
+      "sha256": "e575e9734291a0bb101b780ab073fadd046ef08b95e8f3241c78694d83706494"
+    }
+  },
+  "comparison": {
+    "components": 133988130,
+    "frames": 30,
+    "changed_components": 0,
+    "max_abs_diff_mm": 0.0,
+    "rmse_mm": 0.0,
+    "displacement_sha256": "f13d4d747b1958e2b6eb6584c32409065d75413b45cb55321b5f72ff8372e95d"
+  }
+}

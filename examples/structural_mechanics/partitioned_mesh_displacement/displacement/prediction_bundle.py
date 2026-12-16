@@ -21,7 +21,7 @@ from pathlib import Path
 
 import torch
 
-from physicsnemo.experimental.models.partitioned_mesh.model import (
+from physicsnemo.experimental.models.MezSolver.model import (
     PartitionAutoencoder,
     TemporalPredictor,
 )
@@ -37,7 +37,7 @@ def restore_correction(state, data, device):
         return None
     if not all(present) or state.get("stage") != 3:
         raise ValueError("Incomplete or misplaced Stage 3 dynamics correction")
-    from physicsnemo.experimental.models.partitioned_mesh.model import (
+    from physicsnemo.experimental.models.MezSolver.model import (
         DynamicsCorrectionNetwork,
     )
 
@@ -78,7 +78,7 @@ def load_trajectory_bundle(directory, data, device="cpu"):
     data.cfg.region_layers = ae.region_layers + dynamics.spatial_layers
     correction = None
     if clock.get("dynamics_correction"):
-        from physicsnemo.experimental.models.partitioned_mesh.model import (
+        from physicsnemo.experimental.models.MezSolver.model import (
             DynamicsCorrectionNetwork,
         )
 

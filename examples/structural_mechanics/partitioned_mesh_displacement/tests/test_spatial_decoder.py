@@ -22,7 +22,7 @@ import pytest
 import torch
 from torch.nn import functional as F
 
-from physicsnemo.experimental.models.partitioned_mesh.model import PartitionAutoencoder
+from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder
 
 
 def reference_field(model, batch, latent):

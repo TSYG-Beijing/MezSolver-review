@@ -30,8 +30,8 @@ import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel
 
 from displacement.config_loader import parse_args as parse_configured_args
-from physicsnemo.experimental.models import partitioned_mesh
-from physicsnemo.experimental.models.partitioned_mesh.model import (
+from physicsnemo.experimental.models import MezSolver
+from physicsnemo.experimental.models.MezSolver.model import (
     PartitionAutoencoder,
     TemporalPredictor,
 )
@@ -176,8 +176,8 @@ def source_manifest():
     files = {f"displacement/{p.name}": file_hash(p) for p in package.glob("*.py")}
     for p in package.parent.glob("train_stage_*.py"):
         files[p.name] = file_hash(p)
-    for p in Path(partitioned_mesh.__file__).resolve().parent.glob("*.py"):
-        files[f"partitioned_mesh/{p.name}"] = file_hash(p)
+    for p in Path(MezSolver.__file__).resolve().parent.glob("*.py"):
+        files[f"MezSolver/{p.name}"] = file_hash(p)
     return files
 
 
@@ -322,7 +322,7 @@ def run(args, rank, world, device, stack):
             "Resume with the checkpoint's original dynamics correction setting"
         )
     if getattr(args, "dynamics_correction", False):
-        from physicsnemo.experimental.models.partitioned_mesh.model import (
+        from physicsnemo.experimental.models.MezSolver.model import (
             DynamicsCorrectionNetwork,
         )
 

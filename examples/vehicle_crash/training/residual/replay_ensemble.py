@@ -1,0 +1,144 @@
+# SPDX-FileCopyrightText: Copyright (c) 2023 - 2026 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-FileCopyrightText: All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Recompute a released MezSolver_carcrash_test prediction solely from known inputs and the packaged model.
+
+No lookup of precomputed forecast, training files or intermediate residual targets.
+The supplied vehicle manifest provides geometry, case metadata and the initial frame.
+"""
+
+import argparse
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from engine.part_decoder import bind_checkpoint
+from engine.recipe import verify_runtime
+from engine.spatial_detail import load_reference_slots
+
+from .additional_metrics import extra
+from .branch_inference import Correction
+from .cache_rollouts import dataset, fields, load_backbone, rollout, score, worker
+from .recipe_paths import check_replay, digest, project, read_json
+
+
+def bind_labels(ds, ck, path, sha):
+    """Bind this release's frozen routing and restore the trajectory clock."""
+    bind_checkpoint(ck, ds, reference_slots=load_reference_slots(path, sha))
+    ds.restore_trajectory_clock(ck)
+
+
+@torch.inference_mode()
+def main():
+    """Replay a frozen residual model and check its validation statistics."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("release", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--case")
+    parser.add_argument(
+        "--predict-only",
+        action="store_true",
+        help="Export millimetre fields [30, nodes, 3], without reading scoring labels",
+    )
+    args = parser.parse_args()
+    args.output.mkdir(exist_ok=True, parents=True)
+    folder = args.release
+    lock = read_json(folder / "model.json")
+    check_replay(lock, "residual")
+    verify_runtime(project)
+    rank, world, dev = worker()
+    ck, ae, dy = load_backbone(folder / "backbone.pt", lock, dev)
+    with dataset("val", ae, dy, rank == 0) as ds:
+        if (
+            ds.signature != lock["signature"]
+            or ds.manifest["mesh_sha256"] != lock["mesh_sha"]
+            or ds.case_ids != lock["cases"]
+        ):
+            raise ValueError(
+                "Residual replay requires the recorded mesh and validation split"
+            )
+        bind_labels(ds, ck, folder / "reference_slots.npz", lock["slots_sha"])
+        modules = []
+        for name, sha in lock["weights"].items():
+            path = folder / (name + ".pt")
+            if digest(path) != sha:
+                raise ValueError(f"Branch checksum mismatch: {name}")
+            adapter = Correction(
+                path, dev, lock["parent_sha"], ~ds.mesh["wall"].astype(bool)
+            )
+            if (
+                adapter.name != name
+                or adapter.train_cases != ds.splits["train"]
+                or set(adapter.train_cases).intersection(ds.case_ids)
+            ):
+                raise ValueError(f"Unexpected branch or training split: {name}")
+            modules.append(adapter)
+        patch = torch.as_tensor(ds.mesh["node_patch"], device=dev, dtype=torch.long)
+        todo = [args.case] if args.case else list(ds.case_ids)
+        if not set(todo) <= set(ds.case_ids):
+            raise ValueError("Residual replay accepts only validation cases")
+        for c in todo[rank::world]:
+            t0 = time.monotonic()
+            base = rollout(ds, c, dev, ae, dy)
+            speed = ds.manifest["speed_kmh"][ds.case_index[c]]
+            pred = sum(net(base, speed) for net in modules) / len(modules)
+            if not torch.isfinite(pred).all() or set(ds.response_reads) != {(c, 0)}:
+                raise RuntimeError("Invalid residual forecast or response history")
+            times = ds.times[ds.case_index[c]][1:]
+            if args.predict_only:
+                np.savez(
+                    args.output / f"{c}.npz",
+                    case=c,
+                    times=times,
+                    node_ids=ds.mesh["node_ids"],
+                    displacement_mm=pred.cpu().numpy(),
+                )
+            else:
+                truth, valid = fields(ds, c, dev)
+                add = extra(pred, truth, valid)
+                add.update(
+                    input_frames=np.array([0]),
+                    release_sha=digest(folder / "model.json"),
+                    parent_sha=lock["parent_sha"],
+                )
+                rmse, rel = score(
+                    args.output / f"{c}.npz",
+                    lock["model"],
+                    c,
+                    times,
+                    pred,
+                    truth,
+                    valid,
+                    patch,
+                    ds.patch_count,
+                    extra=add,
+                )
+                print(
+                    "audit",
+                    c,
+                    rank,
+                    rmse,
+                    rel,
+                    round(time.monotonic() - t0, 2),
+                    flush=True,
+                )
+                del truth, valid
+            del base, pred
+
+
+if __name__ == "__main__":
+    main()

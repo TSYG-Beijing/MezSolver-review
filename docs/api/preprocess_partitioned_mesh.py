@@ -21,7 +21,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from physicsnemo.experimental.models.partitioned_mesh.preprocessing import (
+from physicsnemo.experimental.models.MezSolver.preprocessing import (
     TopologyConfig,
     TopologyGroup,
     build_face_adjacency,

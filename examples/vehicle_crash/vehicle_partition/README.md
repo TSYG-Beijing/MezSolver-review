@@ -11,10 +11,10 @@ ranges.
 Run the [CPU partition example](../../../docs/api/partition_mesh.py) on
 a small synthetic mesh. The [reconstruction guide][rebuild] shows how to
 rebuild the regional graph, encoder features and solver element labels from
-the external inputs. Use the [model API][api] for another mesh.
+the external inputs. Use the [MezSolver API][api] for another mesh.
 
 [rebuild]: PARTITIONING.md#rebuild-the-training-mesh
-[api]: ../../../docs/api/models/partitioned_mesh.rst#partition-a-finite-element-mesh
+[api]: ../../../docs/api/models/MezSolver.rst#partition-a-finite-element-mesh
 
 See [How the Toyota Yaris mesh is partitioned](PARTITIONING.md) for the
 original construction, verified merge algorithm and shell renderings.
@@ -28,15 +28,16 @@ bundle, set `DATA` to its `MezSolver_carcrash_test/vehicle_partition`
 directory instead.
 
 ```bash
-P=examples/vehicle_crash/vehicle_partition
-DATA="$P"
+P=examples/vehicle_crash/preprocessing
+DATA=examples/vehicle_crash/vehicle_partition
 python "$P/verify_partition.py" --partition "$DATA"
 python "$P/replay_partition.py" --partition "$DATA"
 ```
 
-The tools compare the partition metadata, split membership and all 13
-checksums in `$DATA` with this example before reading the mesh. Keep the
-example's `manifest.json` and `checksums.json` beside the scripts.
+The [preprocessing commands](../preprocessing/) compare the partition metadata,
+split membership and all 13 checksums in `$DATA` with the reference metadata
+in `vehicle_partition/` before reading the mesh. If you omit `--partition`,
+they use the reference directory next to `preprocessing/`.
 
 ## Partition files
 
@@ -64,4 +65,4 @@ python "$P/build_barrier_contacts.py" --mesh "$DATA/assets/mesh_5055.npz" \
 These checks read only the partition. Follow the [vehicle example](../README.md)
 to connect your simulation data and launch training.
 
-[bundle]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v2/MezSolver_carcrash.zip
+[bundle]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip
