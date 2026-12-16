@@ -10,6 +10,7 @@
 | [有限元网格分区 API](docs/api/models/partitioned_mesh.rst#partition-a-finite-element-mesh) | [CPU 运行示例](docs/api/partition_mesh.py) · [重建 5,055 个训练区域](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
 | [有限元网格预处理](docs/api/models/partitioned_mesh.rst#build-a-finite-element-graph-on-cpu) | [CPU 运行示例](docs/api/preprocess_partitioned_mesh.py) · [从本地有限元数据重建整车拓扑图](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
 | [整车训练入口](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.py) | [Python 启动与卡数设置](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md) · [下载或校验静态图](examples/vehicle_crash/README.md#static-topology) |
+| [单卡与多卡训练](docs/api/models/partitioned_mesh.rst#configure-vehicle-training-on-one-or-more-gpus) | [逐卡预检与 NCCL 通信检查](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md#check-your-gpus) · [梯度累积、训练精度和显存配置](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md#effective-batch-size) |
 | [下载英文权重与推理包](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip) | 1.11 GB，包含五个权重文件、网格、拓扑和 46.7 km/h 初始帧样例 · [推理说明](examples/vehicle_crash/README.md#run-the-released-model) |
 | [共享模型](physicsnemo/experimental/models/partitioned_mesh/model.py) | 分区自编码器、时序预测器和网格修正网络 |
 | [合成数据示例](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | 在 CPU 上运行三阶段训练、评估与导出 |

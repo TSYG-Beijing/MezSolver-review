@@ -16,7 +16,9 @@
 
 """Frozen nonlinear parent simulation and full-vehicle metrics. Never feed target data to rollout."""
 
-import time, hashlib
+import hashlib
+import time
+
 import numpy as np
 import torch
 from displacement.data import PartitionedDisplacementDataset
@@ -24,7 +26,7 @@ from displacement.part_decoder import bind_checkpoint, spatial_model
 from displacement.scan_backend import configure_scan_backend
 from displacement.stage1_validation import panel_batches
 from displacement.temporal_objective import predict_trajectory
-from physicsnemo.experimental.models.partitioned_mesh.model import TemporalPredictor
+from extra_metrics11 import extra
 from paths11 import (
     assets,
     check_backbone,
@@ -35,7 +37,8 @@ from paths11 import (
     tmp,
     trajectory,
 )
-from extra_metrics11 import extra
+
+from physicsnemo.experimental.models.partitioned_mesh.model import TemporalPredictor
 
 
 def fields(data, c, dev):
@@ -181,6 +184,7 @@ def worker():
 def run():
     """Compute this rank's frozen predictions for residual training."""
     rank, world, dev = worker()
+    # Distribute whole cases across workers independently of the decoder shards.
     protocol = read_json(runs / "provenance.json")
     ck, ae, dy = load_backbone(trajectory, protocol, dev)
     cache = tmp / "cache"

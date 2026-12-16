@@ -42,3 +42,24 @@ PY
     )
 fi
 export NUM_GPUS
+
+# Manual recovery helpers use the same settings as the Python launcher.
+if [[ -f "$R11/runtime/recipe.json" ]]; then
+    settings=$("$PYTHON" -B - "$R11/runtime/recipe.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+from displacement.hardware import OPTIONS
+
+record = json.loads(Path(sys.argv[1]).read_bytes())
+for key in OPTIONS.values():
+    if key in record.get("training", {}):
+        print(f"{key}={record['training'][key]}")
+PY
+    )
+    while IFS= read -r setting; do
+        if [[ -n "$setting" ]]; then export "$setting"; fi
+    done <<< "$settings"
+    unset settings setting
+fi

@@ -71,14 +71,16 @@ source hashes. The complete simulation histories must be supplied separately.
 
 Use the [review installation guide](../../README.md#install-the-models).
 Use the synthetic training example for CPU development. Full vehicle
-training requires one Linux host with CUDA GPUs, NCCL, BF16 support, a
-suitable CUDA toolkit and the matching selective scan extension.
+training requires one Linux host with CUDA GPUs, NCCL, a suitable CUDA
+toolkit and the matching selective scan extension. The launcher selects BF16
+when every chosen device supports it natively and FP32 otherwise.
 
 ```bash
 GEN=examples/structural_mechanics/partitioned_mesh_displacement
 python -m pip install -r "$GEN/requirements.txt"
 python -m pip install --no-build-isolation -r "$GEN/requirements-mamba.txt"
-python "$GEN/displacement/scan_backend.py" --width 192 --state-dim 32 --frames 31
+RECIPE=examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test
+python "$RECIPE/train.py" preflight
 ```
 
 Supply the 13 [mesh assets](vehicle_partition/README.md) under
@@ -215,6 +217,12 @@ python "$RECIPE/train.py" train --num-gpus 2 --dry-run
 python "$RECIPE/train.py" train --num-gpus 2 \
     --output-dir "$PWD/runs/vehicle-2gpu" --work-dir /scratch/vehicle-2gpu
 ```
+
+Omit `--num-gpus` to use all visible GPUs when `NUM_GPUS` is unset.
+Run `python "$RECIPE/train.py" preflight --num-gpus 2` to test both GPU
+kernels and communication without the dataset. See the [batch and memory
+settings](branch_decoder/recipes/MezSolver_carcrash_test/README.md#effective-batch-size)
+for uneven worker counts, FP32, encoder checkpointing and host caches.
 
 The Python entry point needs no shell scripts. The optional wrapper
 `bash "$RECIPE/train.sh" train --num-gpus 2` calls the same launcher.

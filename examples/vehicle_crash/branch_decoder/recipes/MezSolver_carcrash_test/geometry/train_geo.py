@@ -30,9 +30,9 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.distributed as dist
 from displacement.config_loader import parse_args, recipe_config
 from displacement.execution import frame_count, training_order, worker_info
-import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 
 if __package__:
@@ -228,7 +228,7 @@ def fit(args, info, graph, device, rank, world, start):
         "Expected 2760 training and 360 validation frames",
     )
     # Do not load any checkpoint here, including one left by an interrupted job.
-    net = GeometryCorrector(cfg["width"]).to(device)
+    net = GeometryCorrector(cfg["width"], bf16=info["bf16"]).to(device)
     smoke(net, graph, train, cfg, device)
     ddp = DDP(
         net,

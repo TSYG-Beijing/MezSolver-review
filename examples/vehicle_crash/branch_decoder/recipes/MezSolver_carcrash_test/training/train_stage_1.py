@@ -16,12 +16,11 @@
 
 """Synchronous Stage 1 training. Launch one torchrun process per GPU.
 
-One optimizer update averages independently sampled graph objectives across ranks.
+One optimizer update averages independent graphs across microsteps and ranks.
 The checkpoint includes rank-local random states for same-world-size restart.
 """
 
 import json
-import math
 import os
 import socket
 import time
@@ -39,13 +38,14 @@ from displacement.config import (
     validate_training_args,
 )
 from displacement.config_loader import parse_args, recipe_config
-from displacement.recipe import check_seed
-from displacement.execution import worker_info
 from displacement.data import PartitionedDisplacementDataset, file_hash, identity
+from displacement.execution import accumulation_plan, global_batch_size, worker_info
 from displacement.objective import VERSION, build_models, sampled_training_loss
 from displacement.part_decoder import build_grouped_models, share_routes
 from displacement.physical_objective import physical_weights
 from displacement.prefetch import Stage1GraphPrefetch
+from displacement.recipe import check_seed
+from displacement.spatial_update import accumulate_graphs, mean_metrics
 from displacement.training_runtime import (
     atomic_save,
     gather_objects,
@@ -55,8 +55,9 @@ from displacement.training_runtime import (
     write_json,
 )
 from displacement.validation import evaluate_parallel
-from physicsnemo.experimental.models import partitioned_mesh
 from torch.nn.parallel import DistributedDataParallel
+
+from physicsnemo.experimental.models import partitioned_mesh
 
 
 class Stage1Objective(torch.nn.Module):
@@ -70,9 +71,14 @@ class Stage1Objective(torch.nn.Module):
         self.device, self.rng = device, rng
         self.prefetch = prefetch
 
-    def forward(self):
-        # Retried unsupervised draws stay within this rank's one DDP forward.
+    def forward(self, *, padding=False):
         """Sample a supervised graph and return the differentiable Stage 1 loss."""
+        if padding:
+            # Synchronize via an embedding used by every real graph. Drawing a
+            # dummy graph could give otherwise idle specialist heads a zero
+            # gradient, causing AdamW to update them despite no observations.
+            return self.ae.part_embedding.weight[0, 0] * 0, {}
+        # Retried unsupervised draws stay within this rank's one DDP forward.
         return sampled_training_loss(
             self.args,
             self.ae,
@@ -132,22 +138,11 @@ def metric_names(args):
     return keys
 
 
-def mean_metrics(totals, names):
-    """Divide each reduced metric sum by its number of observations."""
-    return {key: s / n for key, (s, n) in zip(names, totals.cpu().tolist()) if n}
-
-
-@torch.no_grad()
-def pack_metrics(details, names, zero, one):
-    """Build device-side sums and counts; an absent metric has zero observations."""
-    values = torch.stack([details.get(name, zero) for name in names])
-    counts = torch.stack([one if name in details else zero for name in names])
-    return torch.stack((values, counts), dim=1).to(torch.float64)
-
-
 def run_distributed(args, rank, world, device, stack):
     """Run the rank-local optimizer loop and publish validation results on rank zero."""
     validate_training_args(args, device)
+    scales = accumulation_plan(rank, world)
+    graphs_per_update = global_batch_size(world)
     out = args.output.resolve()
     torch.set_num_threads(args.cpu_threads)
     torch.set_float32_matmul_precision(args.matmul_precision)
@@ -186,6 +181,8 @@ def run_distributed(args, rank, world, device, stack):
         else None,
         ddp_world_size=world,
         ddp_backend=(dist.get_backend() if world > 1 else "single"),
+        global_batch_size=graphs_per_update,
+        accumulation_steps=len(scales),
     )
     package = Path(__file__).resolve().parent
     sources = {Path(__file__).name: file_hash(Path(__file__))}
@@ -228,6 +225,7 @@ def run_distributed(args, rank, world, device, stack):
         if args.group_floor_fraction:
             raise ValueError("A group floor requires a PID map")
         ae, one, previous = build_models(args, data, device)
+    ae.checkpoint_encoder = args.checkpoint_encoder
     if args.resume:
         check_resume(previous, config, source, world)
     else:
@@ -359,28 +357,28 @@ def run_distributed(args, rank, world, device, stack):
         totals = torch.zeros((len(keys), 2), device=device, dtype=torch.float64)
         for step in range(args.steps_per_epoch):
             optimizer.zero_grad(set_to_none=True)
-            loss, details = ddp()
-            if prefetch is not None and step + 1 < args.steps_per_epoch:
-                prefetch.submit()
-            loss_value = float(loss.detach())
-            if not math.isfinite(loss_value):
-                raise FloatingPointError(f"Rank {rank}: nonfinite training loss")
-            # DDP bucket-reduces and averages gradients from all ranks during
-            # backward, including parameters used on only a subset of ranks.
-            loss.backward()
+            metrics = accumulate_graphs(
+                ddp,
+                scales,
+                keys,
+                metric_zero,
+                metric_one,
+                rank=rank,
+                prefetch=prefetch,
+                last_update=step + 1 == args.steps_per_epoch,
+            )
             torch.nn.utils.clip_grad_norm_(
                 parameters, args.grad_clip, error_if_nonfinite=True
             )
             optimizer.step()
-            details["loss"] = loss.detach()
-            metrics = pack_metrics(details, keys, metric_zero, metric_one)
             totals += metrics
             if step == 0 or (step + 1) % 10 == 0:
-                if world > 1:
-                    dist.reduce(metrics, dst=0)
                 rank_losses = None
                 if step == 0:
+                    loss_value = mean_metrics(metrics, keys).get("loss")
                     rank_losses = gather_objects(loss_value, world)
+                if world > 1:
+                    dist.reduce(metrics, dst=0)
                 if rank == 0:
                     progress = dict(
                         stage=1,
@@ -425,7 +423,7 @@ def run_distributed(args, rank, world, device, stack):
                 learning_rate=lr,
                 world_size=world,
                 global_optimizer_steps=(epoch + 1) * args.steps_per_epoch,
-                training_graph_batches=world * args.steps_per_epoch,
+                training_graph_batches=graphs_per_update * args.steps_per_epoch,
                 training_seconds=training_seconds,
                 validation_seconds=time.monotonic() - begin - training_seconds,
                 seconds=time.monotonic() - begin,
@@ -491,6 +489,11 @@ def run_distributed(args, rank, world, device, stack):
             save_history(out, history)
         if world > 1:
             dist.barrier()
+    peaks = (
+        gather_objects(torch.cuda.max_memory_allocated(device), world)
+        if device.type == "cuda"
+        else None
+    )
     if rank == 0:
         write_json(
             out / "completion.json",
@@ -501,6 +504,9 @@ def run_distributed(args, rank, world, device, stack):
                 best_score=best,
                 best_epoch=best_epoch,
                 ddp_world_size=world,
+                global_batch_size=graphs_per_update,
+                accumulation_steps=len(scales),
+                peak_allocated_bytes_per_rank=peaks,
                 test_set_used=False,
             ),
         )

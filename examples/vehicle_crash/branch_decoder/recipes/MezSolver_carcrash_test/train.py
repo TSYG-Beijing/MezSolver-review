@@ -26,7 +26,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pipeline import Pipeline, sha256
+from pipeline import SCAN_ARGS, Pipeline, distributed_command, sha256
+from training.displacement.hardware import (
+    batch_size,
+    describe_devices,
+    inspect_devices,
+    resolve_precision,
+    settings_env,
+)
 
 ROOT = Path(__file__).resolve().parent
 EXAMPLE = ROOT.parents[2]
@@ -43,7 +50,7 @@ def count(value):
 
 def workers(requested, *, preview=False):
     """Use only the devices made visible by the caller or job scheduler."""
-    explicit = count(requested) if requested is not None else None
+    explicit = count(requested) if requested not in (None, "auto") else None
     if preview and explicit:
         return explicit
     import torch
@@ -56,7 +63,7 @@ def workers(requested, *, preview=False):
     return explicit or visible
 
 
-def environment(root, work, partition, num_gpus):
+def environment(root, work, partition, num_gpus, settings=None):
     """Construct an isolated child environment without changing the caller's."""
     env = os.environ.copy()
     for key in ("PYTHONOPTIMIZE", "PARTS_WARM_START", "FINAL_LOCK"):
@@ -81,6 +88,8 @@ def environment(root, work, partition, num_gpus):
         PYTHONUNBUFFERED="1",
         PYTHONDONTWRITEBYTECODE="1",
     )
+    if settings is not None:
+        env.update(settings_env(settings))
     return env
 
 
@@ -156,7 +165,7 @@ def check_inputs(partition, mesh_digest):
             )
 
 
-def snapshot(root, output, work, partition, topology, num_gpus):
+def snapshot(root, output, work, partition, topology, num_gpus, settings=None):
     """Copy only source/configuration and the two checked topology files."""
     output.mkdir(parents=True)
     work.mkdir(parents=True)
@@ -188,6 +197,7 @@ def snapshot(root, output, work, partition, topology, num_gpus):
     }
     record = {
         "num_gpus": num_gpus,
+        "training": settings,
         "work": str(work),
         "partition": str(partition),
         "files": files,
@@ -203,7 +213,7 @@ def resume(output, requested):
     record = json.loads((output / "logs/launcher.json").read_bytes())
     work = Path(record["work"])
     num = count(record["num_gpus"])
-    if requested is not None and count(requested) != num:
+    if requested not in (None, "auto") and count(requested) != num:
         raise ValueError(f"Resume requires NUM_GPUS={num}")
     if (work / ".r11-run").read_text(encoding="utf-8").strip() != str(output):
         raise ValueError("This workspace belongs to another run")
@@ -215,7 +225,12 @@ def resume(output, requested):
             f"Use the trusted run snapshot: python {output / 'train.py'} resume"
         )
     workers(num)
-    env = environment(output, work, Path(record["partition"]), num)
+    settings = record["training"]
+    devices = inspect_devices(num)
+    resolve_precision(settings["precision"], devices)
+    describe_devices(devices, settings["cache_device"])
+    env = environment(output, work, Path(record["partition"]), num, settings)
+    probe(output, env, num)
     checked(
         output,
         env,
@@ -223,6 +238,33 @@ def resume(output, requested):
         "from displacement.recipe import verify_runtime; verify_runtime(training=True)",
     )
     Pipeline(output, work, env).run()
+
+
+def probe(root, env, num):
+    """Run the real CUDA kernel and a collective without vehicle data."""
+    subprocess.run(  # noqa: S603 - fixed probe and the selected Python executable
+        [*distributed_command(num), *SCAN_ARGS], cwd=root, env=env, check=True
+    )
+
+
+def training_settings(args, num):
+    """Resolve the update size and precision before writing a run or downloading data."""
+    target = batch_size(args.global_batch_size, num)
+    precision = args.precision
+    if not getattr(args, "dry_run", False):
+        if not sys.platform.startswith("linux"):
+            raise ValueError("Full vehicle training requires Linux with CUDA and NCCL")
+        devices = inspect_devices(num)
+        precision = resolve_precision(precision, devices)
+        describe_devices(devices, args.cache_device)
+    return dict(
+        global_batch_size=target,
+        precision=precision,
+        cache_device=args.cache_device,
+        checkpoint_encoder={True: "on", False: "off", None: "config"}[
+            args.checkpoint_encoder
+        ],
+    )
 
 
 def main(argv=None):
@@ -236,10 +278,36 @@ def main(argv=None):
     restart = commands.add_parser(
         "resume", help="From the run copy, skip completed steps"
     )
-    for sub in (checks, train, restart):
+    preflight = commands.add_parser(
+        "preflight", help="Check each selected GPU and NCCL without data or training"
+    )
+    for sub in (checks, train, restart, preflight):
         sub.add_argument(
             "--num-gpus",
             help="Workers on this host. Defaults to NUM_GPUS or all visible GPUs.",
+        )
+    for sub in (train, preflight):
+        sub.add_argument(
+            "--global-batch-size",
+            default="auto",
+            help="Spatial and temporal samples per update: auto (at least 8), workers or an integer >= GPU count.",
+        )
+        sub.add_argument(
+            "--precision",
+            choices=("auto", "bf16", "fp32"),
+            default="auto",
+            help="Auto uses BF16 only if all selected devices support it natively.",
+        )
+        sub.add_argument(
+            "--cache-device",
+            choices=("auto", "cpu"),
+            default="auto",
+            help="Use host memory for large training fields when needed or always.",
+        )
+        sub.add_argument(
+            "--checkpoint-encoder",
+            action=argparse.BooleanOptionalAction,
+            help="Recompute spatial encoder activations during backpropagation.",
         )
     train.add_argument(
         "--partition",
@@ -279,7 +347,7 @@ def main(argv=None):
         args.num_gpus if args.num_gpus is not None else os.environ.get("NUM_GPUS")
     )
     if args.action == "check":
-        num = count(requested if requested is not None else 1)
+        num = count(requested if requested not in (None, "auto") else 1)
         env = environment(ROOT, ROOT, EXAMPLE / "vehicle_partition", num)
         checked(ROOT, env, "-m", "displacement.recipe", "check")
         for script in (
@@ -294,31 +362,42 @@ def main(argv=None):
     if args.action == "resume":
         resume(ROOT, requested)
         return
-    partition = args.partition.resolve()
-    num = workers(requested, preview=args.dry_run)
-    output, work = args.output_dir, args.work_dir
+    num = workers(requested, preview=getattr(args, "dry_run", False))
+    settings = training_settings(args, num)
+    target = settings["global_batch_size"]
     print(
-        f"Workers on one host: {num}\nOutput: {output}\nWork: {work}\nTopology: {args.topology_dir}",
+        f"Workers on one host: {num} | spatial/temporal batch {target} | "
+        f"microsteps {(target + num - 1) // num} | precision {settings['precision']} | "
+        f"cache {settings['cache_device']} | encoder checkpoint {settings['checkpoint_encoder']}",
         flush=True,
     )
+    if args.action == "preflight":
+        env = environment(ROOT, ROOT, EXAMPLE / "vehicle_partition", num, settings)
+        checked(ROOT, env, "-m", "displacement.recipe", "prepare")
+        probe(ROOT, env, num)
+        return
+    partition = args.partition.resolve()
+    output, work = args.output_dir, args.work_dir
+    print(f"Output: {output}\nWork: {work}\nTopology: {args.topology_dir}", flush=True)
     if args.dry_run:
         Pipeline(
-            output, work, environment(output, work, partition, num), preview=True
+            output,
+            work,
+            environment(output, work, partition, num, settings),
+            preview=True,
         ).run()
         return
-    if not sys.platform.startswith("linux"):
-        raise ValueError("Full vehicle training requires Linux with CUDA and NCCL")
     output, work = fresh_paths(output, work)
-    env = environment(ROOT, work, partition, num)
+    env = environment(ROOT, work, partition, num, settings)
     checked(ROOT, env, "-m", "displacement.recipe", "prepare")
     sys.path.insert(0, str(EXAMPLE))
     from download_topology import MESH_SHA256, ensure_topology, verify_topology
 
     check_inputs(partition, MESH_SHA256)
     topology = ensure_topology(args.topology_dir, offline=args.offline)
-    snapshot(ROOT, output, work, partition, topology, num)
+    snapshot(ROOT, output, work, partition, topology, num, settings)
     verify_topology(output / "geometry/topology")
-    env = environment(output, work, partition, num)
+    env = environment(output, work, partition, num, settings)
     checked(output, env, "-m", "displacement.recipe", "archive")
     Pipeline(output, work, env).run()
 

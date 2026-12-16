@@ -16,30 +16,26 @@
 
 """MezSolver_carcrash_test Stage 2. Full mesh latents, full time axis, sampled physical decoder supervision."""
 
-import sys, time, json, argparse, math, hashlib
-from pathlib import Path
+import argparse
+import hashlib
+import json
+import math
+import time
+from contextlib import nullcontext
+
 import numpy as np
 import torch
-from torch import nn
 import torch.distributed as dist
-from torch.nn.parallel import DistributedDataParallel as DDP
-from backbone11 import (
-    work,
-    manifest,
-    arrays,
-    dataset,
-    region,
-    static_nodes,
-    get_arrays,
-    read,
-    sha,
-    load_base,
-    new_dynamics,
-)
-from displacement.training_runtime import atomic_save, write_json
-from displacement.part_decoder import route_graph
-from displacement.objective import tensor_batch
 from displacement.config_loader import parse_args, recipe_config
+from displacement.execution import (
+    accumulation_plan,
+    global_batch_size,
+    storage_device,
+    use_bf16,
+)
+from displacement.training_runtime import atomic_save, gather_objects, write_json
+from torch import nn
+from torch.nn.parallel import DistributedDataParallel as DDP
 
 
 def logger(label, **v):
@@ -66,11 +62,27 @@ class Forecast(nn.Module):
         )
 
 
+def allocate_targets(device, cases, nodes, channels, dtype):
+    """Budget the complete target field and its validity mask together."""
+    shape = (cases, 30, nodes)
+    required_bytes = math.prod(shape) * (
+        channels * dtype.itemsize + torch.bool.itemsize
+    )
+    cache = storage_device(device, required_bytes)
+    return (
+        torch.empty(*shape, channels, dtype=dtype, device=cache),
+        torch.empty(shape, dtype=torch.bool, device=cache),
+    )
+
+
 class Panels:
     """Cache frozen geometry only. Sampled losses always decode original network outputs."""
 
     @torch.no_grad()
     def __init__(self, ds, model, dev, rank, is_val):
+        from backbone11 import static_nodes
+        from displacement.objective import tensor_batch
+
         self.ae = model
         self.dev = dev
         self.scale = torch.as_tensor(ds.std, device=dev)
@@ -147,15 +159,30 @@ class Panels:
     @torch.no_grad()
     def targets(self, cases):
         """Resolve the requested forecast steps for supervision."""
-        self.y = torch.empty(
-            len(cases), 30, len(self.nodes), 3, dtype=torch.float32, device=self.dev
+        from backbone11 import get_arrays
+
+        self.y, self.mask = allocate_targets(
+            self.dev, len(cases), len(self.nodes), 3, torch.float32
         )
-        self.mask = torch.empty(self.y.shape[:-1], dtype=torch.bool, device=self.dev)
+        # Keep lookup indices beside their cache, avoiding per-step CUDA-to-CPU
+        # synchronization when only a handful of panels are sampled.
+        self.columns = (
+            [torch.from_numpy(indices) for _, indices in self.rows]
+            if self.y.device.type == "cpu"
+            else [panel[1] for panel in self.panels]
+        )
+        finite = []
         for j, c in enumerate(cases):
             u, m = get_arrays(c)
             self.y[j].copy_(torch.from_numpy(u[1:, self.nodes]))
             self.mask[j].copy_(torch.from_numpy(m[1:, self.nodes]))
-        assert torch.isfinite(self.y).all()
+            finite.append(torch.isfinite(self.y[j]).all())
+        if not torch.stack(finite).all():
+            raise FloatingPointError("Nonfinite panel targets")
+
+    def selected_targets(self, case, ids):
+        """Index before transfer so only the current panel reaches the model."""
+        return self.y[case][:, ids].to(self.dev), self.mask[case][:, ids].to(self.dev)
 
     def sample(self, rng, n):
         """Draw temporal training indices from the encoded case offsets."""
@@ -169,21 +196,20 @@ class Panels:
         out = []
         cols = []
         for j in panels:
-            i, pick, ids, sub, ctx = self.panels[j]
+            i, _, ids, sub, ctx = self.panels[j]
             routed = self.ae.detail.routed_latents(
                 z, dict(detail_ids=ids, large_patch=geom["large_patch"])
             )
             batch = dict(sub, patch_features=feat[ids // 4])
             pred = self.ae.specialists[i]._decode_frame_chunk(batch, routed, ctx)
             out.append(pred.float())
-            cols.append(pick)
+            cols.append(self.columns[j])
         return torch.cat(out, 1), torch.cat(cols)
 
     def loss(self, z, feat, geom, case, panels):
         """Compute temporal prediction loss on the selected targets."""
         pred, ids = self.decode(z, feat, geom, panels)
-        true = self.y[case][:, ids]
-        m = self.mask[case][:, ids]
+        true, m = self.selected_targets(case, ids)
         error = pred - (true - self.mean) / self.scale
         # Combine common physical units and component-balanced normalized fields.
         sq = 0.75 * (error * self.scale / 85.0).square().sum(
@@ -201,13 +227,10 @@ def load_latents(cases, folder, parent, dev, is_val=False):
     n = len(cases)
     count = 1 if is_val else 31
     z0 = torch.empty(n, 5055, 256, device=dev)
-    targets = (
-        None
-        if is_val
-        else torch.empty(n, 30, 5055, 256, dtype=torch.float16, device=dev)
-    )
     feat = torch.empty(n, 5055, 70, device=dev)
-    masks = None if is_val else torch.empty(n, 30, 5055, dtype=torch.bool, device=dev)
+    targets = masks = None
+    if not is_val:
+        targets, masks = allocate_targets(dev, n, 5055, 256, torch.float16)
     for j, c in enumerate(cases):
         d = torch.load(
             folder / (c + ".pt"), map_location="cpu", mmap=True, weights_only=True
@@ -238,8 +261,7 @@ def evaluate(net, valset, panel, geom, times, ref, rank, world):
         z = net(initial[ci], f, geom, times, ref)[1:].float()
         pred, ids = panel.decode(z, f, geom, range(len(panel.panels)))
         pred = pred * panel.scale + panel.mean
-        truth = panel.y[ci][:, ids]
-        mask = panel.mask[ci][:, ids]
+        truth, mask = panel.selected_targets(ci, ids)
         data[ci, :, 0] = ((pred - truth).double().square().sum(-1) * mask).sum(1)
         data[ci, :, 1] = (truth.double().square().sum(-1) * mask).sum(1)
         data[ci, :, 2] = mask.sum(1)
@@ -256,9 +278,32 @@ def evaluate(net, valset, panel, geom, times, ref, rank, world):
     )
 
 
+def backward_cases(model, objective, cases, scales, rank, world):
+    """Accumulate a strided share of one global draw and reduce once with DDP."""
+    total = None
+    for index, scale in enumerate(scales):
+        # All ranks enter the final backward. A padding rank reuses a real
+        # input with zero weight.
+        case = int(cases[rank + index * world] if scale else cases[0])
+        sync = world == 1 or index == len(scales) - 1
+        with nullcontext() if sync else model.no_sync():
+            loss, field, latent = objective(case)
+            (loss if scale == 1 else loss * scale).backward()
+        metrics = torch.stack((loss.detach(), field.detach(), latent.detach()))
+        if scale != 1:
+            metrics.mul_(scale)
+        total = metrics if total is None else total + metrics
+    return total
+
+
 def run(a, dev, rank, world):
     """Optimize the temporal predictor and select its validation checkpoint."""
+    from backbone11 import dataset, load_base, new_dynamics, region, sha, work
+
     begin = time.monotonic()
+    batch_size = global_batch_size(world)
+    scales = accumulation_plan(rank, world)
+    bf16 = a.bf16 and use_bf16()
     torch.manual_seed(a.seed)
     torch.cuda.manual_seed_all(a.seed)
     rng = np.random.default_rng(a.seed + rank + 4000)
@@ -311,6 +356,11 @@ def run(a, dev, rank, world):
         **vars(a),
         config_sha256=sha(a.config),
         world=world,
+        global_batch_size=batch_size,
+        accumulation_steps=len(scales),
+        effective_bf16=bf16,
+        panel_cache_device=str(trainp.y.device),
+        latent_cache_device=str(targets.device),
         stage=2,
         train_cases=tc,
         validation_ids=vc,
@@ -336,8 +386,8 @@ def run(a, dev, rank, world):
     s2 = torch.zeros_like(s)
     cnt = torch.zeros_like(s)
     for j in range(len(tc)):
-        v = targets[j].float()
-        sel = valid[j]
+        v = targets[j].to(dev).float()
+        sel = valid[j].to(dev)
         for sl, mask in ((slice(None, 128), sel), (slice(128, None), sel & large)):
             w = mask.unsqueeze(-1)
             sample = v[:, :, sl]
@@ -352,6 +402,23 @@ def run(a, dev, rank, world):
             out / "train_stats.pt",
             dict(mean=(s / cnt).float(), var=var, train_cases=tc, sha=parent),
         )
+
+    def objective(ci):
+        """Process one case at a time to bound live activation memory."""
+        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=bf16):
+            f = features[ci]
+            z = train_net(initial[ci], f, geom, times, ref)[1:].float()
+            dz = z - targets[ci].to(dev).float()
+            sq = dz.square() * inv
+            m = valid[ci].to(dev) * sw
+            coarse = (sq[:, :, :128].mean(-1) * m).mean()
+            detail = (sq[:, :, 128:].mean(-1) * m * large).sum() / (
+                m * large
+            ).sum().clamp_min(1)
+            latent = coarse + 0.08 * detail
+            field = trainp.loss(z, f, geom, ci, trainp.sample(rng, a.groups))
+            return field + latent_weight * latent, field, latent
+
     records = []
     track = []
     best = float("inf")
@@ -364,30 +431,17 @@ def run(a, dev, rank, world):
         )
         for g in opt.param_groups:
             g["lr"] = lr
-        ci = int(sampler.choice(len(tc), world, replace=len(tc) < world)[rank])
+        latent_weight = 0.1 + 0.4 * max(0.0, 1 - step / max(1, a.steps * 0.25))
+        # Each rank draws the same global batch. Sample without replacement
+        # across ranks and microsteps whenever enough cases are available.
+        cases = sampler.choice(len(tc), batch_size, replace=len(tc) < batch_size)
         opt.zero_grad(set_to_none=True)
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=a.bf16):
-            f = features[ci]
-            z = train_net(initial[ci], f, geom, times, ref)[1:].float()
-            dz = z - targets[ci].float()
-            sq = dz.square() * inv
-            m = valid[ci] * sw
-            coarse = (sq[:, :, :128].mean(-1) * m).mean()
-            detail = (sq[:, :, 128:].mean(-1) * m * large).sum() / (
-                m * large
-            ).sum().clamp_min(1)
-            latent = coarse + 0.08 * detail
-            field = trainp.loss(z, f, geom, ci, trainp.sample(rng, a.groups))
-            loss = (
-                field
-                + (0.1 + 0.4 * max(0.0, 1 - step / max(1, a.steps * 0.25))) * latent
-            )
-        loss.backward()
+        metrics = backward_cases(train_net, objective, cases, scales, rank, world)
         torch.nn.utils.clip_grad_norm_(
             dy.parameters(), a.grad_clip, error_if_nonfinite=True
         )
         opt.step()
-        track.append(torch.stack([loss.detach(), field.detach(), latent.detach()]))
+        track.append(metrics)
         do_eval = step == a.steps or step % a.evaluate == 0 or step == min(100, a.steps)
         if step % a.log == 0 or step == 1 or do_eval:
             metrics = torch.stack(track).mean(0)
@@ -458,14 +512,19 @@ def run(a, dev, rank, world):
                             stage=2,
                         ),
                     )
+    peaks = gather_objects(torch.cuda.max_memory_allocated(dev), world)
     if rank == 0:
-        summary = dict(
-            success=True,
-            step=a.steps,
-            score=best,
-            seconds=round(time.monotonic() - begin, 2),
-            sha=sha(out / "best.pt"),
-        )
+        summary = {
+            "success": True,
+            "step": a.steps,
+            "score": best,
+            "seconds": round(time.monotonic() - begin, 2),
+            "sha": sha(out / "best.pt"),
+            "ddp_world_size": world,
+            "global_batch_size": batch_size,
+            "accumulation_steps": len(scales),
+            "peak_allocated_bytes_per_rank": peaks,
+        }
         write_json(out / "complete.json", summary)
         logger("done", **summary)
 

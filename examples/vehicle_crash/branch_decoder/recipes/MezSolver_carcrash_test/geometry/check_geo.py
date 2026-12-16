@@ -22,7 +22,6 @@ from tempfile import TemporaryDirectory
 import torch
 
 if __package__:
-    from .data_geo import read_json
     from .loss_geo import metrics, objective, sample, setup
     from .model_geo import (
         GRAPH_SHA,
@@ -36,7 +35,6 @@ if __package__:
     )
     from .train_geo import check_replay, score, summarize, write_best
 else:
-    from data_geo import read_json
     from loss_geo import metrics, objective, sample, setup
     from model_geo import (
         GRAPH_SHA,
@@ -88,7 +86,7 @@ def main():
         )
     )
     # The protected vertex participates only in this toy graph's identity check.
-    net = GeometryCorrector(cfg["width"])
+    net = GeometryCorrector(cfg["width"], bf16=False)
     u = torch.randn(30, 16, 3)
     y = torch.randn_like(u) * 0.02
     valid = torch.ones(16, dtype=torch.bool)
@@ -121,6 +119,7 @@ def main():
     assert 0 < (result - u).norm(dim=-1).max() < 6.001
     info = dict(
         cfg=cfg,
+        bf16=net.bf16,
         version=VERSION,
         mesh=MESH_SHA,
         graph=GRAPH_SHA,
@@ -135,6 +134,8 @@ def main():
         reloaded = load_best(
             path, "cpu", release_sha="synthetic", checkpoint_sha=digest(path)
         )
+        if reloaded.bf16:
+            raise ValueError("Geometry replay did not restore FP32 training precision")
         assert torch.equal(predict(reloaded, mesh, u, 50), result)
         try:
             load_best(path, "cpu", release_sha="incorrect")

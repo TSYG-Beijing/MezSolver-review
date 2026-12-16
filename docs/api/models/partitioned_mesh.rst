@@ -419,6 +419,49 @@ The vehicle example shares the model API and has its own training sequence.
    ``Forecast.forward()`` in `temporal11.py`_ for the temporal call and
    `inference1214.py`_ for the selected ensemble's prediction path.
 
+Configure vehicle training on one or more GPUs
+-----------------------------------------------
+
+Run `train.py`_ once from the repository root on a Linux host with CUDA
+PyTorch, NCCL, the installed model package and a matching Mamba extension.
+The launcher selects all visible GPUs by default. Set ``NUM_GPUS`` or
+pass ``--num-gpus`` to select fewer workers. The command-line value takes
+precedence. The launcher respects ``CUDA_VISIBLE_DEVICES``.
+
+.. code-block:: bash
+
+    RECIPE=examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test
+    python "$RECIPE/train.py" train --num-gpus 2 --dry-run
+    python "$RECIPE/train.py" preflight --num-gpus 2
+    python "$RECIPE/train.py" train --num-gpus 2 --checkpoint-encoder \
+        --cache-device cpu --output-dir "$PWD/runs/car-2gpu" --work-dir /scratch/car-2gpu
+
+The preview works on CPU. The probe runs the selective scan and checks its
+gradients on each GPU, then verifies an NCCL all-reduce. It needs no mesh
+or trajectories. The last command needs the `vehicle training inputs`_
+and two unused directories. A successful probe does not guarantee that
+training will fit in GPU or host memory.
+
+``--global-batch-size auto`` uses eight real samples per optimizer update
+for one to eight GPUs and one sample per GPU on larger hosts.
+`accumulation_plan()`_ computes the gradient weights. For example, two
+workers each process four graphs in the spatial trainer or four cases in
+the temporal trainer. Three workers use three rounds with 3, 3 and 2 real
+samples. Zero-weight workers join the final synchronization. Choose
+``--global-batch-size workers`` for one round, or specify an integer at
+least as large as the worker count. Later refinement stages have their
+own schedules. Changing worker count can change the final metrics.
+
+``--precision auto`` selects FP32 if any selected GPU lacks native BF16.
+``--cache-device auto`` checks GPU memory before allocating large caches.
+``--cache-device cpu`` keeps these fields on the host. The spatial encoder
+can recompute activations with ``--checkpoint-encoder``. See the
+`GPU configuration guide`_ for memory tradeoffs and restart rules.
+
+.. _vehicle training inputs: ../../../examples/vehicle_crash/README.md#prepare-the-example
+.. _accumulation_plan(): ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/training/displacement/execution.py
+.. _GPU configuration guide: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md#check-your-gpus
+
 Reconstruct the vehicle partition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

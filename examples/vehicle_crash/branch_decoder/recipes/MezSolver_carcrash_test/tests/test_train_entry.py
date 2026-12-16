@@ -63,7 +63,7 @@ class TrainEntryTest(unittest.TestCase):
 
     def test_dry_run(self):
         """All distributed commands use the same CLI override and actual script paths."""
-        for n in (1, 2, 3, 4, 7, 8):
+        for n in (1, 2, 3, 4, 5, 6, 7, 8, 12):
             with (
                 self.subTest(workers=n),
                 patch.dict(os.environ, {"NUM_GPUS": "5"}, clear=True),

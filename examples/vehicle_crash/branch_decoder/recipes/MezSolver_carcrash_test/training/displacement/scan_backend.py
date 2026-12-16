@@ -17,11 +17,14 @@
 """Connect the optional Mamba CUDA kernel to the portable model for this example."""
 
 import argparse
+import os
+from datetime import timedelta
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 
 import torch
 from packaging.version import Version
+
 from physicsnemo.experimental.models.partitioned_mesh.selective_scan import (
     SelectiveStateSpaceBlock,
 )
@@ -63,7 +66,7 @@ def configure_scan_backend(model):
 
 
 def check_mamba_cuda(width, state_dim, frames):
-    """Run a small BF16 forward/backward check using the requested scan dimensions."""
+    """Check forward and backward at the precision selected for this run."""
     if width < 1 or not 1 <= state_dim <= 256 or frames < 2:
         raise ValueError(
             "Expected positive width, state dimension in [1,256], and at least two frames."
@@ -79,7 +82,8 @@ def check_mamba_cuda(width, state_dim, frames):
     configure_scan_backend(block)
     times = torch.linspace(0, 1, frames, device=device)
     sequence = torch.randn(2, frames, width, device=device, requires_grad=True)
-    with torch.autocast("cuda", dtype=torch.bfloat16):
+    bf16 = os.environ.get("MEZSOLVER_PRECISION", "bf16") == "bf16"
+    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=bf16):
         output = block(sequence, times.diff(prepend=times[:1]))
     gradients = torch.autograd.grad(
         output.square().mean(), (sequence, *block.parameters())
@@ -89,9 +93,34 @@ def check_mamba_cuda(width, state_dim, frames):
             "Mamba selective scan returned nonfinite outputs or gradients."
         )
     print(
-        f"Passed Mamba selective-scan forward/backward on {torch.cuda.get_device_name(device)} "
+        f"Passed Mamba selective-scan forward/backward on {device} "
+        f"{torch.cuda.get_device_name(device)} "
         f"(mamba-ssm {version('mamba-ssm')}, torch {torch.__version__}, CUDA {torch.version.cuda})."
     )
+
+
+def probe_workers(width, state_dim, frames):
+    """Exercise each local device and verify that all ranks can communicate."""
+    if "LOCAL_RANK" not in os.environ:
+        check_mamba_cuda(width, state_dim, frames)
+        return
+    import torch.distributed as dist
+
+    rank = int(os.environ["LOCAL_RANK"])
+    device = torch.device("cuda", rank)
+    torch.cuda.set_device(device)
+    dist.init_process_group("nccl", device_id=device, timeout=timedelta(minutes=3))
+    try:
+        check_mamba_cuda(width, state_dim, frames)
+        participants = torch.ones((), device=device)
+        dist.all_reduce(participants)
+        world = dist.get_world_size()
+        if participants.item() != world:
+            raise RuntimeError("Incomplete NCCL all-reduce during vehicle preflight")
+        if rank == 0:
+            print(f"Passed NCCL all-reduce on {world} worker(s).", flush=True)
+    finally:
+        dist.destroy_process_group()
 
 
 if __name__ == "__main__":
@@ -100,4 +129,4 @@ if __name__ == "__main__":
     parser.add_argument("--state-dim", type=int, default=8)
     parser.add_argument("--frames", type=int, default=9)
     args = parser.parse_args()
-    check_mamba_cuda(args.width, args.state_dim, args.frames)
+    probe_workers(args.width, args.state_dim, args.frames)

@@ -182,12 +182,18 @@ then run the distributed trainer. This example's data locations and case
 splits are carried by the manifest. Relative paths in the manifest resolve
 from its own directory.
 
+All three commands use one process per visible GPU by default. Set
+`export NUM_GPUS=2` to select two workers or `export NUM_GPUS=1` for one.
+Use `CUDA_VISIBLE_DEVICES` to select specific cards on an unmanaged host.
+Keep the worker count fixed when resuming a stage. For the Stage 1 preset,
+add `--precision fp32` on GPUs without native BF16 support.
+
 ```bash
 export MANIFEST=/path/to/data/manifest.json
 export ASSEMBLY_GROUPS=/path/to/data/wheel_training_groups.npz
 export PANEL=/path/to/data/validation_patches.json
 export OUTPUT=/path/to/run
-torchrun --standalone --nproc-per-node=4 train_stage_1.py \
+torchrun --standalone --nproc-per-node="${NUM_GPUS:-gpu}" train_stage_1.py \
     --preset circular-assembly-supervised \
     --manifest "$MANIFEST" --circular-assembly-groups "$ASSEMBLY_GROUPS" \
     --val-patch-ids-file "$PANEL" --output "$OUTPUT"
@@ -249,14 +255,14 @@ and the next two runs have their own output directories. The 900 and 200
 epochs illustrate a full training schedule. Set budgets for your dataset.
 
 ```bash
-torchrun --standalone --nproc-per-node=4 train_stage_2.py \
+torchrun --standalone --nproc-per-node="${NUM_GPUS:-gpu}" train_stage_2.py \
     --manifest "$MANIFEST" --initial-checkpoint "$OUTPUT/best.pt" \
     --output runs/stage2 --device cuda --epochs 900 --spatial-layers 2 \
     --temporal-layers 2 --region-attention-heads 4 --region-attention-width 64 \
     --dynamic-region-exchange --circular-assembly-groups "$ASSEMBLY_GROUPS" \
     --circular-assembly-sampling-prob 0.4 \
     --circular-assembly-edge-weight 0.2 --circular-assembly-interface-weight 0.1
-torchrun --standalone --nproc-per-node=4 train_stage_3.py \
+torchrun --standalone --nproc-per-node="${NUM_GPUS:-gpu}" train_stage_3.py \
     --manifest "$MANIFEST" --initial-checkpoint runs/stage2/best.pt \
     --output runs/stage3 --device cuda --epochs 200 --unfreeze decoder \
     --circular-assembly-groups "$ASSEMBLY_GROUPS" \

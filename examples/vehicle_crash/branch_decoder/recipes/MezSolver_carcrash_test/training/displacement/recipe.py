@@ -26,6 +26,7 @@ from pathlib import Path
 
 from .config_loader import RECIPE_ROOT, load_yaml, parse_args
 from .execution import configured_world, geometry_world
+from .hardware import runtime_settings
 
 FIXED_SEED = 20261214
 ROUTES = {"fullA": "parent16", "fullB": "part16", "fullC": "oblique16"}
@@ -170,6 +171,7 @@ def archive_runtime(root=RECIPE_ROOT):
         shutil.copyfile(path, snapshot / path.name)
     record = {
         "configs": configs,
+        "training": runtime_settings(),
         "num_gpus": configs["geometry"]["objective"]["world"],
         "yaml_sha256": _hashes((root / "conf").glob("*.yaml")),
         "model_sha256": _hashes(snapshot.glob("*.py")),
@@ -190,6 +192,8 @@ def verify_runtime(root=RECIPE_ROOT, *, training=False):
     world = record.get("num_gpus", record["configs"]["geometry"]["objective"]["world"])
     if training and world != configured_world():
         raise ValueError(f"Resume requires NUM_GPUS={world} from this run")
+    if training and record.get("training", {}) != runtime_settings():
+        raise ValueError("Training settings differ from the archived run")
     if record["configs"] != check_configs(root, world=world):
         raise ValueError("Resolved configuration changed since the start of training")
     expected = record["model_sha256"]

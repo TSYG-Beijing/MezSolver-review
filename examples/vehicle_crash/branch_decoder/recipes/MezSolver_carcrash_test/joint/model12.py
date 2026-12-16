@@ -18,11 +18,14 @@
 No labels, validity masks, case IDs or future simulation outputs enter forward.
 """
 
-import torch
-from torch import nn
+import hashlib
+import json
 from pathlib import Path
+
 import numpy as np
-import hashlib, json
+import torch
+from displacement.execution import use_bf16
+from torch import nn
 
 ROOT = Path(__file__).resolve().parent
 N = 1488757
@@ -127,7 +130,9 @@ class R12(nn.Module):
     def forward(self, g, u, prev, clock, speed):
         with torch.no_grad():
             inp, inc = context(g, u, prev, clock, speed)
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=u.is_cuda):
+        with torch.autocast(
+            "cuda", dtype=torch.bfloat16, enabled=u.is_cuda and use_bf16()
+        ):
             v = self.in_layer(inp)
             logits = self.out(v + self.block(v)).float()
         # Learn a nodewise multiscale blend and a separate vector residual.

@@ -14,16 +14,30 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""GPU-local specialists with disjoint output partitions; each sees every training speed."""
+"""Train disjoint residual specialists on all training speeds."""
 
-import os, sys, json, math, time, hashlib
+import hashlib
+import json
+import math
+import os
+import sys
+import time
 from pathlib import Path
-import numpy as np
+
 import torch
+from data11 import (
+    cases,
+    expected,
+    load_arrays,
+    normalize_training,
+    route,
+    speeds11,
+    tmp,
+    training_batch,
+)
 from displacement.config_loader import load_yaml
+from displacement.execution import residual_shards, use_bf16, worker_info
 from displacement.recipe import check_seed
-from displacement.execution import residual_shards, worker_info
-from data11 import tmp, cases, speeds11, constants, load_arrays, route, expected
 from neural11 import create, trajectory
 from seam11 import PairTable, tune_weight
 
@@ -150,8 +164,10 @@ def main(cfg, rank, world, device_index):
     indices = pairs.indices
     nodes = routes[indices.numpy()]
     score = torch.as_tensor(nodes >= 0, device=dev)
-    data = {s: load_arrays(nodes, nodes >= 0, dev, s) for s in ("train", "val")}
-    obs, err, mask, energy = data["train"]
+    # Allocate validation first so the training cache budget accounts for it.
+    validation = load_arrays(nodes, nodes >= 0, dev, "val")
+    training = load_arrays(nodes, nodes >= 0, dev, "train")
+    bf16 = cfg.get("bf16", True) and use_bf16()
     speed = speeds11(cases["train"], dev)
     vs = speeds11(cases["val"], dev)
     n, k = nodes.shape
@@ -169,10 +185,11 @@ def main(cfg, rank, world, device_index):
             init="random",
             seed=cfg["seed"],
             layout="morton-blocks-192",
-            **val(a, d, data["val"], vs, torch.ones(n, device=dev), score, 0),
+            training_storage=str(training[0].device),
+            bf16=bf16,
+            **val(a, d, validation, vs, torch.ones(n, device=dev), score, 0),
         )
-    scale = constants(err, mask)
-    err.div_(scale[None, :, None, None, None])
+    scale = normalize_training(training[1], training[2], dev)
     # Equivalent physical-unit weighting when power = 2, capped on exceptional free nodes.
     physical = (scale / 8).clamp(0.5, 6).pow(cfg.get("power", 1.0))
     tc = torch.arange(1, 31, device=dev).float().view(1, -1, 1)
@@ -244,17 +261,14 @@ def main(cfg, rank, world, device_index):
             else:
                 pi = torch.randint(n, (batch,), device=dev, generator=seed)
                 ci = torch.randint(92, (batch,), device=dev, generator=seed)
-            y = err[ci, pi]
-            w = mask[ci, pi]
+            y, w, context = training_batch(training, ci, pi, with_context=stage > 1)
             opt.zero_grad(set_to_none=True)
-            with torch.autocast(
-                "cuda", dtype=torch.bfloat16, enabled=cfg.get("bf16", True)
-            ):
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=bf16):
                 z = a.encode(y, w)
                 if stage == 1:
                     pred = a.decode(z)
                 else:
-                    pred, zf = trajectory(a, d, vsample, obs[ci, pi], pi)
+                    pred, zf = trajectory(a, d, vsample, context, pi)
                     if joint:
                         recon = a.decode(z)
             fmask = w * physical[pi, None, None] * tw
@@ -312,9 +326,9 @@ def main(cfg, rank, world, device_index):
             if step in {max(1, limit // 2), limit} or step % cfg.get("eval", 2000) == 0:
                 a.eval()
                 d.eval()
-                stats = val(a, d, data["val"], vs, scale, score, stage)
+                stats = val(a, d, validation, vs, scale, score, stage)
                 if stage > 1:
-                    stats.update(pairs.metric(a, d, data["val"], vs, scale, trajectory))
+                    stats.update(pairs.metric(a, d, validation, vs, scale, trajectory))
                 measure = (
                     stats["rmse"]
                     + 0.6 * stats["rel"]

@@ -138,8 +138,9 @@ def context(mesh, u, prev, clock, speed):
 class GeometryCorrector(nn.Module):
     """Predict a bounded displacement adjustment from mesh context."""
 
-    def __init__(self, width=64):
+    def __init__(self, width=64, *, bf16=True):
         super().__init__()
+        self.bf16 = bf16
         self.in_layer = nn.Sequential(nn.Linear(48, width), nn.SiLU())
         self.block = nn.Sequential(
             nn.Linear(width, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU()
@@ -151,7 +152,9 @@ class GeometryCorrector(nn.Module):
     def forward(self, g, u, prev, clock, speed):
         with torch.no_grad():
             inp, inc = context(g, u, prev, clock, speed)
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=u.is_cuda):
+        with torch.autocast(
+            "cuda", dtype=torch.bfloat16, enabled=u.is_cuda and self.bf16
+        ):
             v = self.in_layer(inp)
             logits = self.out(v + self.block(v)).float()
         # Learn a nodewise multiscale blend and a separate vector residual.
@@ -205,7 +208,7 @@ def load_best(path, device, *, release_sha=None, checkpoint_sha=None):
         raise ValueError("Incompatible geometry checkpoint")
     if release_sha is not None and prov["release"] != release_sha:
         raise ValueError("This geometry checkpoint belongs to another fusion")
-    model = GeometryCorrector(prov["cfg"]["width"])
+    model = GeometryCorrector(prov["cfg"]["width"], bf16=prov.get("bf16", True))
     model.load_state_dict(ck["model"], strict=True)
     if not all(torch.isfinite(p).all() for p in model.parameters()):
         raise ValueError("Non-finite geometry weights")

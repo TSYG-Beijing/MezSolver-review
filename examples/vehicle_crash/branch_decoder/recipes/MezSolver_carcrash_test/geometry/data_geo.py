@@ -22,13 +22,13 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from displacement.config_loader import load_yaml, recipe_config
-from displacement.execution import frame_count, geometry_world, storage_device
+from displacement.config_loader import load_yaml
+from displacement.execution import frame_count, geometry_world, storage_device, use_bf16
 
 if __package__:
-    from .model_geo import GRAPH_SHA, MESH_SHA, N, ROOT, VERSION, digest
+    from .model_geo import GRAPH_SHA, MESH_SHA, ROOT, VERSION, N, digest
 else:
-    from model_geo import GRAPH_SHA, MESH_SHA, N, ROOT, VERSION, digest
+    from model_geo import GRAPH_SHA, MESH_SHA, ROOT, VERSION, N, digest
 
 
 def read_json(path):
@@ -54,9 +54,12 @@ def require(ok, reason):
 def protocol(args, world):
     """Read metadata only. The training program never opens base model weights."""
     cfg = load_yaml(args.config, "objective")
+    bf16 = use_bf16()
     if args.verify_only:
         # Validate the recorded training layout independently of the replay host.
-        world = read_json(args.out / "summary.json")["provenance"]["cfg"]["world"]
+        saved = read_json(args.out / "summary.json")["provenance"]
+        world = saved["cfg"]["world"]
+        bf16 = saved.get("bf16", True)
     cfg["world"] = geometry_world(cfg["world"], world)
     manifest = read_json(args.manifest)
     lock = read_json(args.release)
@@ -102,6 +105,7 @@ def protocol(args, world):
     require(all(map(math.isfinite, speed.values())), "Non-finite case speed")
     sources = ["model_geo.py", "loss_geo.py", "data_geo.py", "train_geo.py"]
     return dict(
+        bf16=bf16,
         config_file=str(args.config),
         config_sha256=digest(args.config),
         version=VERSION,

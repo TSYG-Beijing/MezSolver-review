@@ -23,8 +23,14 @@ assets="$VEHICLE_PARTITION/assets"
 test ! -f "$output/config.json"
 mkdir -p "$WORK11" logs
 date --iso-8601=seconds
+options=()
+if [[ ${MEZSOLVER_PRECISION:-} == fp32 ]]; then options+=(--precision fp32); fi
+case ${MEZSOLVER_CHECKPOINT_ENCODER:-} in
+    on) options+=(--checkpoint-encoder) ;;
+    off) options+=(--no-checkpoint-encoder) ;;
+esac
 "$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node="$NUM_GPUS" --max-restarts=0 training/train_stage_1.py \
   --manifest "$VEHICLE_PARTITION/manifest.json" --circular-assembly-groups "$assets/wheel_training_groups.npz" \
   --config "$R11/conf/stage1.yaml" \
-  --val-patch-ids-file "$assets/validation_patches.json" --output "$output"
+  --val-patch-ids-file "$assets/validation_patches.json" --output "$output" "${options[@]}"
 date --iso-8601=seconds

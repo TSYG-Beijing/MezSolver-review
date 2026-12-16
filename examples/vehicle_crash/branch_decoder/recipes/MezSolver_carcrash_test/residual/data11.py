@@ -16,12 +16,10 @@
 
 """Training labels are residuals to the frozen initial-state rollout. No validation label in normalization."""
 
-import os, json, hashlib, time
-from pathlib import Path
 import numpy as np
 import torch
-
-from paths11 import tmp, runs, assets, read_json
+from displacement.execution import storage_device
+from paths11 import assets, read_json, runs, tmp
 
 cache = tmp / "cache"
 manifest = read_json(assets / "manifest.json")
@@ -86,12 +84,19 @@ def load_arrays(nodes, score_mask, dev, split, *, fast=True, targets=True):
             v = torch.from_numpy(f[:, nodes.clip(min=0).reshape(-1)]).to(dev)
         return v.reshape(30, n, k, -1)
 
-    obs = torch.empty(len(ids), n, 30, 6, device=dev)
+    storage = dev
+    if targets and split == "train":
+        # Per tile-frame: six FP32 features, one FP32 vector and a bool
+        # per node, plus the temporary FP32 square used by constants().
+        frames = len(ids) * 30
+        required = frames * (8 + n * (6 * 4 + k * (3 * 4 + 1 + 3 * 4)))
+        storage = storage_device(dev, required)
+    obs = torch.empty(len(ids), n, 30, 6, device=storage, dtype=torch.float32)
     err = valid = None
     energy = torch.zeros((len(ids), 30), device=dev, dtype=torch.float64)
     if targets:
-        err = torch.empty(len(ids), n, 30, k, 3, device=dev)
-        valid = torch.empty(len(ids), n, 30, k, device=dev, dtype=torch.bool)
+        err = torch.empty(len(ids), n, 30, k, 3, device=storage, dtype=torch.float32)
+        valid = torch.empty(len(ids), n, 30, k, device=storage, dtype=torch.bool)
     for i, c in enumerate(ids):
         ok = read_json(cache / f"{c}.ok")
         assert (
@@ -121,3 +126,28 @@ def constants(err, mask):
     total = err.square().sum((0, 2, 3, 4))
     scale = (total / n.clamp_min(1)).sqrt().clamp(min=5)
     return scale
+
+
+def normalize_training(err, mask, device):
+    """Normalize in place, bounding temporary host memory by a block of tiles."""
+    # Each tile has its own scale across every training case and frame.
+    # Preserve the original single reduction when the cache fits on CUDA.
+    block = 256 if err.device.type == "cpu" else err.shape[1]
+    scales = []
+    for residual, valid in zip(err.split(block, 1), mask.split(block, 1), strict=True):
+        scale = constants(residual, valid)
+        residual.div_(scale[None, :, None, None, None])
+        scales.append(scale)
+    return torch.cat(scales).to(device)
+
+
+def training_batch(data, ci, pi, *, with_context):
+    """Return sampled data on the sampler device, keeping paired indices aligned."""
+    obs, err, valid, _ = data
+    device = pi.device
+    if err.device != device:
+        ci, pi = torch.stack((ci, pi)).to(err.device).unbind()
+    y = err[ci, pi].to(device)
+    mask = valid[ci, pi].to(device)
+    context = obs[ci, pi].to(device) if with_context else None
+    return y, mask, context

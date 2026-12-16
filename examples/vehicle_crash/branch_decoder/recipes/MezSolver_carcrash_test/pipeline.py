@@ -30,6 +30,30 @@ from datetime import datetime
 from pathlib import Path
 
 
+def distributed_command(workers):
+    """Use one process per visible local GPU for probes and training."""
+    return [
+        sys.executable,
+        "-B",
+        "-m",
+        "torch.distributed.run",
+        "--standalone",
+        f"--nproc-per-node={workers}",
+        "--max-restarts=0",
+    ]
+
+
+SCAN_ARGS = (
+    "training/displacement/scan_backend.py",
+    "--width",
+    "192",
+    "--state-dim",
+    "32",
+    "--frames",
+    "31",
+)
+
+
 def sha256(path):
     """Hash large checkpoints and topology files without loading them into memory."""
     with path.open("rb") as stream:
@@ -94,17 +118,9 @@ class Pipeline:
 
     def step(self, tag, *args, distributed=False):
         """Run a named Python step and keep failed output available for inspection."""
-        cmd = [sys.executable, "-B"]
-        if distributed:
-            cmd.extend(
-                [
-                    "-m",
-                    "torch.distributed.run",
-                    "--standalone",
-                    f"--nproc-per-node={self.workers}",
-                    "--max-restarts=0",
-                ]
-            )
+        cmd = (
+            distributed_command(self.workers) if distributed else [sys.executable, "-B"]
+        )
         cmd.extend(map(str, args))
         if self.preview:
             print(tag, *cmd)
@@ -189,6 +205,16 @@ class Pipeline:
 
         def spatial_step():
             self.keep_interrupted("spatial", spatial)
+            options = []
+            if self.env.get("MEZSOLVER_PRECISION") == "fp32":
+                options.extend(["--precision", "fp32"])
+            checkpoint = self.env.get("MEZSOLVER_CHECKPOINT_ENCODER")
+            if checkpoint in ("on", "off"):
+                options.append(
+                    "--checkpoint-encoder"
+                    if checkpoint == "on"
+                    else "--no-checkpoint-encoder"
+                )
             self.step(
                 "spatial",
                 "training/train_stage_1.py",
@@ -202,6 +228,7 @@ class Pipeline:
                 self.partition / "assets/validation_patches.json",
                 "--output",
                 spatial,
+                *options,
                 distributed=True,
             )
 
@@ -368,16 +395,7 @@ class Pipeline:
 
     def execute(self):
         """Keep run order explicit and visible to dry runs."""
-        self.step(
-            "scan",
-            "training/displacement/scan_backend.py",
-            "--width",
-            192,
-            "--state-dim",
-            32,
-            "--frames",
-            31,
-        )
+        self.step("scan", *SCAN_ARGS, distributed=True)
         with self.status("route"):
             self.routes()
         with self.status("backbone"):

@@ -277,6 +277,12 @@ def parser():
         default=None,
         help="Prepare one CPU graph ahead during backward (default: enabled on CUDA)",
     )
+    p.add_argument(
+        "--checkpoint-encoder",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Recompute spatial encoder blocks during backward to reduce GPU memory",
+    )
     p.add_argument("--patches-per-batch", type=int, default=1)
     p.add_argument("--max-graph-nodes", type=int, default=500000)
     p.add_argument("--max-graph-edges", type=int, default=5000000)

@@ -31,7 +31,7 @@ sampling, joint INT8 decoders and geometry correction.
 ## Prepare a training host
 
 - Follow the [vehicle setup](../../../README.md#prepare-the-example) for
-  Linux, CUDA PyTorch, BF16 support, NCCL and the compatible Mamba extension.
+  Linux, CUDA PyTorch, NCCL and the compatible Mamba extension.
   Install the PhysicsNeMo checkout containing the experimental models.
 - Supply the [partition](../../../vehicle_partition/README.md) and original
   HDF5 data, including masks and element activity. The [topology files][graph]
@@ -48,6 +48,23 @@ sampling, joint INT8 decoders and geometry correction.
 
 [graph]: ../../../README.md#static-topology
 
+## Check your GPUs
+
+Choose any positive worker count up to the number of visible CUDA devices.
+Run the following from the repository root after installing the dependencies.
+Leave the scheduler's device mask in place on managed hosts.
+
+```bash
+RECIPE=examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test
+python "$RECIPE/train.py" preflight --num-gpus 2
+```
+
+The probe inspects each selected GPU, reports free memory and estimates the
+joint and geometry field caches. It runs the Mamba forward and backward
+kernels on each worker and checks NCCL communication. It needs no vehicle
+data and creates no run. A successful probe cannot predict peak training
+memory. For a CPU-only command preview, use `train --num-gpus 2 --dry-run`.
+
 ## Launch a fresh run
 
 Run the launcher once outside `torchrun`. Choose separate, unused absolute
@@ -61,7 +78,11 @@ python "$RECIPE/train.py" train --num-gpus 2
 
 | Option | Environment | Default |
 | --- | --- | --- |
-| `--num-gpus` | `NUM_GPUS` | All visible CUDA devices |
+| `--num-gpus` | `NUM_GPUS` | `auto` selects all visible CUDA devices |
+| `--global-batch-size` | — | `auto` uses the larger of 8 and the GPU count |
+| `--precision` | — | `auto` uses BF16 when all selected GPUs support it natively, otherwise FP32 |
+| `--cache-device` | — | `auto` checks free memory at allocation time |
+| `--checkpoint-encoder` | — | Inherit `checkpoint_encoder` from Stage 1, off by default |
 | `--partition` | `VEHICLE_PARTITION` | `examples/vehicle_crash/vehicle_partition` |
 | `--topology-dir` | `TOPOLOGY_DIR` | `examples/vehicle_crash/topology` |
 | `--output-dir` | `OUTPUT_DIR` | `branch_decoder/runs/MezSolver_carcrash_test` |
@@ -78,9 +99,55 @@ On managed hosts, keep the scheduler's mask. The optional Bash wrapper
 The three residual branches each retain eight logical shards. The launcher
 assigns these shards to the available workers. Joint and geometry training
 balance uneven frame counts across ranks and exclude padding from the loss.
-The number of updates in the spatial and temporal stages stays fixed.
-Changing the worker count changes the global batch size and can change
-accuracy and runtime. Use eight workers for the original training layout.
+### Effective batch size
+
+The spatial trainer samples one graph per active worker per microstep.
+The temporal trainer samples one trajectory. Both average the gradients
+over the requested number of real samples and synchronize once per update.
+The learning rate schedule still advances once per optimizer update.
+
+| GPUs | Samples per update by default | Microsteps per worker | Real samples in the last microstep |
+| ---: | ---: | ---: | ---: |
+| 1 | 8 | 8 | 1 |
+| 2 | 8 | 4 | 2 |
+| 3 | 8 | 3 | 2 |
+| 4 | 8 | 2 | 4 |
+| 8 | 8 | 1 | 8 |
+| 12 | 12 | 1 | 12 |
+
+Use `--global-batch-size workers` for one microstep per GPU, or pass an
+integer at least as large as the GPU count. With three GPUs the default
+schedule processes 3 + 3 + 2 real samples. The last worker synchronizes
+with zero weight on the final microstep. The effective batch size applies
+to spatial and temporal training only. Changing worker count can still
+change sampling, reduction order, later-stage updates, runtime and accuracy.
+
+### Memory and precision
+
+For a pair of 48 GB GPUs, try the following settings with the separate
+output and scratch directories above. This is a suggested configuration.
+An end-to-end 48 GB vehicle run has yet to be verified.
+
+```bash
+python "$RECIPE/train.py" train --num-gpus 2 --checkpoint-encoder --cache-device cpu
+```
+
+- `--checkpoint-encoder` trades extra computation for lower activation
+  memory in the spatial encoder. Use `--no-checkpoint-encoder` to disable it.
+- `--cache-device cpu` keeps temporal targets, residual training arrays,
+  joint fields and latents, and geometry frames on the host. The model
+  still runs on CUDA. Allow extra RAM per worker and use fast local storage.
+  With `auto` each optional allocation leaves at least 6 GiB or 20% of
+  device capacity free, whichever is larger. Actual compute peaks vary.
+- For limited host RAM, override `response_cache_mb` and `validation_cache_mb`
+  in `conf/stage1.yaml`. Each worker has its own HDF5 cache. The original
+  preset allows 65536 and 8192 MiB respectively. Try 4096 and 1024 first.
+- `--precision fp32` disables BF16 autocasting and may require more GPU memory.
+  `--precision bf16` requires native support on every selected GPU.
+  Neither option removes the requirement for compatible CUDA kernels.
+- Inspect `artifacts/spatial/completion.json` and
+  `artifacts/trajectory/complete.json` for the actual global batch,
+  accumulation steps and peak allocated CUDA bytes per rank.
 
 Edit [conf](conf) before a new run. Leave `geometry.objective.world` at
 `auto` to follow the launcher. An explicit positive value must match the
@@ -112,7 +179,9 @@ whole-vehicle model, including any selected geometry correction.
 
 For an interrupted new-style run, correct the failure and run the saved
 copy of the launcher. Keep the original work directory, partition, worker
-count and environment. Use only trusted snapshots.
+count and environment. The launcher restores the recorded batch, cache,
+precision and encoder options and rechecks the devices. Start a fresh run
+in separate directories to change worker count. Use only trusted snapshots.
 
 ```bash
 python "$OUTPUT_DIR/train.py" resume

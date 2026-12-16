@@ -70,6 +70,39 @@ def worker_info():
     return rank, world
 
 
+def global_batch_size(world):
+    """Count real samples per spatial or temporal optimizer update."""
+    world = gpu_count(world)
+    value = os.environ.get("MEZSOLVER_GLOBAL_BATCH_SIZE", str(world))
+    if not value.isascii() or not value.isdecimal() or int(value) < world:
+        raise ValueError(
+            f"Global batch size must be an integer >= {world}, got {value!r}"
+        )
+    return int(value)
+
+
+def accumulation_plan(rank, world):
+    """Scale microbatches for DDP's rank mean, including a padded final round.
+
+    A zero multiplier still runs forward and backward to join the last
+    reduction. Across workers the nonzero weights sum to the world size.
+    """
+    target = global_batch_size(world)
+    if not 0 <= rank < world:
+        raise ValueError("Expected a local rank in the worker group")
+    full, extra = divmod(target, world)
+    scale = world / target
+    weights = (scale,) * full
+    if extra:
+        weights += (scale if rank < extra else 0.0,)
+    return weights
+
+
+def use_bf16():
+    """Apply the launcher's common precision to all workers."""
+    return os.environ.get("MEZSOLVER_PRECISION", "bf16") == "bf16"
+
+
 def residual_shards(rank, world):
     """Schedule all model shards exactly once, independently of the GPU count."""
     return range(rank, RESIDUAL_SHARDS, world)
@@ -106,7 +139,14 @@ def storage_device(device, required_bytes):
     import torch
 
     if device.type == "cuda":
+        if os.getenv("MEZSOLVER_CACHE_DEVICE") == "cpu":
+            return torch.device("cpu")
         free, total = torch.cuda.mem_get_info(device)
-        if required_bytes + max(6 << 30, total // 5) > free:
+        if cache_on_host(required_bytes, free, total):
             return torch.device("cpu")
     return device
+
+
+def cache_on_host(required_bytes, free, total):
+    """Leave room for activations when considering an optional device cache."""
+    return required_bytes + max(6 << 30, total // 5) > free
