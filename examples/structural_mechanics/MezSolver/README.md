@@ -189,6 +189,9 @@ only if the file contents match.
 
 ## Optional fused selective scan on CUDA
 
+See [optional dependencies](../../../docs/optional-dependencies.md)
+for the upstream extras and the separate PyMetis installation.
+
 When creating a Stage 2 model, `--device cuda` defaults to the fused selective
 scan from `mamba_ssm`, and `--device cpu` selects the PyTorch `parallel` scan.
 Use `--scan-backend parallel` for the PyTorch implementation on CUDA.

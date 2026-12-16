@@ -23,6 +23,40 @@ use `physicsnemo.experimental.models.MezSolver.preprocessing`. Run them from
 the repository root. They read the vehicle metadata from `vehicle_partition/`
 by default. Historical inputs for rebuilding the mesh are supplied separately.
 
+### Stretch precision and replay
+
+For new training meshes, `nodal_stretch` uses relative displacements.
+For reference edge `e = Xj - Xi` and displacement difference `d = uj - ui`,
+its log stretch is the following expression before clipping.
+
+```text
+0.5 * log1p(dot(d, 2 * e + d) / dot(e, e))
+```
+
+Subtractions, products and accumulation use float64. The final nodal RMS
+uses float32. This cancels a uniform displacement before any coordinates
+are shifted and retains small changes in edge length. It cannot recover
+information lost when a solver rounded its original displacement samples.
+
+The [replay record](../reference/partition_replay.json) separates the
+early partition experiment from the production mesh.
+
+| Check | Result |
+| --- | --- |
+| Uniform translation on the full vehicle | Zero response at all 1,488,757 nodes |
+| Historical response and pre-refinement labels | Zero differences against both original arrays |
+| Relative versus historical candidate | 276,266 node label IDs differ. The cut status changes on 62,664 physical edges. |
+| Rebuilt parent | All 33 arrays and the compressed archive match |
+| Final 5,055-region mesh | All 33 arrays, 1,488,757 node assignments and 1,519,684 element labels match |
+| Downstream topology | Both graph files and all 14 arrays match |
+
+The two 5,617-region candidates are sensitive to small changes in response.
+Neither candidate is the final set of regularized labels. The historical
+shape optimizer was unavailable. To reproduce the production mesh, use the
+independently archived `regularized.npz` or the verified 5,663-region parent
+in the procedures below. The final merge never reads the released 5,055
+assignments as an input.
+
 ### Rebuild from the independent parent
 
 [build_partition.py](../preprocessing/build_partition.py) derives the whole-part membership
@@ -120,10 +154,18 @@ NumPy 2.3.2, h5py 3.16.0 and PyMetis 2025.2.2.
 
 ```bash
 python "$P/build_candidate.py" --source /path/to/source \
-    --data /path/to/training_hdf5 --output ./candidate.npy
+    --data /path/to/training_hdf5 --formulation legacy --output ./candidate.npy
+python "$P/build_candidate.py" --source /path/to/source \
+    --data /path/to/training_hdf5 --formulation relative --output ./relative.npy
 ```
 
-The reconstructed response and pre-refinement labels matched all
+For historical reproduction, the vehicle CLI defaults to `legacy`.
+Use `relative` for the precision experiment. Each mode checks separate
+response and candidate SHA-256 values before writing any labels. Neither
+command runs shape regularization. Install the
+[optional METIS backend](../../../docs/optional-dependencies.md) first.
+
+The historical response and pre-refinement labels matched all
 1,488,757 original rows. This candidate differs from the archived
 regularized labels at 32,427 rows. The generic smoothing option is
 available for new meshes. It does not replace the missing historical

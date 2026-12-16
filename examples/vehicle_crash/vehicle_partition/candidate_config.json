@@ -24,5 +24,9 @@
     "metis_ufactor": 60
   },
   "response_sha256": "e60127866f28b475e378d8cafd26db76ed8047744c8aa35aa70c8e827d19b42f",
-  "candidate_sha256": "e6a5181151d2cb9885ba743bdd3e5257dc088d818d45f7fa5ce8aa4405af7ed9"
+  "candidate_sha256": "e6a5181151d2cb9885ba743bdd3e5257dc088d818d45f7fa5ce8aa4405af7ed9",
+  "relative": {
+    "response_sha256": "0930babc91f3b35324b73f42e0a7e20ff9b194079eb85d5cf25d362fd5d3ff0b",
+    "candidate_sha256": "57eeeb027c5df63500b9b21798457d75f48cdd2d40646658faccaa82ffa31931"
+  }
 }

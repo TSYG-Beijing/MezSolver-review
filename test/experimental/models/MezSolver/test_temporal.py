@@ -69,6 +69,62 @@ def test_kinematic_residual_pins_a_single_zero_time_after_training():
     torch.testing.assert_close(predicted[1:], baseline[1:] + 0.25)
 
 
+def test_forward_known_checks_metadata_without_graph_layers():
+    """Reject malformed precomputed inputs even when no message step consumes them."""
+    model = TemporalPredictor(
+        latent_dim=4, part_count=2, hidden_dim=8, state_dim=2, spatial_layers=0
+    )
+    inputs = {
+        "initial_latent": torch.randn(2, 4),
+        "patch_features": torch.randn(2, 17),
+        "patch_part_index": torch.tensor([0, 1]),
+        "region_edge_index": torch.empty(2, 0, dtype=torch.long),
+        "times": torch.tensor([0.0, 0.05]),
+        "time_scale": 0.05,
+    }
+    torch.testing.assert_close(
+        model.forward_known(**inputs, region_in_degree=torch.zeros(2)), model(**inputs)
+    )
+    for name, value in (
+        ("region_in_degree", torch.ones(1)),
+        ("region_in_degree", torch.ones(2, 1)),
+        ("region_in_degree", torch.ones(2, dtype=torch.long)),
+        ("region_in_degree", torch.ones(2, device="meta")),
+        ("initial_latent", torch.randn(2, 5)),
+        ("patch_features", torch.randn(1, 17)),
+        ("patch_part_index", torch.tensor([[0], [1]])),
+        ("region_edge_index", torch.zeros(2, dtype=torch.long)),
+        ("times", torch.empty(0)),
+        ("time_scale", 0.0),
+    ):
+        with pytest.raises(ValueError, match=name):
+            model.forward_known(**{**inputs, name: value})
+    with pytest.raises(ValueError, match="strictly increase"):
+        model(**{**inputs, "times": torch.zeros(2)})
+
+
+def test_forward_known_needs_no_tensor_values_for_validation():
+    """Meta tensors have shape and dtype but cannot be converted to host scalars."""
+    model = TemporalPredictor(
+        latent_dim=4,
+        part_count=2,
+        hidden_dim=8,
+        state_dim=2,
+        dynamic_region_exchange=True,
+        region_attention_heads=2,
+    ).to("meta")
+    prediction = model.forward_known(
+        torch.empty(2, 4, device="meta"),
+        torch.empty(2, 17, device="meta"),
+        torch.empty(2, dtype=torch.long, device="meta"),
+        torch.empty(2, 2, dtype=torch.long, device="meta"),
+        torch.empty(3, device="meta"),
+        0.05,
+        torch.empty(2, device="meta"),
+    )
+    assert prediction.shape == (3, 2, 4)
+
+
 @pytest.mark.parametrize("exchange", [False, True])
 def test_nonuniform_trajectory_prefix_halo_and_checkpoint(exchange, tmp_path):
     generator = torch.Generator().manual_seed(704)
@@ -97,6 +153,13 @@ def test_nonuniform_trajectory_prefix_halo_and_checkpoint(exchange, tmp_path):
         with torch.no_grad():
             model.dynamic_exchange_gate.fill_(0.3)
     expected = model(latent, features, part, edges, times, 0.05)
+    degree = torch.bincount(edges[1], minlength=count).float()
+    torch.testing.assert_close(
+        model.forward_known(latent, features, part, edges, times, 0.05, degree),
+        expected,
+        rtol=0,
+        atol=0,
+    )
     torch.testing.assert_close(expected[0], latent, atol=0, rtol=0)
     stretched = model(latent, features, part, edges, 2 * times, 0.05)
     assert not torch.allclose(stretched[1:], expected[1:])

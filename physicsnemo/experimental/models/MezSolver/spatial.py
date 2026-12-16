@@ -70,14 +70,14 @@ class DecoderResidual(nn.Module):
     Forward
     -------
     hidden : torch.Tensor
-        Decoder activations of shape :math:`(T,D,H)`.
+        Decoder activations of shape :math:`(D,H)` or :math:`(T,D,H)`.
     scale, bias : torch.Tensor
-        Per-node modulation parameters of shape :math:`(T,D,H)`.
+        Per-node modulation parameters of shape :math:`(D,H)` or :math:`(T,D,H)`.
 
     Outputs
     -------
     torch.Tensor
-        Updated decoder activations of shape :math:`(T,D,H)`.
+        Updated decoder activations of shape :math:`(D,H)` or :math:`(T,D,H)`.
     """
 
     def __init__(self, width: int, condition_dim: int) -> None:
@@ -90,11 +90,22 @@ class DecoderResidual(nn.Module):
 
     def forward(
         self,
-        hidden: Float[Tensor, "time decoded hidden"],
-        scale: Float[Tensor, "time decoded hidden"],
-        bias: Float[Tensor, "time decoded hidden"],
-    ) -> Float[Tensor, "time decoded hidden"]:
+        hidden: Float[Tensor, "*time decoded hidden"],
+        scale: Float[Tensor, "*time decoded hidden"],
+        bias: Float[Tensor, "*time decoded hidden"],
+    ) -> Float[Tensor, "*time decoded hidden"]:
         r"""Modulate normalized decoder features and add the residual."""
+        if not torch.compiler.is_compiling():
+            width = self.norm.normalized_shape[0]
+            if hidden.ndim not in (2, 3) or hidden.shape[-1] != width:
+                raise ValueError(
+                    f"Expected hidden of shape (D, {width}) or (T, D, {width}), got {tuple(hidden.shape)}"
+                )
+            for name, tensor in (("scale", scale), ("bias", bias)):
+                if tensor.shape != hidden.shape:
+                    raise ValueError(
+                        f"Expected {name} of shape {tuple(hidden.shape)}, got {tuple(tensor.shape)}"
+                    )
         return hidden + self.network(
             F.silu(self.norm(hidden) * (1 + scale.tanh()) + bias)
         )

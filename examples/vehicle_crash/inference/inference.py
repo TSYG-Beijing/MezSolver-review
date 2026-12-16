@@ -27,7 +27,31 @@ else:
     from verify_release import verify_bundle
 
 
-def run(bundle: Path, device: str, threads: int, output: Path | None) -> None:
+# The release checks the source of the imported network byte for byte.
+# Change only the child process's model search path. The checkout, installed
+# PhysicsNeMo package and verified bundle remain untouched.
+_RUN_SNAPSHOT = """
+import runpy
+import sys
+from pathlib import Path
+from physicsnemo.experimental import models
+
+entry = Path(sys.argv[1])
+runtime = entry.parent / "model/source/runtime"
+models.__path__ = [str(runtime), *models.__path__]
+sys.argv = sys.argv[1:]
+runpy.run_path(str(entry), run_name="__main__")
+"""
+
+
+def run(
+    bundle: Path,
+    device: str,
+    threads: int,
+    output: Path | None,
+    *,
+    bundled_model: bool = False,
+) -> None:
     """Use the checkpoint's matching model classes and the packaged initial state."""
     root = bundle.resolve(strict=True)
     if threads < 1:
@@ -36,12 +60,18 @@ def run(bundle: Path, device: str, threads: int, output: Path | None) -> None:
         raise ValueError("Choose an unused .npz output file")
     count = verify_bundle(root)
     print(f"Verified {count} files in the English inference package", flush=True)
+    if bundled_model:
+        snapshot = root / "model/source/runtime/MezSolver/model.py"
+        if not snapshot.is_file():
+            raise ValueError("This bundle does not contain the v3 MezSolver snapshot")
+        print(f"Using the verified model snapshot at {snapshot.parent}", flush=True)
     # Keep the verified script directory importable for the packaged model.
     # Ignore Python environment overrides, including inherited search paths.
     command = [
         sys.executable,
         "-E",
         "-B",
+        *(["-c", _RUN_SNAPSHOT] if bundled_model else []),
         str(root / "predict.py"),
         "--device",
         device,
@@ -63,13 +93,24 @@ def main() -> None:
     )
     parser.add_argument("--device", choices=["cpu", "cuda", "auto"], default="cpu")
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument(
+        "--bundled-model",
+        action="store_true",
+        help="Use the verified v3 model snapshot even if a newer MezSolver is installed",
+    )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--check", action="store_true", help="Load the model without prediction"
     )
     mode.add_argument("--out", type=Path, help="New NPZ file for all 30 frames")
     args = parser.parse_args()
-    run(args.bundle, args.device, args.threads, args.out)
+    run(
+        args.bundle,
+        args.device,
+        args.threads,
+        args.out,
+        bundled_model=args.bundled_model,
+    )
 
 
 if __name__ == "__main__":

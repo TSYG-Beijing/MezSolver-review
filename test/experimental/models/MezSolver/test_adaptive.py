@@ -37,6 +37,36 @@ def line(count):
     )
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_translation_invariant_stretch_and_regions(dtype):
+    """Preserve zero response and exact region IDs for nonuniform floating-point spacing."""
+    xyz, edges = line(8)
+    xyz = xyz.astype(dtype) * dtype(1.1)
+    u = np.broadcast_to(np.array([1000, -500, 250], dtype=dtype), (1, *xyz.shape))
+    response = nodal_stretch(xyz, edges, u)
+    np.testing.assert_array_equal(response, np.zeros(8, np.float32), strict=True)
+    np.testing.assert_array_equal(
+        adaptive_partition(xyz, edges, 3, response=response),
+        adaptive_partition(xyz, edges, 3),
+    )
+    if dtype == np.float32:
+        previous = nodal_stretch(xyz, edges, u, formulation="legacy")
+        assert previous.max() > 1e-5
+
+
+def test_small_strain_with_large_absolute_coordinates():
+    """Keep sub-ULP displacement on an edge far from the coordinate origin."""
+    xyz, edges = line(3)
+    xyz = (xyz + 2**20).astype(np.float32)
+    u = np.zeros((1, 3, 3), dtype=np.float32)
+    u[0, :, 0] = np.array([0, 1, 2]) * 2.0**-12
+    expected = np.full(3, np.log1p(2.0**-12), dtype=np.float32)
+    np.testing.assert_array_equal(nodal_stretch(xyz, edges, u), expected)
+    # Adding this offset preserves the displacement differences in float32.
+    np.testing.assert_array_equal(nodal_stretch(xyz, edges, u + 1000), expected)
+    np.testing.assert_array_equal(nodal_stretch(xyz, edges, u, formulation="legacy"), 0)
+
+
 def test_log_stretch():
     """RMS uses valid incident edge samples and clips extreme compression."""
     xyz, edges = line(4)
@@ -58,6 +88,7 @@ def test_log_stretch():
         dict(displacements=np.zeros((1, 2, 3))),
         dict(valid=np.ones((1, 3), int)),
         dict(min_length=0),
+        dict(formulation="unknown"),
     ],
 )
 def test_bad_measurement(kw):
@@ -132,6 +163,12 @@ def test_weighted_backend(monkeypatch):
     xyz, edges = line(5)
     edges = np.vstack([edges, [1, 3], [1, 4], [2, 4]])
     kw = dict(config=AdaptiveConfig(method="metis", smoothing_passes=3))
+    from physicsnemo.core import version_check
+
+    monkeypatch.setattr(version_check, "get_installed_version", lambda name: "2025.2.1")
+    with pytest.raises(ImportError, match="2025.2.2"):
+        adaptive_partition(xyz, edges, 2, **kw)
+    monkeypatch.setattr(version_check, "get_installed_version", lambda name: "2025.2.2")
     monkeypatch.setitem(sys.modules, "pymetis", None)
     with pytest.raises(ImportError, match="pymetis"):
         adaptive_partition(xyz, edges, 2, **kw)

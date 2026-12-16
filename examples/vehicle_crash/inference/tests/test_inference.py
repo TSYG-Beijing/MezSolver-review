@@ -25,7 +25,9 @@ import pytest
 from examples.vehicle_crash.inference import inference, verify_release
 
 
-def _sample(tmp_path, monkeypatch, *, edition=None, omit_validation=False):
+def _sample(
+    tmp_path, monkeypatch, *, edition=None, omit_validation=False, snapshot=False
+):
     """Build a tiny inventory with the same format as the packaged one."""
     file = tmp_path / "predict.py"
     file.write_bytes(b"pass\n")
@@ -52,6 +54,26 @@ def _sample(tmp_path, monkeypatch, *, edition=None, omit_validation=False):
         runtime = {
             "entrypoints": {"predict.py": hashlib.sha256(file.read_bytes()).hexdigest()}
         }
+        if snapshot:
+            # Give the child two distinct versions of the same module.
+            stock = tmp_path / "physicsnemo/experimental/models"
+            stock.mkdir(parents=True)
+            for package in (stock, stock.parent, stock.parent.parent):
+                (package / "__init__.py").touch()
+            for path, value in (
+                (stock, "installed"),
+                (model / "source/runtime", "snapshot"),
+            ):
+                network = path / "MezSolver"
+                network.mkdir(parents=True)
+                (network / "__init__.py").touch()
+                (network / "model.py").write_text(
+                    f"value = {value!r}\n", encoding="utf-8"
+                )
+            (model / "__init__.py").write_text(
+                "from physicsnemo.experimental.models.MezSolver.model import value\n",
+                encoding="utf-8",
+            )
         if edition == "V3":
             for name in (
                 "predict_validation.py",
@@ -148,6 +170,29 @@ def test_reject_changed_inputs(tmp_path, monkeypatch, kind):
         source.write_bytes(b"")
     with pytest.raises(ValueError):
         verify_release.verify_bundle(tmp_path)
+
+
+def test_snapshot_resolution_is_local_to_forecast(tmp_path, monkeypatch):
+    """The pinned model takes precedence in the selected process only."""
+    bundle = tmp_path / "verified package"
+    bundle.mkdir()
+    _sample(bundle, monkeypatch, edition="V3", snapshot=True)
+    for use_snapshot, expected in ((True, "snapshot"), (False, "installed")):
+        path = tmp_path / f"{expected}.npz"
+        inference.run(bundle, "cpu", 1, path, bundled_model=use_snapshot)
+        assert path.read_text(encoding="utf-8") == expected
+
+
+def test_snapshot_requires_verified_model(tmp_path, monkeypatch):
+    """Older bundles cannot opt into the v3 model path or skip integrity checks."""
+    _sample(tmp_path, monkeypatch, edition="V3")
+    with pytest.raises(ValueError, match="v3 MezSolver snapshot"):
+        inference.run(tmp_path, "cpu", 1, None, bundled_model=True)
+    path = tmp_path / "model/source/runtime/MezSolver"
+    path.mkdir(parents=True)
+    (path / "model.py").write_bytes(b"raise RuntimeError('unverified')\n")
+    with pytest.raises(ValueError, match="Unlisted"):
+        inference.run(tmp_path, "cpu", 1, None, bundled_model=True)
 
 
 def test_protect_output(tmp_path):

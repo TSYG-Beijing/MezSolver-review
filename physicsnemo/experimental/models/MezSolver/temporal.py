@@ -293,8 +293,12 @@ class TemporalPredictor(Module):
         return self._fourier.freqs
 
     def _exchange_at_each_time(
-        self, sequence, region_edge_index, edge_attr, region_in_degree=None
-    ):
+        self,
+        sequence: Float[Tensor, "patch time hidden"],
+        region_edge_index: Int[Tensor, "2 edge"],
+        edge_attr: Float[Tensor, "edge 4"],
+        region_in_degree: Float[Tensor, "patch"] | None = None,  # noqa: F821
+    ) -> Float[Tensor, "patch time hidden"]:
         patch_count, _, width = sequence.shape
         outputs = []
         for chunk in sequence.split(self.exchange_frame_chunk, dim=1):
@@ -326,13 +330,17 @@ class TemporalPredictor(Module):
 
     def _validate(
         self,
-        initial_latent: Tensor,
-        patch_features: Tensor,
-        patch_part_index: Tensor,
-        region_edge_index: Tensor,
-        times: Tensor,
+        initial_latent: Float[Tensor, "patch latent"],
+        patch_features: Float[Tensor, "patch feature"],
+        patch_part_index: Int[Tensor, "patch"],  # noqa: F821
+        region_edge_index: Int[Tensor, "2 edge"],
+        times: Float[Tensor, "time"],  # noqa: F821
         time_scale: float,
+        region_in_degree: Float[Tensor, "patch"] | None = None,  # noqa: F821
+        *,
+        check_values: bool = True,
     ) -> float:
+        """Check tensor metadata and optionally inspect values on the public path."""
         inputs = (
             initial_latent,
             patch_features,
@@ -356,16 +364,21 @@ class TemporalPredictor(Module):
             or patch_part_index.dtype != torch.long
         ):
             raise ValueError("patch_part_index must be int64 [patch_count]")
-        if ((patch_part_index < 0) | (patch_part_index >= self.part_count)).any():
-            raise ValueError("patch_part_index is outside the learned PART vocabulary")
         if (
             region_edge_index.ndim != 2
             or region_edge_index.shape[0] != 2
             or region_edge_index.dtype != torch.long
         ):
             raise ValueError("region_edge_index must be int64 [2, edge_count]")
-        if ((region_edge_index < 0) | (region_edge_index >= patch_count)).any():
-            raise ValueError("region_edge_index refers to a patch outside this context")
+        if region_in_degree is not None and (
+            not isinstance(region_in_degree, Tensor)
+            or region_in_degree.shape != (patch_count,)
+            or not region_in_degree.is_floating_point()
+            or region_in_degree.device != initial_latent.device
+        ):
+            raise ValueError(
+                "region_in_degree must be a floating-point [patch_count] tensor on the latent device"
+            )
         if any(value.device != initial_latent.device for value in inputs[1:]):
             raise ValueError("Predictor input tensors must share one device")
         if (
@@ -379,21 +392,32 @@ class TemporalPredictor(Module):
             raise ValueError(
                 "Initial latent and geometry/design features must have the same dtype"
             )
-        if (
-            not torch.isfinite(initial_latent).all()
-            or not torch.isfinite(patch_features).all()
-        ):
-            raise ValueError(
-                "Initial latent and geometry/design features must be finite"
-            )
         if times.ndim != 1 or times.numel() < 1 or not times.is_floating_point():
             raise ValueError(
                 "times must be a nonempty floating-point [query_time] axis"
             )
-        if not torch.isfinite(times).all() or (times < 0).any():
-            raise ValueError("times must be finite nonnegative seconds")
-        if times[0] != 0 or (times[1:] <= times[:-1]).any():
-            raise ValueError("times must start at zero and then strictly increase")
+        if check_values:
+            if ((patch_part_index < 0) | (patch_part_index >= self.part_count)).any():
+                raise ValueError(
+                    "patch_part_index is outside the learned PART vocabulary"
+                )
+            if ((region_edge_index < 0) | (region_edge_index >= patch_count)).any():
+                raise ValueError(
+                    "region_edge_index refers to a patch outside this context"
+                )
+            if (
+                not torch.isfinite(initial_latent).all()
+                or not torch.isfinite(patch_features).all()
+            ):
+                raise ValueError(
+                    "Initial latent and geometry/design features must be finite"
+                )
+            if not torch.isfinite(times).all() or (times < 0).any():
+                raise ValueError("times must be finite nonnegative seconds")
+            if times[0] != 0 or (times[1:] <= times[:-1]).any():
+                raise ValueError("times must start at zero and then strictly increase")
+        elif isinstance(time_scale, Tensor) and time_scale.device.type != "cpu":
+            raise TypeError("Pass time_scale as a host scalar to forward_known")
         try:
             scale = float(time_scale)
         except (TypeError, ValueError) as error:
@@ -412,7 +436,7 @@ class TemporalPredictor(Module):
         time_scale: float,
     ) -> Float[Tensor, "time patch latent"]:
         r"""Return all query-time tokens; no future-target argument is accepted."""
-        scale = float(time_scale)
+        scale = time_scale
         if not torch.compiler.is_compiling():
             scale = self._validate(
                 initial_latent,
@@ -443,7 +467,7 @@ class TemporalPredictor(Module):
     ) -> Float[Tensor, "time patch latent"]:
         r"""Training path for graph indices, features and times validated by the caller.
 
-        Public ``forward`` retains full input validation. The training pipeline
+        This path checks shapes, dtypes and devices in eager mode. The training pipeline
         validates geometry, time axes and graph indices on the CPU and checks
         finite losses/gradients, avoiding GPU-host reductions each forward.
 
@@ -460,35 +484,47 @@ class TemporalPredictor(Module):
         times : torch.Tensor
             Increasing physical query grid of shape :math:`(T,)`, starting at zero.
         time_scale : float
-            Fixed physical time reference, shared by all prefixes.
+            Positive host scalar shared by all prefixes.
         region_in_degree : torch.Tensor, optional
-            Precomputed incoming degree of shape :math:`(P,)`.
+            Precomputed floating-point incoming degree of shape :math:`(P,)`.
 
         Returns
         -------
         torch.Tensor
             Causal latent trajectory of shape :math:`(T,P,L)`.
         """
+        scale = time_scale
+        if not torch.compiler.is_compiling():
+            scale = self._validate(
+                initial_latent,
+                patch_features,
+                patch_part_index,
+                region_edge_index,
+                times,
+                time_scale,
+                region_in_degree,
+                check_values=False,
+            )
         return self._forward_known(
             initial_latent,
             patch_features,
             patch_part_index,
             region_edge_index,
             times,
-            float(time_scale),
+            scale,
             region_in_degree,
         )
 
     def _forward_known(
         self,
-        initial_latent,
-        patch_features,
-        patch_part_index,
-        region_edge_index,
-        times,
-        scale,
-        region_in_degree=None,
-    ):
+        initial_latent: Float[Tensor, "patch latent"],
+        patch_features: Float[Tensor, "patch feature"],
+        patch_part_index: Int[Tensor, "patch"],  # noqa: F821
+        region_edge_index: Int[Tensor, "2 edge"],
+        times: Float[Tensor, "time"],  # noqa: F821
+        scale: float,
+        region_in_degree: Float[Tensor, "patch"] | None = None,  # noqa: F821
+    ) -> Float[Tensor, "time patch latent"]:
         known = torch.cat(
             (initial_latent, patch_features, self.part_embedding(patch_part_index)),
             dim=-1,

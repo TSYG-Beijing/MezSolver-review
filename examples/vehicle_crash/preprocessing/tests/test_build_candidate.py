@@ -138,6 +138,45 @@ def test_candidate_checks_digests(case, key):
         recipe.build_candidate(case, case, case)
 
 
+def test_distinct_stretch_references(case):
+    """Protect both digests when input rounding hides the small extension."""
+    import h5py
+
+    with np.load(case / "mesh.npz", allow_pickle=False) as f:
+        mesh = dict(f)
+    mesh["xyz"] += np.float32(2**20)
+    np.savez(case / "mesh.npz", **mesh)
+    source = json.loads((case / "toyota_manifest.json").read_bytes())
+    source["mesh_sha256"] = recipe.file_sha256(case / "mesh.npz")
+    write(case, "toyota_manifest.json", source)
+    with h5py.File(case / "cases/demo.h5", "r+") as f:
+        f["fields"][:, :, 0] = np.arange(5, dtype=np.float32)[None, :] * 2.0**-12
+    manifest = json.loads((case / "manifest.json").read_bytes())
+    manifest["partition"]["response_source_case_sha256"] = recipe.file_sha256(
+        case / "cases/demo.h5"
+    )
+    write(case, "manifest.json", manifest)
+    config = json.loads((case / "candidate_config.json").read_bytes())
+    config["base_mesh_sha256"] = source["mesh_sha256"]
+    config["response_sha256"] = recipe.array_sha256(np.zeros(5, dtype=np.float32))
+    config["relative"] = {
+        "response_sha256": recipe.array_sha256(
+            np.array([np.log1p(2.0**-12)] * 4 + [0], np.float32)
+        ),
+        "candidate_sha256": config["candidate_sha256"],
+    }
+    write(case, "candidate_config.json", config)
+    archive = recipe.build_candidate(case, case, case)
+    current = recipe.build_candidate(case, case, case, formulation="relative")
+    np.testing.assert_array_equal(current, archive)
+    config["relative"]["candidate_sha256"] = "wrong"
+    write(case, "candidate_config.json", config)
+    with pytest.raises(ValueError, match="Candidate digest mismatch"):
+        recipe.build_candidate(case, case, case, formulation="relative")
+    with pytest.raises(ValueError, match="stretch formulation"):
+        recipe.build_candidate(case, case, case, formulation="unknown")
+
+
 def test_reject_leakage_before_reading_data(case):
     """Do not measure a case present in both training and validation."""
     manifest = json.loads((case / "manifest.json").read_bytes())

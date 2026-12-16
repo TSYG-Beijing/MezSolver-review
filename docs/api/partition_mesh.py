@@ -21,6 +21,7 @@ import numpy as np
 from physicsnemo.experimental.models.MezSolver.preprocessing import (
     adaptive_partition,
     assign_element_regions,
+    nodal_stretch,
     partition_mesh,
 )
 
@@ -36,8 +37,12 @@ def main():
     band = np.where(xyz[:, 0] == 5, 42, -1)
     pid = np.where(xyz[:, 0] < 2, 17, 23)
     pid[wall] = -1
+    # A rigid translation must not change which edges receive extra weight.
+    motion = np.broadcast_to(np.float32([1000, 200, -300]), (1, len(xyz), 3))
+    response = nodal_stretch(xyz, edges, motion, valid=~wall[None, :])
+    np.testing.assert_array_equal(response, 0)
     source = adaptive_partition(
-        xyz, edges, n_regions=6, owner=pid, wall=wall, reserved=band
+        xyz, edges, n_regions=6, owner=pid, wall=wall, reserved=band, response=response
     )
     layout = partition_mesh(
         source,

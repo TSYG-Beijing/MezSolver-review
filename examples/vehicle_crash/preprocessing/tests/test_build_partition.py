@@ -93,6 +93,24 @@ def test_independent_generation(sources):
         recipe.rebuild(root, source, root / "first")
 
 
+def test_strict_replay_checks_committed_digest(sources, monkeypatch):
+    """Reject a stale reference even if it matches the regenerated local file."""
+    root, source, _ = sources
+    manifest = json.loads((root / "manifest.json").read_bytes())
+    manifest["mesh_sha256"] = "0" * 64
+    _json(root / "manifest.json", manifest)
+    cache = root / manifest["mesh_cache"]
+    cache.parent.mkdir()
+    cache.write_bytes(b"stale")
+    monkeypatch.setattr(
+        recipe, "_save_mesh", lambda path, *args: path.write_bytes(cache.read_bytes())
+    )
+    output = root / "strict"
+    with pytest.raises(ValueError, match="Unexpected SHA-256 for training.npz"):
+        recipe.rebuild(root, source, output, normals=source, strict_bytes=True)
+    assert not output.exists()
+
+
 def test_wrong_inputs_leave_no_partition(sources):
     """Avoid publishing stale files or a partition for the wrong part order."""
     root, source, shaped = sources

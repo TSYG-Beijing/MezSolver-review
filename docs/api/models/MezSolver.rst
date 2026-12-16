@@ -103,19 +103,18 @@ Follow ``ENVIRONMENT.md`` inside the extracted folder for its dependencies.
     V=examples/vehicle_crash/inference
     BUNDLE="$PWD/MezSolver_carcrash_test"
     python "$V/download_assets.py" --output "$BUNDLE"
-    python "$V/verify_release.py" --bundle "$BUNDLE" --compare-source physicsnemo/experimental/models/MezSolver
-    python "$V/inference.py" --bundle "$BUNDLE" --device cpu --check
-    python "$V/inference.py" --bundle "$BUNDLE" --device cpu --out prediction.npz
+    python "$V/verify_release.py" --bundle "$BUNDLE"
+    python "$V/inference.py" --bundle "$BUNDLE" --bundled-model --device cpu --check
+    python "$V/inference.py" --bundle "$BUNDLE" --bundled-model --device cpu --out prediction.npz
 
 `inference.py`_ verifies the package and starts its ``predict.py`` in a
 fresh process. ``--check`` loads the networks and checks node assignments
 without forecasting. Inspect the printed module paths for
-``PartAutoencoder`` and ``TemporalPredictor``. The v3 runtime loads the
-installed ``physicsnemo.experimental.models.MezSolver`` package
-when its source files match the bundled model. If the package is absent,
-the runtime uses a byte-identical snapshot. If an installed source differs,
-install the matching revision or use a clean environment with the stock
-version specified in ``ENVIRONMENT.md``.
+``PartAutoencoder`` and ``TemporalPredictor``. The ``--bundled-model``
+option selects the verified v3 snapshot in that process only. Use it when
+the installed model includes the newer shape checks. Without this flag the
+v3 runtime requires the installed model files to match the archive, or uses
+the bundled copy if the experimental model is absent.
 
 The `vehicle example`_ adds three residual branches and a geometry
 corrector to the shared predictors. Its input is a single initial state
@@ -262,7 +261,13 @@ Choose a partition strategy
    with displacements of shape (T, N, 3) and a boolean (T, N) mask.
    Pass ``response=response`` to the candidate builder. Exclude invalid
    and deleted nodes. Use training data only. Omit this step for a
-   geometry-only partition.
+   geometry-only partition. The default ``formulation="relative"`` computes
+   the change of each edge from endpoint displacement differences in
+   float64. It returns one float32 RMS log stretch per node. A uniform
+   translation leaves every edge unchanged. The ``"legacy"`` formulation
+   preserves absolute-coordinate rounding for historical digests.
+   See the `vehicle replay`_ and `optional dependencies`_ for the two
+   reproducibility checks and the PyMetis version used for the example.
 3. **Assign a unique core.** ``partition_mesh`` in `partition.py`_ accepts
    either these labels or an existing partition. Each selected PID must
    cover complete parent cores. Use a compatible ``owner`` during the cut.
@@ -523,7 +528,11 @@ Further API details
 
 **Temporal integration** — `temporal.py`_, `one_step.py`_ and `selective_scan.py`_
     Call the predictors directly to validate inputs. Both expose
-    ``forward_known()`` for already validated inputs. The state-space
+    ``forward_known()`` for already validated inputs. The temporal predictor
+    checks shapes, dtypes and devices on this path. Supply a host scalar for
+    ``time_scale`` and, when available, a floating-point ``region_in_degree``
+    vector of shape ``(patch_count,)`` on the latent device. The caller
+    validates index bounds and time values before GPU execution. The state-space
     implementation provides ``affine_scan()`` and
     ``SelectiveStateSpaceBlock.bind_scan_kernel()`` for backend selection.
 
@@ -539,6 +548,8 @@ Further API details
 .. _inference.py: ../../../examples/vehicle_crash/inference/inference.py
 .. _partition_mesh.py: ../partition_mesh.py
 .. _adaptive.py: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/adaptive.py
+.. _vehicle replay: ../../../examples/vehicle_crash/vehicle_partition/PARTITIONING.md#stretch-precision-and-replay
+.. _optional dependencies: ../../optional-dependencies.md
 .. _partition.py: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/partition.py
 .. _element_labels.py: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/element_labels.py
 .. _partition_features.py: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/partition_features.py

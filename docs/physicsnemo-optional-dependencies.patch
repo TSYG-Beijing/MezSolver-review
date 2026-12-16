@@ -1,0 +1,21 @@
+diff --git a/pyproject.toml b/pyproject.toml
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -105,5 +105,6 @@
+ [tool.uv.extra-build-dependencies]
++mamba-ssm = [{ requirement = "torch", match-runtime = true }]
+ torch-sparse = ["torch"]
+ torch-cluster = ["torch"]
+ torch-scatter = ["torch"]
+ transformer-engine-torch = [{ requirement = "torch", match-runtime = true }]
+@@ -361,4 +362,10 @@
+ # Use case specific dependency groups.
++mezsolver-metis = [
++    "pymetis>=2025.2.2",
++]
++mezsolver-mamba = [
++    "mamba-ssm>=2.2.6.post3,<3; sys_platform == 'linux'",
++]
+ gnns = [
+     "torch_geometric>=2.8.0.post1",
+     "torch_scatter>=2.1.2",

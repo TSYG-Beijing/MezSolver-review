@@ -40,9 +40,9 @@ python examples/vehicle_crash/inference/verify_release.py \
     --bundle MezSolver_carcrash_test --model MezSolver_carcrash_test/model \
     --benchmark MezSolver_carcrash_test/benchmark
 python examples/vehicle_crash/inference/inference.py \
-    --bundle MezSolver_carcrash_test --device cpu --check
+    --bundle MezSolver_carcrash_test --bundled-model --device cpu --check
 python examples/vehicle_crash/inference/inference.py \
-    --bundle MezSolver_carcrash_test --device cpu --threads 4 --out prediction.npz
+    --bundle MezSolver_carcrash_test --bundled-model --device cpu --threads 4 --out prediction.npz
 ```
 
 1. [Verify the release](inference/verify_release.py) checks 103 package files,
@@ -62,27 +62,39 @@ that workflow.
 
 ### Check the shared model and CPU prediction
 
-The predictor uses `physicsnemo.experimental.models.MezSolver.model` from
-the installed contribution. On a stock installation without this module,
-it uses the same 11 Python files in `model/source/runtime/MezSolver/`.
-A conflicting installed revision raises an error. The loader reports the
-spatial and temporal class paths.
+With `--bundled-model`, the verified v3 snapshot takes precedence in the
+forecast process only. The installed package remains unchanged. The loader
+still checks all model source files byte for byte. Without this option, v3
+uses a matching installation or its own copy when MezSolver is absent.
+It rejects different installed sources.
 
-```text
+The current checkout adds input checks to `layers.py`, `spatial.py` and
+`temporal.py`. To compare the 11 original source files, extract them from
+the matching revision into a fresh directory in a full Git clone.
+
+```bash
+M=physicsnemo/experimental/models/MezSolver
+mkdir ./v3-source
+git archive 96febf5766b22f467288b834a20a48861cb4a228 "$M" | tar -xf - -C ./v3-source
 python examples/vehicle_crash/inference/verify_release.py \
-    --bundle MezSolver_carcrash_test \
-    --compare-source physicsnemo/experimental/models/MezSolver
+    --bundle MezSolver_carcrash_test --compare-source "./v3-source/$M"
 python examples/vehicle_crash/inference/verify_release.py --prediction prediction.npz
 ```
 
-The first command compares the packaged model sources with the checkout.
-The second checks the NPZ against the earlier CPU prediction, including
+The last command checks the NPZ against the earlier CPU prediction, including
 node order, times, speed and checkpoint identity. In the
 [v3 CPU regression](reference/v3_parity.json), all 133,988,130 float32
 displacement components matched exactly, with a maximum absolute difference
 of 0 mm. This check covers one trajectory. Use the recorded environment and
 four CPU threads for a bitwise comparison. Hardware, thread count and math
 libraries can affect rounding.
+
+A separate CPU replay loaded the same weights into the updated
+`PartAutoencoder` and `TemporalPredictor` with strict state dictionaries.
+The residual branches and geometry corrector used the original weights.
+All 133,988,130 float32 displacement values matched the v3 baseline byte
+for byte. The solver IDs, time vector, speed and model digest also matched.
+This regression covers the 46.7 km/h sample and uses only its initial frame.
 
 ### Which checkpoint produced the benchmark?
 

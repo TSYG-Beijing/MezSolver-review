@@ -61,7 +61,7 @@ def _inputs(source, manifest, parts):
     return ids, xyz, edges, owner, wall, reserved
 
 
-def _measure(data, parts, ids, xyz, edges, wall, config):
+def _measure(data, parts, ids, xyz, edges, wall, config, formulation):
     """Mask invalid displacements, walls and all nodes touching deleted elements."""
     import h5py
 
@@ -92,16 +92,32 @@ def _measure(data, parts, ids, xyz, edges, wall, config):
                 lo, hi = group["deleted_indptr"][t : t + 2]
                 deleted = group["deleted_element_rows"][lo:hi]
                 valid[i, nodes[deleted]] = False
+    # The archived response digest includes the original coordinate rounding.
+    # New meshes should use the default relative formulation instead.
     return nodal_stretch(
-        xyz, edges, displacement, valid=valid, min_length=config["min_length"]
+        xyz,
+        edges,
+        displacement,
+        valid=valid,
+        min_length=config["min_length"],
+        formulation=formulation,
     )
 
 
-def build_candidate(source: Path, data: Path, partition: Path) -> np.ndarray:
-    """Verify the historical candidate against independent array digests."""
+def build_candidate(
+    source: Path, data: Path, partition: Path, *, formulation: str = "legacy"
+) -> np.ndarray:
+    """Verify a pre-refinement candidate against its own response and label digests.
+
+    Keep the historical command reproducible. The relative formulation is an
+    independent sensitivity check and cannot replace the regularized labels.
+    """
+    if formulation not in ("relative", "legacy"):
+        raise ValueError("Expected relative or legacy stretch formulation")
     original = json.loads((source / "toyota_manifest.json").read_bytes())
     manifest = json.loads((partition / "manifest.json").read_bytes())
     config = json.loads((partition / "candidate_config.json").read_bytes())
+    reference = config if formulation == "legacy" else config["relative"]
     parts = manifest["partition"]
     if original["mesh_sha256"] != config["base_mesh_sha256"]:
         raise ValueError("Unexpected source mesh")
@@ -114,8 +130,8 @@ def build_candidate(source: Path, data: Path, partition: Path) -> np.ndarray:
     ):
         raise ValueError("Use only the designated training trajectory")
     ids, xyz, edges, owner, wall, reserved = _inputs(source, original, parts)
-    response = _measure(data, parts, ids, xyz, edges, wall, config)
-    if array_sha256(response) != config["response_sha256"]:
+    response = _measure(data, parts, ids, xyz, edges, wall, config, formulation)
+    if array_sha256(response) != reference["response_sha256"]:
         raise ValueError("Response digest mismatch")
     labels = adaptive_partition(
         xyz,
@@ -127,7 +143,7 @@ def build_candidate(source: Path, data: Path, partition: Path) -> np.ndarray:
         reserved=reserved,
         config=AdaptiveConfig(**config["partition"]),
     )
-    if array_sha256(labels) != config["candidate_sha256"]:
+    if array_sha256(labels) != reference["candidate_sha256"]:
         raise ValueError(
             "Candidate digest mismatch. Check the PyMetis and NumPy versions."
         )
@@ -154,14 +170,22 @@ def main():
     parser.add_argument(
         "--output", type=Path, required=True, help="New candidate label file"
     )
+    parser.add_argument(
+        "--formulation",
+        choices=("legacy", "relative"),
+        default="legacy",
+        help="Replay the historical candidate (default) or measure relative edge motion",
+    )
     args = parser.parse_args()
     if args.output.exists() or args.output.is_symlink():
         raise FileExistsError(args.output)
-    labels = build_candidate(args.source, args.data, args.partition)
+    labels = build_candidate(
+        args.source, args.data, args.partition, formulation=args.formulation
+    )
     with args.output.open("xb") as stream:
         np.save(stream, labels, allow_pickle=False)
     print(
-        f"Verified pre-refinement candidate with {labels.max() + 1:,} physical regions"
+        f"Verified {args.formulation} pre-refinement candidate with {labels.max() + 1:,} physical regions"
     )
 
 

@@ -89,7 +89,11 @@ def _mlp(input_dim: int, hidden_dim: int, output_dim: int) -> nn.Sequential:
     return _PhysicsNeMoMLP(input_dim, hidden_dim, output_dim)
 
 
-def _segment_softmax(scores: Tensor, index: Tensor, count: int) -> Tensor:
+def _segment_softmax(
+    scores: Float[Tensor, "row channel"],
+    index: Int[Tensor, "row"],  # noqa: F821
+    count: int,
+) -> Float[Tensor, "row channel"]:
     r"""Column-wise softmax within patches, with float32 reduction under AMP."""
     scores = scores.float()
     expanded = index[:, None].expand_as(scores)
@@ -100,6 +104,24 @@ def _segment_softmax(scores: Tensor, index: Tensor, count: int) -> Tensor:
     numerator = torch.exp(scores - maxima[index])
     denominator = scores.new_zeros(maxima.shape).index_add_(0, index, numerator)
     return numerator / denominator[index].clamp_min(1e-12)
+
+
+def _check_graph_features(
+    nodes: Float[Tensor, "node hidden"],
+    edge_attr: Float[Tensor, "edge feature"],
+    width: int,
+    edges: int,
+    edge_dim: int,
+) -> None:
+    """Check feature shapes without inspecting graph values on the device."""
+    if nodes.ndim != 2 or nodes.shape[1] != width:
+        raise ValueError(
+            f"Expected nodes of shape (V, {width}), got {tuple(nodes.shape)}"
+        )
+    if edge_attr.shape != (edges, edge_dim):
+        raise ValueError(
+            f"Expected edge_attr of shape ({edges}, {edge_dim}), got {tuple(edge_attr.shape)}"
+        )
 
 
 class RegionAttention(nn.Module):
@@ -155,6 +177,19 @@ class RegionAttention(nn.Module):
         edge_attr: Float[Tensor, "edge feature"],
     ) -> Float[Tensor, "patch hidden"]:
         r"""Reduce edge attention scores over incoming neighbors."""
+        if not torch.compiler.is_compiling():
+            if source.ndim != 1 or source.shape != target.shape:
+                raise ValueError(
+                    "Expected source and target vectors of equal length, "
+                    f"got {tuple(source.shape)} and {tuple(target.shape)}"
+                )
+            _check_graph_features(
+                nodes,
+                edge_attr,
+                self.query.in_features,
+                source.shape[0],
+                self.edge_bias.in_features,
+            )
         count = nodes.shape[0]
         shape = (count, self.heads, self.head_dim)
         query = self.query(nodes).reshape(shape)
@@ -245,6 +280,22 @@ class MeshBlock(nn.Module):
         in_degree: Float[Tensor, "node"] | None = None,  # noqa: F821 - jaxtyping dimension name
     ) -> Float[Tensor, "node hidden"]:
         r"""Apply one message-passing step to all directed edges."""
+        if not torch.compiler.is_compiling():
+            if edge_index.ndim != 2 or edge_index.shape[0] != 2:
+                raise ValueError(
+                    f"Expected edge_index of shape (2, E), got {tuple(edge_index.shape)}"
+                )
+            _check_graph_features(
+                nodes,
+                edge_attr,
+                self.source_projection.in_features,
+                edge_index.shape[1],
+                self.edge_projection.in_features,
+            )
+            if in_degree is not None and in_degree.shape != (nodes.shape[0],):
+                raise ValueError(
+                    f"Expected in_degree of shape ({nodes.shape[0]},), got {tuple(in_degree.shape)}"
+                )
         source, target = edge_index
         message = self.source_projection(nodes)[source]
         message = message + self.target_projection(nodes)[target]
@@ -318,6 +369,24 @@ class MultiscaleCorePooling(nn.Module):
         core_index: Int[Tensor, "core"] | None = None,  # noqa: F821 - jaxtyping dimension name
     ) -> Float[Tensor, "patch latent"]:
         r"""Pool the owned node rows into a patch token and two local tokens."""
+        if not torch.compiler.is_compiling():
+            if nodes.ndim != 2 or nodes.shape[1] != self.score.in_features:
+                raise ValueError(
+                    f"Expected nodes of shape (V, {self.score.in_features}), got {tuple(nodes.shape)}"
+                )
+            for name, vector in (
+                ("node_patch", node_patch),
+                ("core_mask", core_mask),
+                ("pool_coordinate", pool_coordinate),
+            ):
+                if vector.shape != (nodes.shape[0],):
+                    raise ValueError(
+                        f"Expected {name} of shape ({nodes.shape[0]},), got {tuple(vector.shape)}"
+                    )
+            if core_index is not None and core_index.ndim != 1:
+                raise ValueError(
+                    f"Expected a core_index vector, got shape {tuple(core_index.shape)}"
+                )
         # A provided index avoids dynamic CUDA nonzero and its host sync.
         core = (
             torch.nonzero(core_mask, as_tuple=False).flatten()
@@ -372,8 +441,16 @@ class _MeshFourier(FourierPositionalEmbedding):
         self.band_key = band_key
         self.register_state_dict_post_hook(_save_fourier_bands)
 
-    def forward(self, x: Tensor) -> Tensor:
+    def forward(
+        self, x: Float[Tensor, "*dims in_dim"]
+    ) -> Float[Tensor, "*dims out_dim"]:
         """Match the original multiplication's type promotion under AMP."""
+        if not torch.compiler.is_compiling() and (
+            x.ndim < 1 or x.shape[-1] != self.in_dim
+        ):
+            raise ValueError(
+                f"Expected x with last dimension {self.in_dim}, got {tuple(x.shape)}"
+            )
         values = x.to(torch.promote_types(x.dtype, self.freqs.dtype))
         if self.num_bands == 0:
             return values[..., :0]

@@ -307,6 +307,10 @@ def rebuild(
                 mesh_name=mesh_name,
             )
         if strict_bytes:
+            # Check the committed digest before reading the local comparison
+            # archive. Matching two stale files is insufficient.
+            if normals is not None:
+                _verify_source(stage / mesh_name, manifest["mesh_sha256"])
             _verify_source(
                 stage / "old_to_new_training_region.npy",
                 _read(root / "candidate_config.json")["map_sha256"],

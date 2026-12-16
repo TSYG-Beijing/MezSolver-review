@@ -130,6 +130,12 @@ The time histories compare dihedral angle errors on the beam and at the central 
 
 Use a clean environment with Python 3.11–3.14 and a compatible PyTorch build. Run these commands from the review repository root. Use a fresh PhysicsNeMo directory to isolate the experimental package.
 
+See [optional dependencies](docs/optional-dependencies.md) for weighted
+METIS cuts and fused CUDA scans. The [partition verification](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#stretch-precision-and-replay)
+covers rigid translation and byte-level reproduction of the 5,055-region mesh.
+For inference with the v3 release and the current installation, pass
+`--bundled-model` to `inference.py` to select the verified snapshot.
+
 Keep both example directories for training. The vehicle launcher copies the
 [shared training helpers](examples/structural_mechanics/MezSolver/mezsolver_training)
 into each run. When upgrading, use a fresh model directory so retired modules

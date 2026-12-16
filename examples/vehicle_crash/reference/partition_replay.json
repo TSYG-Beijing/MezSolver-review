@@ -1,0 +1,97 @@
+{
+  "scope": "Independent replay of the vehicle candidate, parent, training mesh and static graph",
+  "inputs": {
+    "base_mesh_sha256": "42efe17d1a988dbef4ab3f9abf4df9a74eecd6addb7148b201e960462c7d5862",
+    "regularized_labels_sha256": "cfa98b448a7008340d90e851c0bb6325b1b8dae4a267586c9743482739d341e3",
+    "regularization": "Archived shape optimization output. The historical shape optimizer is unavailable."
+  },
+  "training_candidate": {
+    "environment": {
+      "numpy": "2.3.2",
+      "h5py": "3.16.0",
+      "pymetis": "2025.2.2"
+    },
+    "training_frames": 10,
+    "undirected_edges": 3200850,
+    "regions": 5617,
+    "legacy": {
+      "response_sha256": "e60127866f28b475e378d8cafd26db76ed8047744c8aa35aa70c8e827d19b42f",
+      "candidate_sha256": "e6a5181151d2cb9885ba743bdd3e5257dc088d818d45f7fa5ce8aa4405af7ed9",
+      "original_response_mismatches": 0,
+      "original_candidate_mismatches": 0
+    },
+    "relative": {
+      "response_sha256": "0930babc91f3b35324b73f42e0a7e20ff9b194079eb85d5cf25d362fd5d3ff0b",
+      "candidate_sha256": "57eeeb027c5df63500b9b21798457d75f48cdd2d40646658faccaa82ffa31931",
+      "rigid_translation_mm": [
+        1000,
+        -1500,
+        225.25
+      ],
+      "nonzero_rigid_responses": 0
+    },
+    "sensitivity": {
+      "max_absolute_response_change": 6.216141628101468e-07,
+      "physical_edges": 3200722,
+      "legacy_cut_edges": 83690,
+      "relative_cut_edges": 83630,
+      "changed_edge_cut_status": 62664,
+      "changed_wall_or_reserved_labels": 0,
+      "changed_node_labels": 276266
+    }
+  },
+  "production_rebuild": {
+    "parent_environment": "Windows x86-64, NumPy 2.4.4, OpenBLAS Haswell, 1 thread",
+    "merge_environment": "Windows x86-64, NumPy 2.5.3, OpenBLAS default, 2 threads",
+    "parent_regions": 5663,
+    "training_regions": 5055,
+    "physical_regions": 5009,
+    "barrier_regions": 46,
+    "nodes": 1488757,
+    "shells": 1255044,
+    "solids": 259803,
+    "beams": 4837,
+    "node_label_mismatches": 0,
+    "element_label_mismatches": 0,
+    "file_hash_mismatches": 0,
+    "matched_files": {
+      "parent_mesh.npz": {
+        "bytes": 183255164,
+        "sha256": "b886dd2bae7d12fbfdebd09348c590127c0d85c0e1486fbb5df39f765ed4ccdb",
+        "arrays_checked": 33
+      },
+      "mesh_5055.npz": {
+        "bytes": 183006837,
+        "sha256": "0517d26faeb81fc684fd23e3b4870b0d9ee932c8fcba4cd833851143c4b501c1",
+        "arrays_checked": 33
+      },
+      "old_to_new_training_region.npy": {
+        "bytes": 22780,
+        "sha256": "d00b009ebd64e5df6ccc196cca521af14213c236e06d8b8d531f1ae1943dfe07"
+      },
+      "parent_core_overlaps.npz": {
+        "bytes": 29270,
+        "sha256": "151e77e045606975f18801b4d82455f19aacc5e2199e42f31cdfb91cdd19c05d",
+        "arrays_checked": 3
+      },
+      "solver_region_labels.npz": {
+        "bytes": 135936,
+        "sha256": "235f874278a5f42024118bff5dca5ed5914c23c65d6f5ef0f52f241269c4afc0",
+        "arrays_checked": 4
+      },
+      "training_region_ids.npy": {
+        "bytes": 20348,
+        "sha256": "3fd4d0ef995f20b544547b6fdc42188d68529f90d75555d18a0c95831fc4241e"
+      },
+      "graph.json": {
+        "bytes": 928,
+        "sha256": "a3726eb23c4fb5b3522ffd39a855950f4c8a97c031ee60e73ae131631b2e6bc5"
+      },
+      "graph.npz": {
+        "bytes": 331411341,
+        "sha256": "1c320fe7fd9d612a909bdc75a8e7433e76643dfcfa77c6606e24beb3036748ea",
+        "arrays_checked": 14
+      }
+    }
+  }
+}

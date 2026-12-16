@@ -138,6 +138,8 @@ GeoTransolver、HMGN 和 GNN + Temporal 三个对比模型均基于 NVIDIA Physi
 
 使用 Python 3.11 至 3.14 及与硬件匹配的 PyTorch，在独立虚拟环境中从本仓库根目录执行。为避免与其他项目混用模型，以下命令使用新的 PhysicsNeMo 目录。
 
+加权 METIS 分区和 CUDA 融合扫描的安装方法见[可选依赖说明](docs/optional-dependencies.md)。[分区精度与复现记录](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#stretch-precision-and-replay)列出了刚体平移测试和 5,055 区网格的逐字节校验结果。已安装本版模型时，请给 `inference.py` 添加 `--bundled-model`，以使用 v3 发布包内经过校验的模型快照。
+
 训练时请保留两个示例目录。整车启动器会将[共享训练代码](examples/structural_mechanics/MezSolver/mezsolver_training)复制到每次运行的快照中。升级时请使用全新的模型目录，避免旧文件影响源码校验。续训已有任务时，请使用该任务保存的脚本和对应版本的模型。
 
 ```bash

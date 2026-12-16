@@ -1,0 +1,3 @@
+# Optional weighted graph partitioning for AdaptiveConfig(method="metis").
+# The historical vehicle candidate was generated with pymetis==2025.2.2.
+pymetis>=2025.2.2

@@ -22,12 +22,17 @@ import torch
 from physicsnemo import Module
 from physicsnemo.experimental.models import MezSolver
 from physicsnemo.experimental.models.MezSolver import model as public_model
-from physicsnemo.experimental.models.MezSolver.layers import _mlp
+from physicsnemo.experimental.models.MezSolver.layers import (
+    MeshBlock,
+    MultiscaleCorePooling,
+    _mlp,
+)
 from physicsnemo.experimental.models.MezSolver.model import (
     OneStepPredictor,
     PartAutoencoder,
     PartitionAutoencoder,
 )
+from physicsnemo.experimental.models.MezSolver.spatial import DecoderResidual
 
 
 def test_package_exports_retain_class_identity():
@@ -174,6 +179,60 @@ def test_physicsnemo_fclayer_mlp_matches_equations_and_loads_legacy_keys():
     restored = _mlp(5, 7, 3)
     restored.load_state_dict(legacy_state, strict=True)
     torch.testing.assert_close(restored(x), expected, rtol=0, atol=0)
+
+
+def test_mesh_layers_reject_broadcasting_between_edges_and_nodes():
+    """Singleton rows must not silently replace per-edge features or per-node degrees."""
+    batch = mesh_batch()
+    nodes, edges, features = (
+        batch["node_static"],
+        batch["edge_index"],
+        batch["edge_attr"],
+    )
+    block = MeshBlock(12, region_attention_heads=2)
+    with pytest.raises(ValueError, match="nodes"):
+        block(nodes[:, :1], edges, features)
+    with pytest.raises(ValueError, match="edge_index"):
+        block(nodes, edges.T, features)
+    with pytest.raises(ValueError, match="edge_attr"):
+        block(nodes, edges, features[:1])
+    with pytest.raises(ValueError, match="in_degree"):
+        block(nodes, edges, features, torch.ones(1))
+    source, target = edges
+    with pytest.raises(ValueError, match="source and target"):
+        block.region_attention(nodes, source[:1], target, features)
+    with pytest.raises(ValueError, match="edge_attr"):
+        block.region_attention(nodes, source, target, features[:1])
+    degree = torch.bincount(target, minlength=len(nodes)).float()
+    torch.testing.assert_close(
+        block(nodes, edges, features, degree), block(nodes, edges, features)
+    )
+
+
+def test_pooling_and_decoder_reject_misaligned_vectors():
+    """Validate the core node selectors and per-frame decoder modulation."""
+    batch = mesh_batch()
+    pool = MultiscaleCorePooling(12, (4, 2, 2))
+    args = {
+        name: batch[name]
+        for name in ("node_patch", "core_mask", "pool_coordinate", "core_index")
+    }
+    for name, vector in args.items():
+        with pytest.raises(ValueError, match=name):
+            pool(batch["node_static"], patch_count=2, **{**args, name: vector[:, None]})
+    decoder = DecoderResidual(8, 16)
+    hidden = torch.zeros(2, 4, 8)
+    torch.testing.assert_close(
+        decoder(hidden[0], hidden[0], hidden[0]), decoder(hidden, hidden, hidden)[0]
+    )
+    with pytest.raises(ValueError, match="hidden"):
+        decoder(hidden[0, 0], hidden[0, 0], hidden[0, 0])
+    with pytest.raises(ValueError, match="hidden"):
+        decoder(hidden[..., :7], hidden, hidden)
+    with pytest.raises(ValueError, match="scale"):
+        decoder(hidden, hidden[:1], hidden)
+    with pytest.raises(ValueError, match="bias"):
+        decoder(hidden, hidden, hidden[:, :1])
 
 
 def test_public_graph_validates_shapes_and_tensor_roles():
