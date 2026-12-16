@@ -16,10 +16,18 @@
 
 """Predict displacement trajectories from initial observations on a fixed mesh."""
 
+import operator
+
 import numpy as np
 import torch
 
-from .data import tensor_batch
+
+def tensor_batch(batch, device):
+    """Move NumPy arrays in a graph batch to the requested PyTorch device."""
+    return {
+        k: torch.from_numpy(v).to(device) if isinstance(v, np.ndarray) else v
+        for k, v in batch.items()
+    }
 
 
 def predict_trajectory(
@@ -37,6 +45,24 @@ def predict_trajectory(
     contact_frames=None,
 ):
     """Read only frame zero, evolve the entire time grid and decode the requested frames in order."""
+    times = torch.as_tensor(
+        data.times[data.case_index[case]], dtype=torch.float64, device=device
+    )
+    indexes = list(range(len(times))) if frames is None else list(frames)
+    if not indexes:
+        raise ValueError("At least one output frame is required")
+    for i, frame in enumerate(indexes):
+        if isinstance(frame, (bool, np.bool_)) or (
+            torch.is_tensor(frame) and frame.dtype == torch.bool
+        ):
+            raise ValueError("Frame indices must be integers")
+        try:
+            index = operator.index(frame)
+        except TypeError as exc:
+            raise ValueError("Frame indices must be integers") from exc
+        if not 0 <= index < len(times):
+            raise ValueError(f"Frame index {index} outside [0, {len(times)})")
+        indexes[i] = index
     scoring_graph = graph
     if correction is not None:
         topology = data.correction_topology
@@ -62,9 +88,6 @@ def predict_trajectory(
         return batch
 
     initial = initial_batch(graph)
-    times = torch.as_tensor(
-        data.times[data.case_index[case]], dtype=torch.float64, device=device
-    )
     latents = dynamics.forward_known(
         ae.encode(initial).float(),
         initial["patch_features"],
@@ -74,7 +97,6 @@ def predict_trajectory(
         data.trajectory_time_scale(case),
         initial["region_in_degree"],
     )
-    indexes = list(range(len(times)) if frames is None else frames)
     query_frames = [frame for frame in indexes if frame != 0]
     if query_frames:
         predictions = ae.decode_frames(initial, latents[query_frames])
@@ -85,8 +107,6 @@ def predict_trajectory(
         predictions = torch.stack(
             [next(decoded) if frame != 0 else initial_field for frame in indexes]
         )
-    elif not indexes:
-        raise ValueError("At least one output frame is required")
     if correction is not None:
         from physicsnemo.experimental.models.MezSolver.training.dynamics_correction import (
             apply_dynamics_correction,

@@ -25,9 +25,8 @@ from pathlib import Path
 import torch
 import torch.distributed as dist
 from displacement import spatial_training, temporal_config, temporal_training
-
-from physicsnemo.experimental.models.MezSolver.training import spatial_config
-from physicsnemo.experimental.models.MezSolver.training.config import parse_args
+from mezsolver_training import spatial_config
+from mezsolver_training.config import parse_args
 
 CONFIG_DIR = Path(__file__).resolve().parent / "config"
 

@@ -21,8 +21,7 @@ import math
 from pathlib import Path
 
 import torch
-
-from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
+from mezsolver_training.spatial_config import (
     add_circular_assembly_arguments,
     add_physical_arguments,
     normalize_assembly_namespace,

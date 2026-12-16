@@ -26,16 +26,16 @@ from displacement.temporal_config import parser as temporal_parser
 from displacement.validation import fixed_validation_mask
 from evaluate import evaluate
 from generate_data import generate
+from mezsolver_training.data import (
+    PartitionedDisplacementDataset,
+)
+from mezsolver_training.spatial_config import parser
 from train import train
 
 from physicsnemo.experimental.models.MezSolver.model import OneStepPredictor
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
     file_sha256 as file_hash,
 )
-from physicsnemo.experimental.models.MezSolver.training.data import (
-    PartitionedDisplacementDataset,
-)
-from physicsnemo.experimental.models.MezSolver.training.spatial_config import parser
 
 
 @pytest.mark.parametrize("rows", [[-1, 1], [0, 4], [1, 0], [1, 1], [0, 1], [0.5, 2]])

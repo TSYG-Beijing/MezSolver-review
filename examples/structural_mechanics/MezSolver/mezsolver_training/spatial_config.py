@@ -326,7 +326,8 @@ def parser():
     add_physical_arguments(p)
     p.add_argument(
         "--independent-reconstruction-frames",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=False,
         help="Sample Stage 1 reconstruction frames including the last, independently of the one-step triplet",
     )
     p.add_argument("--grad-clip", type=float, default=1.0)
@@ -341,7 +342,9 @@ def parser():
     p.add_argument("--cpu-threads", type=int, default=4)
     p.add_argument("--precision", choices=("fp32", "bf16"), default="fp32")
     p.add_argument("--matmul-precision", choices=("highest", "high"), default="highest")
-    p.add_argument("--fused-adamw", action="store_true")
+    p.add_argument(
+        "--fused-adamw", action=argparse.BooleanOptionalAction, default=False
+    )
     p.add_argument("--response-cache-mb", type=int, default=0)
     p.add_argument("--validation-cache-mb", type=int, default=0)
     p.add_argument("--open-cases", type=int, default=3)

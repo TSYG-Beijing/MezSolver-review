@@ -170,6 +170,10 @@ class TestVehicleAdapter(unittest.TestCase):
             node_group=np.ones(n, np.int64),
             detail_slot=np.arange(n) % model.SLOTS,
         )
+        ds.node_group[0] = len(ae.group_names)
+        with self.assertRaisesRegex(ValueError, "decoder group"):
+            Panels(ds, ae, "cpu", rank=0, is_val=True)
+        ds.node_group[0] = 1
         panels = Panels(ds, ae, "cpu", rank=0, is_val=True)
         latent = torch.randn(1, 1, ae.latent_dim, requires_grad=True)
         features = torch.randn(1, 17)

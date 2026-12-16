@@ -30,22 +30,14 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.distributed as dist
-from torch.nn.parallel import DistributedDataParallel
-
-from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
-    file_sha256 as file_hash,
-)
-from physicsnemo.experimental.models.MezSolver.training.data import (
+from mezsolver_training.data import (
     PartitionedDisplacementDataset,
     identity,
 )
-from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
-    physical_weights,
-)
-from physicsnemo.experimental.models.MezSolver.training.prefetch import (
+from mezsolver_training.prefetch import (
     Stage1GraphPrefetch,
 )
-from physicsnemo.experimental.models.MezSolver.training.runtime import (
+from mezsolver_training.runtime import (
     atomic_save,
     gather_objects,
     restore_outputs,
@@ -53,15 +45,23 @@ from physicsnemo.experimental.models.MezSolver.training.runtime import (
     save_history,
     write_json,
 )
-from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
+from mezsolver_training.spatial_config import (
     epoch_learning_rate,
     read_validation_patches,
     validate_training_args,
 )
-from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+from mezsolver_training.spatial_objective import (
     VERSION,
     build_models,
     sampled_training_loss,
+)
+from torch.nn.parallel import DistributedDataParallel
+
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
+    file_sha256 as file_hash,
+)
+from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
+    physical_weights,
 )
 
 from . import source_manifest

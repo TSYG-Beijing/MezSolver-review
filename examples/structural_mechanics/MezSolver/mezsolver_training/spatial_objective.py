@@ -25,16 +25,16 @@ from physicsnemo.experimental.models.MezSolver.model import (
     OneStepPredictor,
     PartitionAutoencoder,
 )
-from physicsnemo.metrics.general.mse import mse
-
-from .data import tensor_batch
-from .losses import (
+from physicsnemo.experimental.models.MezSolver.training.losses import (
     NoValidTarget,
     circular_assembly_edge_displacement_mses,
 )
-from .physical_losses import (
+from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
     PhysicalObjective,
 )
+from physicsnemo.experimental.models.MezSolver.training.trajectory import tensor_batch
+from physicsnemo.metrics.general.mse import mse
+
 from .prefetch import (
     draw_stage1_graph,
 )

@@ -17,6 +17,7 @@
 """Exercise temporal handoffs, trainable parameter scopes and physical seam supervision."""
 
 import json
+from argparse import Namespace
 
 import numpy as np
 import pytest
@@ -24,17 +25,19 @@ import torch
 from displacement import temporal_training
 from displacement.temporal_config import parser as temporal_parser
 from generate_data import generate
-from train import train
+from mezsolver_training.data import (
+    PartitionedDisplacementDataset,
+)
+from mezsolver_training.spatial_config import (
+    parser as spatial_parser,
+)
+from preprocessing.fit_latent_statistics import fit
+from train import parse_stages, train
 
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha256
 from physicsnemo.experimental.models.MezSolver.preprocessing.seams import (
     build_arrays,
     enable_seams,
-)
-from physicsnemo.experimental.models.MezSolver.training.data import (
-    PartitionedDisplacementDataset,
-)
-from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
-    parser as spatial_parser,
 )
 from physicsnemo.experimental.models.MezSolver.training.trajectory import (
     predict_trajectory,
@@ -99,6 +102,15 @@ def test_physical_clock_and_archived_case_duration(tmp_path):
         ).eval()
         with torch.no_grad():
             full = predict_trajectory(ae, dynamics, data, case, graph, "cpu")[0]
+            for invalid in ([-1], [len(full)], [True], [1.5], []):
+                with pytest.raises(ValueError, match="Frame|frame"):
+                    predict_trajectory(ae, dynamics, data, case, graph, "cpu", invalid)
+            requested = [2, 0, 2, 1]
+            ordered = predict_trajectory(
+                ae, dynamics, data, case, graph, "cpu", requested
+            )[0]
+            torch.testing.assert_close(ordered, full[requested])
+
             original = data.times
             data.times = original[:, :3]
             prefix = predict_trajectory(ae, dynamics, data, case, graph, "cpu")[0]
@@ -352,6 +364,69 @@ def test_three_stage_checkpoint_handoff_and_gradients(tmp_path, monkeypatch):
     finally:
         torch.set_num_threads(threads)
         torch.set_float32_matmul_precision(precision)
+
+
+def test_latent_statistics_provenance_and_resume(tmp_path, monkeypatch, torch_settings):
+    """Require train-only statistics for the original encoder across both temporal stages."""
+    monkeypatch.chdir(tmp_path)
+    manifest = generate(tmp_path / "demo_data")
+    stage1, stage2, stage3 = parse_stages(
+        ["--cpu-threads", "1", "--steps-per-epoch", "1"]
+    )
+    train(stage1)
+    checkpoint = stage1.output / "best.pt"
+    stats = tmp_path / "latent_stats.pt"
+    fit(
+        Namespace(
+            manifest=manifest,
+            checkpoint=checkpoint,
+            output=stats,
+            device="cpu",
+            seed=42,
+            cases=1,
+            patches=2,
+            frames=2,
+        )
+    )
+    payload = torch.load(stats, map_location="cpu", weights_only=True)
+    splits = json.loads(manifest.read_text())["splits"]
+    assert len(payload["train_cases"]) == 1
+    assert set(payload["train_cases"]) < set(splits["train"])
+    stage2.latent_var_normalize = True
+    stage2.latent_stats = tmp_path / "invalid.pt"
+    for cases in ([], splits["val"], splits["test"], payload["train_cases"] * 2):
+        torch.save(dict(payload, train_cases=cases), stage2.latent_stats)
+        with pytest.raises(ValueError, match="training split"):
+            train(stage2)
+        assert not stage2.output.exists()
+
+    for stage in (stage2, stage3):
+        stage.latent_var_normalize = True
+        stage.latent_stats = tmp_path / "invalid.pt"
+        # The Stage 2 file is the parent of Stage 3, but is not the spatial checkpoint.
+        wrong = "0" * 64 if stage.stage == 2 else file_sha256(stage.initial_checkpoint)
+        torch.save(dict(payload, spatial_checkpoint_sha256=wrong), stage.latent_stats)
+        with pytest.raises(ValueError, match="original Stage 1 checkpoint"):
+            train(stage)
+        assert not stage.output.exists()
+        stage.latent_stats = stats
+        train(stage)
+        stage.resume = stage.output / "last.pt"
+        stage.initial_checkpoint = None
+        stored = torch.load(stage.resume, map_location="cpu", weights_only=True)
+        assert stored["config"]["spatial_checkpoint_sha256"] == file_sha256(checkpoint)
+        assert stored["config"]["latent_stats_sha256"] == file_sha256(stats)
+        # A moved copy still works. Replacing its contents must fail before
+        # any previously recorded statistics or checkpoints are overwritten.
+        stage.latent_stats = tmp_path / "copy.pt"
+        stage.latent_stats.write_bytes(stats.read_bytes())
+        train(stage)
+        recorded = stage.output / "latent_stats.json"
+        before = recorded.read_bytes()
+        torch.save(dict(payload, var=payload["var"] + 1), stage.latent_stats)
+        with pytest.raises(ValueError, match="latent_stats_sha256"):
+            train(stage)
+        assert recorded.read_bytes() == before
 
 
 @pytest.mark.skipif(

@@ -31,7 +31,7 @@ from engine.part_decoder import (
 )
 from engine.recipe import check_seed
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha256
-from physicsnemo.experimental.models.MezSolver.training.data import tensor_batch
+from physicsnemo.experimental.models.MezSolver.training.trajectory import tensor_batch
 
 work = Path(os.getenv("WORK11", "."))
 arrays = work / "arrays"

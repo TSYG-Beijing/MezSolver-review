@@ -27,6 +27,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import mezsolver_training
 from engine.execution import (
     describe_devices,
     global_batch_size,
@@ -52,6 +53,7 @@ EXAMPLE = ROOT.parent
 TASK = "MezSolver_carcrash_test"
 PYTHON = [sys.executable, "-B"]
 DEFAULT_OUTPUT = EXAMPLE / "runs" / TASK
+SHARED = Path(mezsolver_training.__path__[0])
 
 
 def environment(root, work, partition, num_gpus, settings=None):
@@ -151,6 +153,8 @@ def check_inputs(partition, mesh_digest):
 
 def snapshot(root, output, work, partition, topology, num_gpus, settings=None):
     """Copy only source/configuration and the two checked topology files."""
+    if not (SHARED / "data.py").is_file():
+        raise FileNotFoundError(f"Missing shared MezSolver examples at {SHARED}")
     output.mkdir(parents=True)
     work.mkdir(parents=True)
     (work / ".r11-run").write_text(str(output) + "\n", encoding="utf-8")
@@ -169,6 +173,12 @@ def snapshot(root, output, work, partition, topology, num_gpus, settings=None):
             dest = output / path.relative_to(root)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, dest)
+    # Freeze a complete copy of the shared recipe. Workers and resumed jobs
+    # must never fall back to the checkout that originally launched the run.
+    shared = output / "mezsolver_training"
+    shared.mkdir()
+    for path in sorted(SHARED.glob("*.py")):
+        shutil.copy2(path, shared / path.name)
     for name in ("graph.json", "graph.npz"):
         shutil.copy2(topology / name, output / "geometry/topology" / name)
     files = {
@@ -304,6 +314,14 @@ def run_stages(job, stage=None):
             job.log(f"Completed {label} in {job.output}")
 
 
+def recorded_workers(record, requested):
+    """Resolve the same recorded GPU count for a preview or an actual restart."""
+    num = gpu_count(record["num_gpus"])
+    if requested not in (None, "auto") and gpu_count(requested) != num:
+        raise ValueError(f"Resume requires NUM_GPUS={num}")
+    return num
+
+
 def resume(output, requested, stage=None):
     """Continue the original training snapshot with its recorded settings."""
     output = output.resolve()
@@ -314,15 +332,18 @@ def resume(output, requested, stage=None):
         )
     record = json.loads(launcher.read_bytes())
     work = Path(record["work"])
-    num = gpu_count(record["num_gpus"])
-    if requested not in (None, "auto") and gpu_count(requested) != num:
-        raise ValueError(f"Resume requires NUM_GPUS={num}")
+    num = recorded_workers(record, requested)
     if (work / ".r11-run").read_text(encoding="utf-8").strip() != str(output):
         raise ValueError("This workspace belongs to another run")
     for name, expected in record["files"].items():
         if sha256(output / name) != expected:
             raise ValueError(f"Recorded training input changed: {name}")
-        if ROOT != output and name.endswith(".py") and sha256(ROOT / name) != expected:
+        source = (
+            SHARED / Path(name).name
+            if name.startswith("mezsolver_training/")
+            else ROOT / name
+        )
+        if ROOT != output and name.endswith(".py") and sha256(source) != expected:
             raise ValueError(
                 f"Training code changed. Run the script in {output} instead."
             )
@@ -391,9 +412,22 @@ def continue_stage(argv, stage):
     )
     args = parser.parse_args(argv)
     if args.dry_run:
-        num = workers(args.num_gpus or os.getenv("NUM_GPUS"), preview=True)
-        work = Path(os.getenv("MEZSOLVER_WORK", Path("/dev/shm") / TASK))  # noqa: S108 - preview path only
-        env = environment(args.output_dir, work, EXAMPLE / "vehicle_partition", num)
+        launcher = args.output_dir / "logs/launcher.json"
+        if launcher.is_file():
+            record = json.loads(launcher.read_bytes())
+            num = recorded_workers(record, args.num_gpus)
+            work = Path(record["work"])
+            env = environment(
+                args.output_dir,
+                work,
+                Path(record["partition"]),
+                num,
+                record["training"],
+            )
+        else:
+            num = workers(args.num_gpus or os.getenv("NUM_GPUS"), preview=True)
+            work = Path(os.getenv("MEZSOLVER_WORK", Path("/dev/shm") / TASK))  # noqa: S108 - preview path only
+            env = environment(args.output_dir, work, EXAMPLE / "vehicle_partition", num)
         run_stages(Pipeline(args.output_dir, work, env, preview=True), stage)
         return
     resume(args.output_dir, args.num_gpus, stage)

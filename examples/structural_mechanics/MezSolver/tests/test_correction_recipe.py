@@ -27,16 +27,16 @@ from displacement.prediction_bundle import load_trajectory_bundle, restore_corre
 from displacement.temporal_config import parser as temporal_parser
 from export import export_models
 from generate_data import generate
+from mezsolver_training.data import (
+    PartitionedDisplacementDataset,
+)
+from mezsolver_training.spatial_objective import VERSION
 from train import train
 
 from physicsnemo.experimental.models.MezSolver.model import (
     PartitionAutoencoder,
     TemporalPredictor,
 )
-from physicsnemo.experimental.models.MezSolver.training.data import (
-    PartitionedDisplacementDataset,
-)
-from physicsnemo.experimental.models.MezSolver.training.spatial_objective import VERSION
 from physicsnemo.experimental.models.MezSolver.training.trajectory import (
     predict_trajectory,
 )

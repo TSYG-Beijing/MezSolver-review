@@ -26,22 +26,20 @@ import h5py
 import numpy as np
 import torch
 
-from ..preprocessing.circular_assemblies import CircularAssemblyGroups
-from ..preprocessing.graph import PartitionGraph
-from ..preprocessing.io import file_sha256 as file_hash
-from ..preprocessing.io import resolve_path
-from ..preprocessing.materials import patch_material_weights
-from .losses import HybridNodeLoss
+from physicsnemo.experimental.models.MezSolver.preprocessing.circular_assemblies import (
+    CircularAssemblyGroups,
+)
+from physicsnemo.experimental.models.MezSolver.preprocessing.graph import PartitionGraph
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
+    file_sha256 as file_hash,
+)
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import resolve_path
+from physicsnemo.experimental.models.MezSolver.preprocessing.materials import (
+    patch_material_weights,
+)
+from physicsnemo.experimental.models.MezSolver.training.losses import HybridNodeLoss
 
 FORMAT = "partitioned_mesh_displacement_v1"
-
-
-def tensor_batch(batch, device):
-    """Move NumPy arrays in a graph batch to the requested PyTorch device."""
-    return {
-        k: torch.from_numpy(v).to(device) if isinstance(v, np.ndarray) else v
-        for k, v in batch.items()
-    }
 
 
 def identity(value):

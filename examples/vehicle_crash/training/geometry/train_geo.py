@@ -33,9 +33,8 @@ import torch
 import torch.distributed as dist
 from engine.execution import frame_count, training_order, worker_info
 from engine.recipe import recipe_config
+from mezsolver_training.config import parse_args
 from torch.nn.parallel import DistributedDataParallel as DDP
-
-from physicsnemo.experimental.models.MezSolver.training.config import parse_args
 
 from .data_geo import Shard, arrays, protocol, read_json, require, save_json
 from .loss_geo import GROUPS, NAMES, metrics, objective, sample, setup

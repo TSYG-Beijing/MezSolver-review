@@ -113,9 +113,17 @@ and `geometry` from the same file. Keep `geometry.objective.world` at
 
 ### Find the training code
 
+Keep both example directories in the checkout. The vehicle scripts load
+[shared training helpers](../../structural_mechanics/MezSolver/mezsolver_training)
+from the structural mechanics example. The launcher copies these Python
+files into `<output-dir>/mezsolver_training/` and records their hashes.
+Workers use the local copy. To resume an older run, use its saved scripts
+and the installed model version recorded in `runtime/recipe.json`.
+
 | Operation | Implementation |
 | --- | --- |
-| Stage 1 model and loss | [Grouped decoder and mesh routing](engine/part_decoder.py), [shared spatial objective](../../../physicsnemo/experimental/models/MezSolver/training/spatial_objective.py), [validation](engine/validation.py) |
+| Shared data and settings | [HDF5 reader](../../structural_mechanics/MezSolver/mezsolver_training/data.py), [CLI and YAML](../../structural_mechanics/MezSolver/mezsolver_training/config.py), [runtime verification](engine/recipe.py) |
+| Stage 1 model and loss | [Grouped decoder and mesh routing](engine/part_decoder.py), [shared spatial objective](../../structural_mechanics/MezSolver/mezsolver_training/spatial_objective.py), [validation](engine/validation.py) |
 | Stage 2 encoding and optimization | [Frozen encoder](engine/encode_backbone.py), [temporal model construction and training](train_stage_2.py) |
 | Stage 3 prediction | [Initial-frame rollout](residual/cache_rollouts.py), [shared trajectory decoder](../../../physicsnemo/experimental/models/MezSolver/training/trajectory.py), [release evaluation](engine/predict_release.py) |
 | Hardware and recovery | [Worker and memory settings](engine/execution.py), [step tracking](engine/pipeline.py), [source archive](engine/recipe.py) |

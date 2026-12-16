@@ -105,13 +105,15 @@ python -m pytest -q --confcutdir=. tests
 
 ## Shared model and training code
 
-Both examples use the [dataset reader](../../../physicsnemo/experimental/models/MezSolver/training/data.py),
-[patch assembly](../../../physicsnemo/experimental/models/MezSolver/preprocessing/graph.py)
-and [physical losses](../../../physicsnemo/experimental/models/MezSolver/training/physical_losses.py)
-in the installed [MezSolver package](../../../physicsnemo/experimental/models/MezSolver/model.py).
-They also share the [Stage 1 options](../../../physicsnemo/experimental/models/MezSolver/training/spatial_config.py),
-[spatial training loss](../../../physicsnemo/experimental/models/MezSolver/training/spatial_objective.py)
+The installed model provides [patch assembly](../../../physicsnemo/experimental/models/MezSolver/preprocessing/graph.py),
+[physical losses](../../../physicsnemo/experimental/models/MezSolver/training/physical_losses.py)
 and [trajectory prediction](../../../physicsnemo/experimental/models/MezSolver/training/trajectory.py).
+The two examples share the [dataset reader](mezsolver_training/data.py),
+[Stage 1 settings](mezsolver_training/spatial_config.py),
+[spatial objective](mezsolver_training/spatial_objective.py),
+[batch prefetcher](mezsolver_training/prefetch.py) and
+[checkpoint helpers](mezsolver_training/runtime.py) in this directory.
+Run Python from this example directory to import `mezsolver_training`.
 The generic example defines its own [temporal objective](displacement/temporal_objective.py).
 The vehicle example adds part-specific decoders and three residual branches.
 
@@ -180,7 +182,10 @@ python -m preprocessing.fit_latent_statistics --checkpoint runs/stage1/best.pt \
 ```
 
 For Stage 2 or 3, add `--latent-var-normalize --latent-stats runs/stage1/latent_stats.pt`
-to the training command to normalize the latent loss.
+to the training command to normalize the latent loss. Fit the statistics
+on training cases with the exact Stage 1 checkpoint used by this run.
+Each worker checks the file digest. A resumed run accepts a new path
+only if the file contents match.
 
 ## Optional fused selective scan on CUDA
 
@@ -192,7 +197,7 @@ the optional Mamba backend from this example directory.
 
 ```bash
 python -m pip install --no-build-isolation -r requirements-mamba.txt
-python -m physicsnemo.experimental.models.MezSolver.training.scan_backend
+python -m mezsolver_training.scan_check
 ```
 
 The check accepts `--width`, `--state-dim` and `--frames`. Its default
@@ -231,7 +236,8 @@ export MANIFEST=/path/to/data/manifest.json
 export ASSEMBLY_GROUPS=/path/to/data/wheel_training_groups.npz
 export PANEL=/path/to/data/validation_patches.json
 export OUTPUT=/path/to/run
-torchrun --standalone --nproc-per-node="${NUM_GPUS:-gpu}" train.py --stage 1 --no-config \
+torchrun --standalone --nproc-per-node="${NUM_GPUS:-gpu}" \
+    train.py --stage 1 --no-config \
     --preset circular-assembly-supervised \
     --manifest "$MANIFEST" --circular-assembly-groups "$ASSEMBLY_GROUPS" \
     --val-patch-ids-file "$PANEL" --output "$OUTPUT"
@@ -260,14 +266,16 @@ Run the remaining stages in order. Adjust the example budgets of 900
 and 200 epochs to your data. The output directories must be unused.
 
 ```bash
-torchrun --standalone --nproc-per-node="${NUM_GPUS:-gpu}" train.py --stage 2 --no-config \
+torchrun --standalone --nproc-per-node="${NUM_GPUS:-gpu}" \
+    train.py --stage 2 --no-config \
     --manifest "$MANIFEST" --initial-checkpoint "$OUTPUT/best.pt" \
     --output runs/stage2 --device cuda --epochs 900 --spatial-layers 2 \
     --temporal-layers 2 --region-attention-heads 4 --region-attention-width 64 \
     --dynamic-region-exchange --circular-assembly-groups "$ASSEMBLY_GROUPS" \
     --circular-assembly-sampling-prob 0.4 \
     --circular-assembly-edge-weight 0.2 --circular-assembly-interface-weight 0.1
-torchrun --standalone --nproc-per-node="${NUM_GPUS:-gpu}" train.py --stage 3 --no-config \
+torchrun --standalone --nproc-per-node="${NUM_GPUS:-gpu}" \
+    train.py --stage 3 --no-config \
     --manifest "$MANIFEST" --initial-checkpoint runs/stage2/best.pt \
     --output runs/stage3 --device cuda --epochs 200 --unfreeze decoder \
     --circular-assembly-groups "$ASSEMBLY_GROUPS" \

@@ -18,7 +18,7 @@
 
 import argparse
 
-from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
+from mezsolver_training.spatial_config import (
     parser as spatial_parser,
 )
 

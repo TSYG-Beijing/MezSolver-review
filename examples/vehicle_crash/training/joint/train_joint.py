@@ -39,12 +39,11 @@ from engine.execution import (
 )
 from engine.recipe import recipe_config
 from geometry.data_geo import require
-from torch.nn.parallel import DistributedDataParallel as DDP
-
-from physicsnemo.experimental.models.MezSolver.training.config import (
+from mezsolver_training.config import (
     load_yaml,
     parse_args,
 )
+from torch.nn.parallel import DistributedDataParallel as DDP
 
 from . import joint_loss as geo
 from . import joint_topology as geometry

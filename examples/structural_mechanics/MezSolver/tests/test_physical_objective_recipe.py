@@ -25,6 +25,15 @@ import torch
 from displacement import temporal_objective
 from displacement.temporal_config import parser as temporal_parser
 from generate_data import generate
+from mezsolver_training import (
+    spatial_objective as objective,
+)
+from mezsolver_training.data import (
+    PartitionedDisplacementDataset,
+)
+from mezsolver_training.spatial_config import (
+    parser as spatial_parser,
+)
 
 from physicsnemo.experimental.models.MezSolver.model import (
     DynamicsCorrectionNetwork,
@@ -34,17 +43,8 @@ from physicsnemo.experimental.models.MezSolver.preprocessing.seams import enable
 from physicsnemo.experimental.models.MezSolver.training import (
     physical_losses as physical_objective,
 )
-from physicsnemo.experimental.models.MezSolver.training import (
-    spatial_objective as objective,
-)
-from physicsnemo.experimental.models.MezSolver.training.data import (
-    PartitionedDisplacementDataset,
-)
 from physicsnemo.experimental.models.MezSolver.training.dynamics_correction import (
     CorrectionTopology,
-)
-from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
-    parser as spatial_parser,
 )
 
 

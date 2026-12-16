@@ -18,8 +18,7 @@
 
 import numpy as np
 import pytest
-
-from physicsnemo.experimental.models.MezSolver.training.frame_sampling import (
+from displacement.frame_sampling import (
     focus_frame_mask,
     sample_future_frames,
 )

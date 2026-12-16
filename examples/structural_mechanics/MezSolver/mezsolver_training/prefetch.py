@@ -22,7 +22,11 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .physical_losses import PhysicalEdges, ReferenceEdgeCache, bind_physical_edges
+from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
+    PhysicalEdges,
+    ReferenceEdgeCache,
+    bind_physical_edges,
+)
 
 
 class Stage1GraphDraw(NamedTuple):

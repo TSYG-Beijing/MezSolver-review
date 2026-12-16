@@ -14,4 +14,4 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Shared mesh data, objectives and checkpoint utilities for MezSolver training."""
+"""Mesh objectives, trajectory prediction, and optional model backends."""

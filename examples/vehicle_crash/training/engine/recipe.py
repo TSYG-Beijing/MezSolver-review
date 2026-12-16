@@ -23,15 +23,18 @@ import json
 import shutil
 from pathlib import Path
 
-from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha256
-from physicsnemo.experimental.models.MezSolver.training.config import (
+import mezsolver_training
+from mezsolver_training.config import (
     load_yaml,
     parse_args,
 )
 
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha256
+
 from .execution import configured_world, geometry_world, runtime_settings
 
 RECIPE_ROOT = Path(__file__).resolve().parents[1]
+SHARED = Path(mezsolver_training.__path__[0])
 MODEL_SOURCE_GLOB = "**/*.py"
 FIXED_SEED = 20261214
 ROUTES = {"fullA": "parent16", "fullB": "part16", "fullC": "oblique16"}
@@ -90,6 +93,14 @@ def branch_config(name, path=None):
     return cfg
 
 
+def validate_panel_count(groups, *, root=RECIPE_ROOT):
+    """Check sampling without replacement against the configured decoder groups."""
+    names = json.loads((root / "config/part_groups.json").read_bytes())
+    count = len(set(names.values()))
+    if type(groups) is not int or not 1 <= groups <= count:
+        raise ValueError(f"stage_2.training.groups must be an integer in [1, {count}]")
+
+
 def check_configs(root=RECIPE_ROOT, *, world=None):
     """Validate three stage files and retain component names in runtime records."""
     from .config import parser
@@ -129,6 +140,7 @@ def check_configs(root=RECIPE_ROOT, *, world=None):
         "temporal.training",
         "seed steps warmup lr groups log evaluate smoke bf16 weight_decay grad_clip",
     )
+    validate_panel_count(temporal["training"]["groups"], root=root)
     _keys(
         temporal["model"],
         "temporal.model",
@@ -205,6 +217,14 @@ def model_source_hashes(package=None):
     return _hashes(package or _installed_package(), MODEL_SOURCE_GLOB)
 
 
+def shared_source_hashes():
+    """Use the actual example modules in both checkouts and standalone runs."""
+    return {
+        f"mezsolver_training/{name}": digest
+        for name, digest in _hashes(SHARED, "*.py").items()
+    }
+
+
 def archive_runtime(root=RECIPE_ROOT):
     """Copy imported Python sources for auditing without changing any imports."""
     configs = check_configs(root)
@@ -224,6 +244,7 @@ def archive_runtime(root=RECIPE_ROOT):
         "yaml_sha256": _hashes(root / "config", "*.yaml"),
         "model_source_glob": MODEL_SOURCE_GLOB,
         "model_sha256": sources,
+        "example_sha256": shared_source_hashes(),
     }
     with (runtime / "recipe.json").open("x", encoding="utf-8") as file:
         json.dump(record, file, indent=2, sort_keys=True, allow_nan=False)
@@ -232,11 +253,17 @@ def archive_runtime(root=RECIPE_ROOT):
 
 
 def verify_runtime(root=RECIPE_ROOT, *, training=False):
-    """Reject changes to YAML or the imported model before using a run or release."""
+    """Check configs, shared example modules and the model before reuse."""
     runtime = root / "runtime"
     record = json.loads((runtime / "recipe.json").read_text(encoding="utf-8"))
     if record["yaml_sha256"] != _hashes(root / "config", "*.yaml"):
         raise ValueError("Recipe YAML changed since the start of training")
+    # Older recipes included these helpers in the installed model digest.
+    if (
+        "example_sha256" in record
+        and record["example_sha256"] != shared_source_hashes()
+    ):
+        raise ValueError("Shared example code changed since the start of training")
     # Inference is portable. Training resumes must retain the original layout.
     world = record.get("num_gpus", record["configs"]["geometry"]["objective"]["world"])
     if training and world != configured_world():

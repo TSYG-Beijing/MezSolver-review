@@ -22,7 +22,7 @@ from pathlib import Path
 
 import torch
 from engine.field_cache import training_splits
-from engine.recipe import check_seed, verify_runtime
+from engine.recipe import check_seed, shared_source_hashes, verify_runtime
 
 from .recipe_paths import (
     assets,
@@ -123,7 +123,8 @@ def audit():
             route=2718,
             sampling=127,
         ),
-        source={str(p.relative_to(project)): digest(p) for p in files},
+        source={p.relative_to(project).as_posix(): digest(p) for p in files}
+        | shared_source_hashes(),
     )
     target = runs / "provenance.json"
     if target.is_file():

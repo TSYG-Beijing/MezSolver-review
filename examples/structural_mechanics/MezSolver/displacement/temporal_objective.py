@@ -18,9 +18,12 @@
 
 import numpy as np
 import torch
+from mezsolver_training.spatial_objective import (
+    masked_latent_mse,
+    precision_context,
+)
 
-from physicsnemo.experimental.models.MezSolver.training.data import tensor_batch
-from physicsnemo.experimental.models.MezSolver.training.frame_sampling import (
+from displacement.frame_sampling import (
     focus_frame_mask,
     sample_future_frames,
 )
@@ -31,12 +34,9 @@ from physicsnemo.experimental.models.MezSolver.training.losses import (
 from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
     PhysicalObjective,
 )
-from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
-    masked_latent_mse,
-    precision_context,
-)
 from physicsnemo.experimental.models.MezSolver.training.trajectory import (
     predict_trajectory,
+    tensor_batch,
 )
 
 DEFAULT_LATENT_VAR_FLOOR = 0.02

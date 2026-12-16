@@ -36,9 +36,13 @@ PhysicsNeMo and the other inference dependencies. The bundled example uses
 the initial state at **46.7 km/h**. It runs on CPU without the training data.
 
 ```text
-python examples/vehicle_crash/inference/verify_release.py --bundle MezSolver_carcrash_test --model MezSolver_carcrash_test/model --benchmark MezSolver_carcrash_test/benchmark
-python examples/vehicle_crash/inference/inference.py --bundle MezSolver_carcrash_test --device cpu --check
-python examples/vehicle_crash/inference/inference.py --bundle MezSolver_carcrash_test --device cpu --threads 4 --out prediction.npz
+python examples/vehicle_crash/inference/verify_release.py \
+    --bundle MezSolver_carcrash_test --model MezSolver_carcrash_test/model \
+    --benchmark MezSolver_carcrash_test/benchmark
+python examples/vehicle_crash/inference/inference.py \
+    --bundle MezSolver_carcrash_test --device cpu --check
+python examples/vehicle_crash/inference/inference.py \
+    --bundle MezSolver_carcrash_test --device cpu --threads 4 --out prediction.npz
 ```
 
 1. [Verify the release](inference/verify_release.py) checks 103 package files,
@@ -65,7 +69,9 @@ A conflicting installed revision raises an error. The loader reports the
 spatial and temporal class paths.
 
 ```text
-python examples/vehicle_crash/inference/verify_release.py --bundle MezSolver_carcrash_test --compare-source physicsnemo/experimental/models/MezSolver
+python examples/vehicle_crash/inference/verify_release.py \
+    --bundle MezSolver_carcrash_test \
+    --compare-source physicsnemo/experimental/models/MezSolver
 python examples/vehicle_crash/inference/verify_release.py --prediction prediction.npz
 ```
 
@@ -151,7 +157,8 @@ to a fresh training command. Keep both files together. The downloader refuses
 to overwrite an existing file with an unexpected digest.
 
 The shared [patch sampler](../../physicsnemo/experimental/models/MezSolver/preprocessing/graph.py)
-builds mini-batches from the partition. The [joint decoder](training/joint/joint_topology.py) and
+builds mini-batches from the partition.
+The [joint decoder](training/joint/joint_topology.py) and
 [geometry corrector](training/geometry/model_geo.py) use the reference
 graph. It contains 1,488,757 nodes, 3,195,891 edges, 2,382,754 adjacent face
 pairs, shared-node constraints, neighborhood weights and static features.
@@ -182,8 +189,10 @@ The public partition includes only shell triangles. Use the
 Otherwise, choose one command and a new output directory.
 
 ```text
-python examples/vehicle_crash/preprocessing/build_topology.py --surface /path/to/mesh.npz --output rebuilt
-python examples/vehicle_crash/preprocessing/build_topology.py --faces /path/to/faces12.npz --output cached
+python examples/vehicle_crash/preprocessing/build_topology.py \
+    --surface /path/to/mesh.npz --output rebuilt
+python examples/vehicle_crash/preprocessing/build_topology.py \
+    --faces /path/to/faces12.npz --output cached
 ```
 
 With `--surface`, the builder verifies node order, removes redundant skins
@@ -228,7 +237,8 @@ Start the launcher once. It initializes the model randomly and runs all
 three stages in sequence. The `train` subcommand is optional.
 
 ```text
-python examples/vehicle_crash/training/run_all.py --num-gpus 2 --output-dir /absolute/runs/vehicle --work-dir /absolute/scratch/vehicle
+python examples/vehicle_crash/training/run_all.py --num-gpus 2 \
+    --output-dir /absolute/runs/vehicle --work-dir /absolute/scratch/vehicle
 ```
 
 ### Run individual stages
@@ -244,7 +254,8 @@ in the output directory to find checkpoints in the original work directory.
 | Residual branches, joint fine-tuning and geometry correction | [train_stage_3.py](training/train_stage_3.py) | [stage_3.yaml](training/config/stage_3.yaml) |
 
 ```text
-python examples/vehicle_crash/training/train_stage_1.py --num-gpus 2 --output-dir /absolute/runs/staged --work-dir /absolute/scratch/staged
+python examples/vehicle_crash/training/train_stage_1.py --num-gpus 2 \
+    --output-dir /absolute/runs/staged --work-dir /absolute/scratch/staged
 python examples/vehicle_crash/training/train_stage_2.py --output-dir /absolute/runs/staged
 python examples/vehicle_crash/training/train_stage_3.py --output-dir /absolute/runs/staged
 ```

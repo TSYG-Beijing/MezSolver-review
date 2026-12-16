@@ -20,6 +20,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from physicsnemo.metrics.general.mse import mse
+
 
 class NoValidTarget(ValueError):
     """Signal a sampled graph or frame with no supervised displacement components."""
@@ -57,38 +59,29 @@ def balanced_channel_means(penalty, weights, batch, present, group_floor_fractio
     return torch.lerp(base, protected, group_floor_fraction)
 
 
-def displacement_mses(
-    prediction,
-    batch,
-    region_power=0.0,
-    material_power=0.0,
-    channel_weights=None,
-    *,
-    group_floor_fraction=0.0,
-):
-    """Return weighted and ordinary MSE over present channels.
-
-    Each supervised core node in region r has weight n_r**(-region_power)
-    times the physical node material factor raised to material_power. Older
-    meshes use a single factor per core. Counts are computed separately
-    for each frame and channel after the label mask. At region_power=1 every
-    sampled, nonempty region has the same total weight before the material
-    factor is applied. Halo and unsupervised nodes make no contribution.
-    """
+def _node_errors(prediction, batch):
+    """Return masked residuals and the per-channel MSE used by both losses."""
     valid = batch["valid"]
-    residual = torch.where(valid, prediction.float() - batch["target"].float(), 0.0)
-    squared = residual.square()
-    count = valid.sum(0)
-    present = count > 0
+    present = valid.any(dim=0)
     if not bool(present.any()):
         raise NoValidTarget("Selected training target has no valid displacement labels")
-    ordinary = (squared.sum(0) / count.clamp_min(1))[present].mean()
-    if (
-        not (region_power or material_power or group_floor_fraction)
-        and channel_weights is None
-    ):
-        return ordinary, ordinary
+    # Zero weights alone cannot remove a NaN label from the loss or its gradient.
+    residual = torch.where(valid, prediction.float() - batch["target"].float(), 0.0)
+    channel_mse = mse(residual, residual.new_zeros(()), dim=0, weights=valid, eps=1.0)
+    return residual, present, channel_mse[present].mean()
 
+
+def _weighted_node_mean(
+    penalty,
+    batch,
+    present,
+    region_power,
+    material_power,
+    channel_weights,
+    group_floor_fraction,
+):
+    """Apply the same region, material, part and component weights to either penalty."""
+    valid = batch["valid"]
     weights = valid.float()
     if region_power:
         region = batch["decode_patch"]
@@ -109,13 +102,49 @@ def displacement_mses(
         weights = weights * material_factor.pow(material_power).unsqueeze(-1)
 
     channel_mse = balanced_channel_means(
-        squared, weights, batch, present, group_floor_fraction
+        penalty, weights, batch, present, group_floor_fraction
     )
     if channel_weights is None:
         weighted = channel_mse.mean()
     else:
         factors = channel_mse.new_tensor(channel_weights)[present]
         weighted = (channel_mse * factors).sum() / factors.sum()
+    return weighted
+
+
+def displacement_mses(
+    prediction,
+    batch,
+    region_power=0.0,
+    material_power=0.0,
+    channel_weights=None,
+    *,
+    group_floor_fraction=0.0,
+):
+    """Return weighted and ordinary MSE over present channels.
+
+    Each supervised core node in region r has weight n_r**(-region_power)
+    times the physical node material factor raised to material_power. Older
+    meshes use a single factor per core. Counts are computed separately
+    for each frame and channel after the label mask. At region_power=1 every
+    sampled, nonempty region has the same total weight before the material
+    factor is applied. Halo and unsupervised nodes make no contribution.
+    """
+    residual, present, ordinary = _node_errors(prediction, batch)
+    if (
+        not (region_power or material_power or group_floor_fraction)
+        and channel_weights is None
+    ):
+        return ordinary, ordinary
+    weighted = _weighted_node_mean(
+        residual.square(),
+        batch,
+        present,
+        region_power,
+        material_power,
+        channel_weights,
+        group_floor_fraction,
+    )
     return weighted, ordinary
 
 
@@ -140,14 +169,14 @@ def circular_assembly_edge_displacement_mses(prediction, batch):
     a, b = edges
     valid = active.bool()[:, None] & batch["valid"][a] & batch["valid"][b]
     residual = prediction.float() - batch["target"].float()
-    delta = torch.where(valid, residual[b] - residual[a], 0.0)
-    squared = delta.square()
+    delta = residual[b] - residual[a]
     result = []
     for group in (~interface.bool(), interface.bool()):
         keep = valid & group[:, None]
-        count = keep.sum(0)
-        by_component = torch.where(keep, squared, 0.0).sum(0) / count.clamp_min(1)
-        result.append(by_component.sum() / (count > 0).sum().clamp_min(1))
+        present = keep.any(dim=0)
+        masked = torch.where(keep, delta, 0.0)
+        by_component = mse(masked, masked.new_zeros(()), dim=0, weights=keep, eps=1.0)
+        result.append(by_component.sum() / present.sum().clamp_min(1))
     return tuple(result)
 
 
@@ -203,15 +232,7 @@ class HybridNodeLoss:
         *,
         group_floor_fraction=0.0,
     ):
-        valid = batch["valid"]
-        residual = torch.where(valid, prediction.float() - batch["target"].float(), 0.0)
-        count = valid.sum(0)
-        present = count > 0
-        if not bool(present.any()):
-            raise NoValidTarget(
-                "Selected training target has no valid displacement labels"
-            )
-        ordinary = (residual.square().sum(0) / count.clamp_min(1))[present].mean()
+        residual, present, ordinary = _node_errors(prediction, batch)
         if prediction.device not in self._device_ratios:
             self._device_ratios[prediction.device] = self._ratio.to(prediction.device)
         rms_u23 = residual[:, 1:] * self._device_ratios[prediction.device]
@@ -220,24 +241,13 @@ class HybridNodeLoss:
         )
         penalty = torch.cat((residual[:, :1].square(), smooth_u23), dim=1)
 
-        weights = valid.float()
-        if region_power:
-            region = batch["decode_patch"]
-            counts = weights.new_zeros((len(batch["patch_features"]), valid.shape[1]))
-            counts.index_add_(0, region, weights)
-            weights = weights * counts[region].clamp_min(1).pow(-region_power)
-        if material_power:
-            if "decode_material_weight" in batch:
-                material = batch["decode_material_weight"]
-            elif "patch_material_weight" in batch:
-                material = batch["patch_material_weight"][batch["decode_patch"]]
-            else:
-                raise ValueError("Material weighting requires node or region factors")
-            weights = weights * material.float().pow(material_power).unsqueeze(-1)
-        channel_loss = balanced_channel_means(
-            penalty, weights, batch, present, group_floor_fraction
+        weighted = _weighted_node_mean(
+            penalty,
+            batch,
+            present,
+            region_power,
+            material_power,
+            channel_weights,
+            group_floor_fraction,
         )
-        if channel_weights is None:
-            return channel_loss.mean(), ordinary
-        factors = channel_loss.new_tensor(channel_weights)[present]
-        return (channel_loss * factors).sum() / factors.sum(), ordinary
+        return weighted, ordinary

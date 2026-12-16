@@ -178,6 +178,23 @@ class TrainEntryTest(unittest.TestCase):
                 with self.assertRaises(FileNotFoundError):
                     job.collect(root, "artifacts", "*.json", "completion.json")
 
+    def test_stage_preview_respects_recorded_worker_count(self):
+        """Never preview a different topology from the one a restart will use."""
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            redirect_stdout(StringIO()) as output,
+        ):
+            root = Path(tmp)
+            (root / "logs").mkdir()
+            record = {"num_gpus": 2, "work": tmp, "partition": tmp, "training": {}}
+            (root / "logs/launcher.json").write_text(json.dumps(record))
+            flags = ["--dry-run", "--output-dir", tmp]
+            with patch.dict(os.environ, NUM_GPUS="8"):
+                train.main(flags, stage=2)
+            self.assertIn("--nproc-per-node=2", output.getvalue())
+            with self.assertRaisesRegex(ValueError, "NUM_GPUS=2"):
+                train.main([*flags, "--num-gpus", "8"], stage=3)
+
     def test_individual_stages(self):
         """Standalone stage commands run exactly the corresponding portion of run_all."""
         with (
@@ -307,6 +324,7 @@ class TrainEntryTest(unittest.TestCase):
             files = json.loads((run / "logs/launcher.json").read_bytes())["files"]
             for package in (
                 "engine",
+                "mezsolver_training",
                 "joint",
                 "residual",
                 "geometry",
@@ -317,6 +335,11 @@ class TrainEntryTest(unittest.TestCase):
                 {f"config/stage_{n}.yaml" for n in (1, 2, 3)},
             )
             self.assertIn("config/part_groups.json", files)
+            self.assertIn("mezsolver_training/spatial_objective.py", files)
+            self.assertEqual(
+                (run / "mezsolver_training/data.py").read_bytes(),
+                (train.SHARED / "data.py").read_bytes(),
+            )
             self.assertEqual(
                 {p for p in files if "/" not in p},
                 {
@@ -398,19 +421,107 @@ class TrainEntryTest(unittest.TestCase):
             p.keep_interrupted("geometry", path)
             self.assertTrue(path.is_dir())
 
+    def test_fusion_recovery(self):
+        """Retry partial copies without replacing a committed selection."""
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "best.pt"
+            source.write_bytes(b"complete")
+            folder = Path(tmp) / "fusion"
+            folder.mkdir()
+            target = folder / "backbone.pt"
+            files = {target.name: (source, pipeline.sha256(source))}
+
+            def interrupt(_, pending):
+                pending.write_bytes(b"partial")
+                raise OSError("interrupted copy")
+
+            with (
+                patch.object(shutil, "copyfile", side_effect=interrupt),
+                self.assertRaisesRegex(OSError, "interrupted copy"),
+            ):
+                pipeline.stage_fusion_files(folder, files)
+            self.assertEqual(list(folder.iterdir()), [])
+
+            target.write_bytes(b"legacy partial copy")
+            source.write_bytes(b"changed")
+            with self.assertRaisesRegex(OSError, "checksum"):
+                pipeline.stage_fusion_files(folder, files)
+            self.assertEqual(target.read_bytes(), b"legacy partial copy")
+            source.write_bytes(b"complete")
+            pipeline.stage_fusion_files(folder, files)
+            self.assertEqual(target.read_bytes(), source.read_bytes())
+            (folder / "model.json").write_bytes(b"{}")
+            target.write_bytes(b"damaged")
+            with self.assertRaisesRegex(OSError, "checksum"):
+                pipeline.stage_fusion_files(folder, files)
+            self.assertEqual(target.read_bytes(), b"damaged")
+
     def test_release_integrity(self):
-        """A recorded success cannot hide a modified release."""
+        """Validate both the manifest and its binding to the replayed model."""
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             root = base / "release"
             (base / "logs").mkdir()
             root.mkdir()
-            f = root / "verification.json"
-            f.write_bytes(b"{}")
-            (root / "SHA256SUMS").write_text(
-                pipeline.sha256(f) + "  verification.json\n"
-            )
+            paths = [
+                "backbone.pt",
+                "reference_slots.npz",
+                "topology/graph.npz",
+                "topology/graph.json",
+                "fusion.json",
+                "branch.pt",
+                "source/train.py",
+                "geometry.pt",
+                "selected_validation.json",
+            ]
+            for name in paths:
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_text(name)
+            model = {
+                "test_used": False,
+                "parent_sha": pipeline.sha256(root / "backbone.pt"),
+                "slots_sha": pipeline.sha256(root / "reference_slots.npz"),
+                "graph_sha": pipeline.sha256(root / "topology/graph.npz"),
+                "fusion_sha": pipeline.sha256(root / "fusion.json"),
+                "weights": {"branch": pipeline.sha256(root / "branch.pt")},
+                "source": {"train.py": pipeline.sha256(root / "source/train.py")},
+                "corrector": {"sha256": pipeline.sha256(root / "geometry.pt")},
+            }
+            (root / "model.json").write_text(json.dumps(model))
+            paths += ["model.json", "verification.json"]
+            release = {
+                "test_used": False,
+                "release_sha": pipeline.sha256(root / "model.json"),
+            }
+            audit = {"verified": True, **release}
+            result = {"validated": True, "primary_files": len(paths), **release}
+            (base / "result.json").write_text(json.dumps(result))
+            (root / "verification.json").write_text(json.dumps(audit))
+            manifest = root / "SHA256SUMS"
+
+            def checksums(names):
+                return "".join(f"{pipeline.sha256(root / n)}  {n}\n" for n in names)
+
+            manifest.write_text(checksums(paths))
             pipeline.verify_release(root)
-            f.write_bytes(b"corrupt")
+            for names in ([], paths[1:], [paths[1], *paths[1:]]):
+                manifest.write_text(checksums(names))
+                with self.subTest(names=names), self.assertRaises(ValueError):
+                    pipeline.verify_release(root)
+
+            manifest.write_text(checksums(paths))
+            (root / "branch.pt").write_bytes(b"corrupt")
             with self.assertRaisesRegex(ValueError, "checksum"):
                 pipeline.verify_release(root)
+            manifest.write_text(checksums(paths))
+            with self.assertRaisesRegex(ValueError, "model record"):
+                pipeline.verify_release(root)
+            (root / "branch.pt").write_text("branch.pt")
+            for change in ({"verified": False}, {"release_sha": "different"}):
+                (root / "verification.json").write_text(json.dumps(audit | change))
+                manifest.write_text(checksums(paths))
+                with (
+                    self.subTest(change=change),
+                    self.assertRaisesRegex(ValueError, "validated model"),
+                ):
+                    pipeline.verify_release(root)

@@ -17,8 +17,7 @@
 """Distributed spatial training with padding for uneven vehicle batches."""
 
 import torch
-
-from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+from mezsolver_training.spatial_objective import (
     sampled_training_loss,
 )
 

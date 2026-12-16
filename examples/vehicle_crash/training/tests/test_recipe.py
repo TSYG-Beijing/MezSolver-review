@@ -206,6 +206,21 @@ class RecipeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "residual.fullB"):
             recipe.branch_config("fullB", self.root / "config/stage_3.yaml")
 
+    def test_temporal_groups_cannot_exceed_route_count(self):
+        """Fail before Stage 1 if sampling would request too many distinct groups."""
+        path = self.root / "config" / "stage_2.yaml"
+        cfg = OmegaConf.load(path)
+        route_count = len(
+            set(json.loads((path.parent / "part_groups.json").read_bytes()).values())
+        )
+        cfg.training.groups = route_count
+        OmegaConf.save(cfg, path)
+        recipe.check_configs(self.root)
+        cfg.training.groups += 1
+        OmegaConf.save(cfg, path)
+        with self.assertRaisesRegex(ValueError, "stage_2.training.groups"):
+            recipe.check_configs(self.root)
+
     def test_fixed_seeds(self):
         """Check fixed seeds."""
         self.edit("stage_1", "seed: 20261214", "seed: 1")
@@ -310,6 +325,20 @@ class RecipeTest(unittest.TestCase):
                             recipe.verify_runtime(self.root)
                         file.write_bytes(modules[name])
 
+    def test_shared_example_sources(self):
+        """Check the resolved helpers and reject edits after a run was archived."""
+        sources = recipe.shared_source_hashes()
+        self.assertIn("mezsolver_training/spatial_objective.py", sources)
+        self.assertIn("mezsolver_training/data.py", sources)
+        copy = self.root / "mezsolver_training"
+        shutil.copytree(recipe.SHARED, copy)
+        with patch.object(recipe, "SHARED", copy):
+            self.assertEqual(sources, recipe.shared_source_hashes())
+            recipe.archive_runtime(self.root)
+            (copy / "data.py").write_bytes(b"# altered\n")
+            with self.assertRaisesRegex(ValueError, "Shared example code"):
+                recipe.verify_runtime(self.root)
+
     def test_legacy_model_source_scope(self):
         """Archives predating shared training modules recorded top-level files only."""
         installed = self.root / "installed"
@@ -328,6 +357,7 @@ class RecipeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unknown model source layout"):
                 recipe.verify_runtime(self.root)
             del record["model_source_glob"]
+            del record["example_sha256"]
             path.write_text(json.dumps(record), encoding="utf-8")
             recipe.verify_runtime(self.root)
             (installed / "model.py").write_bytes(b"# modified\n")

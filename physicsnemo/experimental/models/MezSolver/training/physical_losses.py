@@ -22,6 +22,8 @@ from typing import NamedTuple
 import numpy as np
 import torch
 
+from physicsnemo.metrics.general.mse import mse
+
 from ..preprocessing.graph import csr_positions
 
 # A principal direction with <1% of the strongest singular value of the
@@ -174,7 +176,9 @@ def bind_physical_edges(data, graph, device, *, deformation=True, reference_cach
 
 def _masked_mse(values, valid):
     """Average over valid entries, returning a differentiable zero for an empty mask."""
-    return torch.where(valid, values, 0.0).square().sum() / valid.sum().clamp_min(1)
+    # Mask first because a zero weight alone cannot suppress NaN targets.
+    residual = torch.where(valid, values, 0.0)
+    return mse(residual, residual.new_zeros(()), weights=valid, eps=1.0)
 
 
 def _deformation_gradient_mse(edges, error, complete):

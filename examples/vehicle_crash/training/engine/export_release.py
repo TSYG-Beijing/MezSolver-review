@@ -24,6 +24,8 @@ import sys
 from geometry.train_geo import score
 from residual.recipe_paths import digest, project, read_json, runs, save_json, work
 
+from engine.recipe import SHARED
+
 
 def choose():
     """Stage the validation-selected ensemble and optional geometry head."""
@@ -139,7 +141,14 @@ def commit():
     model = read_json(src / "model.json")
     save_json(src / "verification.json", audit)
     codefiles = list(project.glob("*.py"))
-    for path in ("residual", "engine", "geometry", "joint", "runtime", "config"):
+    for path in (
+        "residual",
+        "engine",
+        "geometry",
+        "joint",
+        "runtime",
+        "config",
+    ):
         codefiles += [
             p
             for p in (project / path).rglob("*")
@@ -150,6 +159,10 @@ def commit():
         target = src / "source" / p.relative_to(project)
         target.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(p, target)
+    shared = src / "source/mezsolver_training"
+    shared.mkdir(exist_ok=True)
+    for path in sorted(SHARED.glob("*.py")):
+        shutil.copyfile(path, shared / path.name)
     for k, h in model["source"].items():
         if digest(src / "source" / k) != h:
             raise ValueError(

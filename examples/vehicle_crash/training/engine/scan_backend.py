@@ -21,8 +21,7 @@ import os
 from datetime import timedelta
 
 import torch
-
-from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
+from mezsolver_training.scan_check import (
     check_mamba_cuda,
 )
 

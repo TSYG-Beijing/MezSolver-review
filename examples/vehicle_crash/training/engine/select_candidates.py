@@ -17,7 +17,6 @@
 """MezSolver_carcrash_test fusion scoring, validation-only selection and exact geometry-cache inputs."""
 
 import math
-import shutil
 import sys
 
 import numpy as np
@@ -42,7 +41,8 @@ from residual.recipe_paths import (
 )
 from residual.residual_data import cache, cases, expected, read, speeds
 
-from engine.recipe import verify_runtime
+from engine.pipeline import stage_fusion_files
+from engine.recipe import shared_source_hashes, verify_runtime
 
 LIMIT = 4.237474543362439 * 1.002
 fusion = work / "fusion"
@@ -71,7 +71,7 @@ def source_files():
     files.extend((project / "runtime").rglob("*.py"))
     return {
         path.relative_to(project).as_posix(): digest(path) for path in sorted(files)
-    }
+    } | shared_source_hashes()
 
 
 def variants(joint):
@@ -290,12 +290,7 @@ def select(joint):
             raise FileExistsError(
                 "The fusion directory already contains another selection"
             )
-    fusion.mkdir(exist_ok=True)
-    for name, (p, sha) in files.items():
-        if not (fusion / name).exists():
-            shutil.copyfile(p, fusion / name)
-        if digest(fusion / name) != sha:
-            raise OSError(f"Fusion artifact checksum mismatch for {name}")
+    stage_fusion_files(fusion, files)
     save_json(fusion / "model.json", lock)
 
 

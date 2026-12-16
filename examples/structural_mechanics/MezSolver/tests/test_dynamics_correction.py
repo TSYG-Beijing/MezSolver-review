@@ -22,12 +22,12 @@ import numpy as np
 import pytest
 import torch
 from generate_data import generate
+from mezsolver_training.data import (
+    PartitionedDisplacementDataset,
+)
 
 from physicsnemo.experimental.models.MezSolver.model import (
     DynamicsCorrectionNetwork,
-)
-from physicsnemo.experimental.models.MezSolver.training.data import (
-    PartitionedDisplacementDataset,
 )
 from physicsnemo.experimental.models.MezSolver.training.dynamics_correction import (
     CorrectionTopology,

@@ -26,12 +26,11 @@ import torch
 from engine.config import parser
 from engine.execution import accumulation_plan
 from engine.objective import Stage1Objective
-from train_stage_1 import accumulate_graphs, mean_metrics
-
-from physicsnemo.experimental.models.MezSolver.training.config import parse_args
-from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+from mezsolver_training.config import parse_args
+from mezsolver_training.spatial_objective import (
     masked_latent_mse,
 )
+from train_stage_1 import accumulate_graphs, mean_metrics
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,6 +48,7 @@ class GraphObjective(torch.nn.Module):
 
     @contextmanager
     def no_sync(self):
+        """Simulate a DDP step that skips gradient synchronization."""
         self.sync = False
         try:
             yield

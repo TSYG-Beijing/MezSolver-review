@@ -28,8 +28,7 @@ from engine.execution import (
     storage_device,
     use_bf16,
 )
-
-from physicsnemo.experimental.models.MezSolver.training.config import load_yaml
+from mezsolver_training.config import load_yaml
 
 from .model_geo import GRAPH_SHA, MESH_SHA, ROOT, VERSION, N, digest
 

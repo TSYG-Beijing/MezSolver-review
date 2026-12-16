@@ -16,6 +16,8 @@
 
 """Exercise scan selection without requiring a CUDA driver in the CPU suite."""
 
+from unittest.mock import Mock
+
 import pytest
 import torch
 from displacement.temporal_config import resolve_scan_backend
@@ -30,7 +32,9 @@ def test_parallel_backend_needs_no_mamba(monkeypatch):
         """Fail if the portable implementation tries to load the extension."""
         pytest.fail("Portable scan queried the optional CUDA extension")
 
-    monkeypatch.setattr(scan_backend, "version", unexpected_probe)
+    monkeypatch.setattr(
+        scan_backend.version_check, "get_installed_version", unexpected_probe
+    )
     block = scan_backend.SelectiveStateSpaceBlock(8, state_dim=4)
     assert scan_backend.configure_scan_backend(block) is block
     sequence = torch.randn(2, 3, 8, requires_grad=True)
@@ -38,13 +42,36 @@ def test_parallel_backend_needs_no_mamba(monkeypatch):
     assert sequence.grad.isfinite().all()
 
 
-@pytest.mark.parametrize("installed", ["2.2.6", "3.0.0"])
+@pytest.mark.parametrize("installed", [None, "2.2.6", "3.0.0"])
 def test_fused_backend_checks_supported_version(monkeypatch, installed):
     """Reject incompatible releases before importing the CUDA kernel."""
-    monkeypatch.setattr(scan_backend, "version", lambda name: installed)
+    monkeypatch.setattr(
+        scan_backend.version_check, "get_installed_version", lambda name: installed
+    )
     block = scan_backend.SelectiveStateSpaceBlock(8, state_dim=4, scan_backend="mamba")
     with pytest.raises(ImportError, match="requirements-mamba.txt"):
         scan_backend.configure_scan_backend(block)
+
+
+def test_bind_minimum_fused_backend(monkeypatch):
+    """Check the minimum supported release and arguments passed to the extension."""
+    module = Mock()
+    load = Mock(return_value=module)
+    monkeypatch.setattr(
+        scan_backend.version_check, "get_installed_version", lambda name: "2.2.6.post3"
+    )
+    monkeypatch.setattr(scan_backend, "import_module", load)
+    block = scan_backend.SelectiveStateSpaceBlock(8, state_dim=4, scan_backend="mamba")
+    bind = Mock()
+    monkeypatch.setattr(block, "bind_scan_kernel", bind)
+    scan_backend.configure_scan_backend(block)
+    load.assert_called_once_with("mamba_ssm.ops.selective_scan_interface")
+    kernel = bind.call_args.args[0]
+    tensors = [torch.ones(1) for _ in range(6)]
+    kernel(*tensors)
+    module.selective_scan_fn.assert_called_once_with(
+        *tensors[:5], D=tensors[5], delta_softplus=False
+    )
 
 
 @pytest.mark.parametrize(

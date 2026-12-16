@@ -24,6 +24,9 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from mezsolver_training.data import (
+    PartitionedDisplacementDataset as DisplacementDataset,
+)
 
 from physicsnemo.experimental.models.MezSolver.model import (
     LARGE_CORE,
@@ -38,9 +41,6 @@ from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
     file_sha256 as file_hash,
 )
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import resolve_path
-from physicsnemo.experimental.models.MezSolver.training.data import (
-    PartitionedDisplacementDataset as DisplacementDataset,
-)
 
 from .enhanced_step import EnhancedOneStepPredictor, restore_step
 from .part_sampling import PartGroupSampler

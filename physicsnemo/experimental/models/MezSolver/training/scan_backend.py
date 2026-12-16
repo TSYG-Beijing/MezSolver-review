@@ -14,13 +14,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Bind the optional Mamba kernel and check a selective scan on the current GPU."""
+"""Bind the optional CUDA kernel to a model that requests a fused scan."""
 
-import argparse
-from importlib.metadata import PackageNotFoundError, version
+from importlib import import_module
 
 import torch
-from packaging.version import Version
+
+from physicsnemo.core import version_check
 
 from ..model import SelectiveStateSpaceBlock
 
@@ -39,15 +39,16 @@ def configure_scan_backend(model: torch.nn.Module) -> torch.nn.Module:
         "on Linux. Install the example's requirements-mamba.txt after installing "
         "the matching CUDA/PyTorch toolchain."
     )
+    if not version_check.check_version_spec(
+        "mamba-ssm", "2.2.6.post3"
+    ) or version_check.check_version_spec("mamba-ssm", "3"):
+        installed = version_check.get_installed_version("mamba-ssm")
+        raise ImportError(f"{message} Found {installed}." if installed else message)
     try:
-        installed = Version(version("mamba-ssm"))
-    except PackageNotFoundError as exc:
-        raise ImportError(message) from exc
-    if not Version("2.2.6.post3") <= installed < Version("3"):
-        raise ImportError(f"{message} Found {installed}.")
-    try:
-        from mamba_ssm.ops.selective_scan_interface import selective_scan_fn
-    except (ImportError, OSError) as exc:
+        selective_scan_fn = import_module(
+            "mamba_ssm.ops.selective_scan_interface"
+        ).selective_scan_fn
+    except (AttributeError, ImportError, OSError) as exc:
         raise ImportError(message) from exc
 
     def kernel(u, delta, a, b, c, skip):
@@ -57,50 +58,3 @@ def configure_scan_backend(model: torch.nn.Module) -> torch.nn.Module:
     for block in fused:
         block.bind_scan_kernel(kernel)
     return model
-
-
-def check_mamba_cuda(
-    width: int, state_dim: int, frames: int, *, bf16: bool = True
-) -> None:
-    """Check Mamba outputs and gradients with BF16 autocast or FP32 on the current GPU."""
-    if width < 1 or not 1 <= state_dim <= 256 or frames < 2:
-        raise ValueError(
-            "Expected positive width, state dimension in [1,256], and at least two frames."
-        )
-    if not torch.cuda.is_available():
-        raise RuntimeError(
-            "The Mamba scan check requires CUDA-enabled PyTorch and a visible GPU."
-        )
-    device = torch.device("cuda", torch.cuda.current_device())
-    block = SelectiveStateSpaceBlock(
-        width, state_dim=state_dim, scan_backend="mamba"
-    ).to(device)
-    configure_scan_backend(block)
-    times = torch.linspace(0, 1, frames, device=device)
-    sequence = torch.randn(2, frames, width, device=device, requires_grad=True)
-    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=bf16):
-        output = block(sequence, times.diff(prepend=times[:1]))
-    gradients = torch.autograd.grad(
-        output.square().mean(), (sequence, *block.parameters())
-    )
-    if not torch.stack([t.isfinite().all() for t in (output, *gradients)]).all():
-        raise RuntimeError(
-            "Mamba selective scan returned nonfinite outputs or gradients."
-        )
-    print(
-        f"Passed Mamba selective-scan forward/backward on {device} "
-        f"{torch.cuda.get_device_name(device)} ({'bf16' if bf16 else 'fp32'}, "
-        f"mamba-ssm {version('mamba-ssm')}, torch {torch.__version__}, CUDA {torch.version.cuda})."
-    )
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=check_mamba_cuda.__doc__)
-    parser.add_argument("--width", type=int, default=16)
-    parser.add_argument("--state-dim", type=int, default=8)
-    parser.add_argument("--frames", type=int, default=9)
-    parser.add_argument("--precision", choices=("bf16", "fp32"), default="bf16")
-    args = parser.parse_args()
-    check_mamba_cuda(
-        args.width, args.state_dim, args.frames, bf16=args.precision == "bf16"
-    )

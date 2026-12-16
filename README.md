@@ -130,6 +130,12 @@ The time histories compare dihedral angle errors on the beam and at the central 
 
 Use a clean environment with Python 3.11–3.14 and a compatible PyTorch build. Run these commands from the review repository root. Use a fresh PhysicsNeMo directory to isolate the experimental package.
 
+Keep both example directories for training. The vehicle launcher copies the
+[shared training helpers](examples/structural_mechanics/MezSolver/mezsolver_training)
+into each run. When upgrading, use a fresh model directory so retired modules
+cannot affect source verification. Resume existing runs with their saved
+scripts and the matching model version.
+
 ```bash
 git clone https://github.com/NVIDIA/physicsnemo.git ../physicsnemo-mezsolver
 git -C ../physicsnemo-mezsolver checkout f894513090064ca1181f074c5e7a4ce454de4a14
@@ -141,8 +147,6 @@ python -m pip install pytest
 python -c "from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder, TemporalPredictor"
 python -c "from physicsnemo.experimental.models.MezSolver.training.trajectory import predict_trajectory"
 ```
-
-For an existing editable installation, copy the entire `MezSolver` directory from this checkout before launching a new run. Use the original source snapshot and matching model environment to resume an older run.
 
 ## Run the checks
 

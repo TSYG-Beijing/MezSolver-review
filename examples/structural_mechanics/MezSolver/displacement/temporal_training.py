@@ -16,34 +16,21 @@
 
 """Train an initial-condition temporal model or fine-tune it with the spatial decoder."""
 
+import hashlib
 import json
 import math
 from collections import defaultdict
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 import torch
 import torch.distributed as dist
-from torch.nn.parallel import DistributedDataParallel
-
-from physicsnemo.experimental.models.MezSolver.model import (
-    PartitionAutoencoder,
-    TemporalPredictor,
-)
-from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
-    file_sha256 as file_hash,
-)
-from physicsnemo.experimental.models.MezSolver.training.data import (
+from mezsolver_training.data import (
     PartitionedDisplacementDataset,
     identity,
 )
-from physicsnemo.experimental.models.MezSolver.training.frame_sampling import (
-    focus_frame_mask,
-)
-from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
-    physical_weights,
-)
-from physicsnemo.experimental.models.MezSolver.training.runtime import (
+from mezsolver_training.runtime import (
     atomic_save,
     gather_objects,
     restore_outputs,
@@ -51,14 +38,29 @@ from physicsnemo.experimental.models.MezSolver.training.runtime import (
     save_history,
     write_json,
 )
-from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
-    configure_scan_backend,
-)
-from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
+from mezsolver_training.spatial_config import (
     epoch_learning_rate,
     read_validation_patches,
 )
-from physicsnemo.experimental.models.MezSolver.training.spatial_objective import VERSION
+from mezsolver_training.spatial_objective import VERSION
+from torch.nn.parallel import DistributedDataParallel
+
+from displacement.frame_sampling import (
+    focus_frame_mask,
+)
+from physicsnemo.experimental.models.MezSolver.model import (
+    PartitionAutoencoder,
+    TemporalPredictor,
+)
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
+    file_sha256 as file_hash,
+)
+from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
+    physical_weights,
+)
+from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
+    configure_scan_backend,
+)
 from physicsnemo.experimental.models.MezSolver.training.trajectory import (
     predict_trajectory,
 )
@@ -162,15 +164,31 @@ def load_models(args, data, device):
     return ae, dynamics, state
 
 
-def load_latent_stats(path, latent_dim, device):
-    """Load supervised-latent variance statistics calculated on training cases.
-
-    Returns ``None`` when no statistics are available, which keeps the legacy
-    unweighted latent loss exactly reproducible.
-    """
-    if path is None:
-        return None
-    payload = torch.load(path, map_location="cpu", weights_only=True)
+def load_latent_stats(
+    path, latent_dim, device, *, train_cases, spatial_checkpoint_sha256
+):
+    """Validate the fit split and spatial encoder, then return variances and file digest."""
+    # Hash the same bytes we load, even if the file is replaced during startup.
+    contents = path.read_bytes()
+    payload = torch.load(BytesIO(contents), map_location="cpu", weights_only=True)
+    if not isinstance(payload, dict):
+        raise TypeError("Expected a latent statistics dictionary")
+    cases = payload.get("train_cases")
+    if (
+        not isinstance(cases, list)
+        or not cases
+        or not all(isinstance(case, str) for case in cases)
+        or len(set(cases)) != len(cases)
+        or not set(cases).issubset(train_cases)
+    ):
+        raise ValueError(
+            "Latent statistics require unique train_cases from the training split"
+        )
+    if (
+        not spatial_checkpoint_sha256
+        or payload.get("spatial_checkpoint_sha256") != spatial_checkpoint_sha256
+    ):
+        raise ValueError("Latent statistics must match the original Stage 1 checkpoint")
     var = payload.get("var")
     if var is None:
         raise ValueError("latent statistics file has no 'var' entry")
@@ -181,7 +199,7 @@ def load_latent_stats(path, latent_dim, device):
         )
     if not torch.isfinite(var).all() or (var < 0).any():
         raise ValueError("latent variance statistics must be finite and nonnegative")
-    return var.to(device)
+    return var.to(device), hashlib.sha256(contents).hexdigest()
 
 
 def prepare_split(args, split, stack, verify):
@@ -253,6 +271,7 @@ def validate_resume(state, config, source, world):
         "val_patch_ids_file",
         "seam_edges",
         "contact_pairs",
+        "latent_stats",
     }
     changed = [
         k for k, v in config.items() if k not in paths and state["config"].get(k) != v
@@ -392,7 +411,6 @@ def run(args, rank, world, device, stack):
     sources = source_manifest()
     signature = identity(sources)
     if args.resume:
-        validate_resume(state, config, signature, world)
         parent = state["parent_checkpoint"]
     else:
         parent = {
@@ -401,6 +419,30 @@ def run(args, rank, world, device, stack):
             "sha256": file_hash(args.initial_checkpoint),
             "source_signature": state.get("source_signature"),
         }
+    latent_var = None
+    if args.latent_var_normalize:
+        # Stage 3 starts from a Stage 2 checkpoint, whose parent identifies
+        # the original encoder. Preserve that identity for Stage 3 resumes.
+        if args.stage == 2:
+            spatial_sha256 = parent["sha256"]
+        elif args.resume:
+            spatial_sha256 = state["config"].get("spatial_checkpoint_sha256")
+        else:
+            spatial_sha256 = state.get("parent_checkpoint", {}).get("sha256")
+        latent_var, digest = load_latent_stats(
+            args.latent_stats,
+            ae.latent_dim,
+            device,
+            train_cases=data.case_ids,
+            spatial_checkpoint_sha256=spatial_sha256,
+        )
+        if len(set(gather_objects(digest, world))) > 1:
+            raise ValueError("Latent statistics differ between ranks")
+        config.update(
+            spatial_checkpoint_sha256=spatial_sha256, latent_stats_sha256=digest
+        )
+    if args.resume:
+        validate_resume(state, config, signature, world)
     if rank == 0:
         if args.resume:
             restore_outputs(out, args.resume, state)
@@ -415,21 +457,16 @@ def run(args, rank, world, device, stack):
     if correction is not None:
         validation.correction_topology = data.correction_topology
     validation.temporal_reference_time = data.temporal_reference_time
-    latent_var = (
-        load_latent_stats(getattr(args, "latent_stats", None), ae.latent_dim, device)
-        if getattr(args, "latent_var_normalize", False)
-        else None
-    )
-    if rank == 0 and getattr(args, "latent_var_normalize", False):
+    if rank == 0 and latent_var is not None:
         write_json(
             out / "latent_stats.json",
             {
-                "source": str(getattr(args, "latent_stats", None)),
-                "var": None
-                if latent_var is None
-                else latent_var.detach().cpu().tolist(),
-                "floor": float(getattr(args, "latent_var_floor", 0.02)),
-                "late_power": float(getattr(args, "latent_late_power", 0.0)),
+                "source": str(args.latent_stats),
+                "latent_stats_sha256": config["latent_stats_sha256"],
+                "spatial_checkpoint_sha256": config["spatial_checkpoint_sha256"],
+                "var": latent_var.detach().cpu().tolist(),
+                "floor": args.latent_var_floor,
+                "late_power": args.latent_late_power,
             },
         )
     obj = TemporalObjective(

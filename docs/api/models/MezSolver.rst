@@ -425,9 +425,19 @@ root of an all-stage run or ``--output`` for a single stage.
    the decoder and temporal model while keeping the encoder frozen.
    The supplied recipe also enables the correction network.
 
-Both examples use the Stage 1 options in `spatial_config.py`_, the
-dataset reader and ``tensor_batch()`` in `data.py`_, patch assembly in
-`graph.py`_ and deformation losses in `physical_losses.py`_.
+The installed model provides patch assembly in `graph.py`_,
+``tensor_batch()`` and ``predict_trajectory()`` in `trajectory.py`_,
+and deformation losses in `physical_losses.py`_. The masked losses use
+``physicsnemo.metrics.general.mse.mse`` with binary validity weights.
+
+Both examples use the dataset reader in `data.py`_, the Stage 1 settings
+in `spatial_config.py`_ and the training objective in `spatial_objective.py`_.
+These modules live in ``examples/structural_mechanics/MezSolver/mezsolver_training``.
+Keep both example directories for vehicle training. The launcher copies the
+shared modules into the run directory and verifies their hashes on resume.
+Run ``python -m mezsolver_training.scan_check`` from the structural mechanics
+example directory to test the optional fused CUDA scan and its gradients.
+
 For custom inputs, see the `data format`_. The `training recipe`_ covers
 configuration overrides and multi-GPU runs.
 
@@ -438,7 +448,9 @@ It reads the initial field, calls ``ae.encode()``, evolves the patch tokens
 with ``dynamics.forward_known()`` and calls ``ae.decode_frames()`` for
 requested positive times. If frame zero is requested, the helper returns
 the supplied observation exactly. Directly decoding the initial latent
-instead gives an autoencoder reconstruction.
+instead gives an autoencoder reconstruction. Pass ``frames=None`` for all
+frames or a nonempty sequence of integer indices in ``[0, len(times))``.
+The returned order matches the request, including repeated indices.
 
 Predict with a trained model
 ----------------------------
@@ -470,9 +482,7 @@ for the restored models.
 
     import numpy as np
     import torch
-    from physicsnemo.experimental.models.MezSolver.training.data import (
-        PartitionedDisplacementDataset,
-    )
+    from mezsolver_training.data import PartitionedDisplacementDataset
     from displacement.prediction_bundle import load_trajectory_bundle
     from physicsnemo.experimental.models.MezSolver.training.trajectory import predict_trajectory
 
@@ -558,12 +568,12 @@ Further API details
 .. _joint recipe: ../../../examples/structural_mechanics/MezSolver/config/stage_3.yaml
 .. _export.py: ../../../examples/structural_mechanics/MezSolver/export.py
 .. _evaluate.py: ../../../examples/structural_mechanics/MezSolver/evaluate.py
-.. _spatial_config.py: ../../../physicsnemo/experimental/models/MezSolver/training/spatial_config.py
-.. _spatial_objective.py: ../../../physicsnemo/experimental/models/MezSolver/training/spatial_objective.py
+.. _spatial_config.py: ../../../examples/structural_mechanics/MezSolver/mezsolver_training/spatial_config.py
+.. _spatial_objective.py: ../../../examples/structural_mechanics/MezSolver/mezsolver_training/spatial_objective.py
 .. _trajectory.py: ../../../physicsnemo/experimental/models/MezSolver/training/trajectory.py
 .. _temporal_training.py: ../../../examples/structural_mechanics/MezSolver/displacement/temporal_training.py
 .. _temporal_objective.py: ../../../examples/structural_mechanics/MezSolver/displacement/temporal_objective.py
-.. _data.py: ../../../physicsnemo/experimental/models/MezSolver/training/data.py
+.. _data.py: ../../../examples/structural_mechanics/MezSolver/mezsolver_training/data.py
 .. _graph.py: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/graph.py
 .. _physical_losses.py: ../../../physicsnemo/experimental/models/MezSolver/training/physical_losses.py
 .. _prediction_bundle.py: ../../../examples/structural_mechanics/MezSolver/displacement/prediction_bundle.py

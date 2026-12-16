@@ -145,7 +145,8 @@ python "$P/verify_partition.py"
 python "$P/replay_partition.py" --output old_to_new_training_region.npy
 ```
 
-[replay_partition.py](../preprocessing/replay_partition.py) builds the map from the part catalog
+[replay_partition.py](../preprocessing/replay_partition.py)
+builds the map from the part catalog
 before reading the published overlap table. It checks all 13 asset hashes,
 compares the two maps, and verifies node order, ownership, core sizes and the
 physical labels. Omit `--output` to run without writing a file. When requested,

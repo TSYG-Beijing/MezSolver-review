@@ -27,12 +27,12 @@ from pathlib import Path
 import pytest
 import torch
 from generate_data import generate
+from mezsolver_training.config import parse_args
 from train import CONFIG_DIR, parse_stages, train
 
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
     file_sha256 as file_hash,
 )
-from physicsnemo.experimental.models.MezSolver.training.config import parse_args
 
 
 def test_yaml_defaults_and_command_line_overrides(tmp_path):
@@ -74,6 +74,28 @@ def test_yaml_supports_explicit_false_boolean(tmp_path):
     args = parse_args(parser, ["--config", str(config)])
 
     assert args.enabled is False
+
+
+def test_boolean_overrides_take_precedence_over_the_assembly_preset(tmp_path):
+    """Explicit YAML and CLI booleans can disable options enabled by a preset."""
+    path = tmp_path / "stage.yaml"
+    path.write_text(
+        "preset: circular-assembly-supervised\n"
+        "manifest: example.json\noutput: scratch\n"
+        "fused_adamw: false\nindependent_reconstruction_frames: false\n",
+        encoding="utf-8",
+    )
+    flags = ["--stage", "1", "--config", str(path)]
+    (args,) = parse_stages(flags)
+    assert not args.fused_adamw and not args.independent_reconstruction_frames
+    (args,) = parse_stages(
+        [*flags, "--fused-adamw", "--independent-reconstruction-frames"]
+    )
+    assert args.fused_adamw and args.independent_reconstruction_frames
+    (args,) = parse_stages(
+        [*flags, "--no-fused-adamw", "--no-independent-reconstruction-frames"]
+    )
+    assert not args.fused_adamw and not args.independent_reconstruction_frames
 
 
 @pytest.mark.parametrize(
@@ -124,6 +146,7 @@ def test_cpu_recipes_share_validation_selected_checkpoints(
 
             sources = json.loads((output / "source_manifest.json").read_text())
             assert sources["train.py"] == file_hash(script)
+            assert "mezsolver_training/spatial_objective.py" in sources
             assert "MezSolver/training/physical_losses.py" in sources
             assert "MezSolver/preprocessing/graph.py" in sources
 

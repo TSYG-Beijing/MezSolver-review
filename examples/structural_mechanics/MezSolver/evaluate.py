@@ -23,16 +23,16 @@ from pathlib import Path
 import numpy as np
 import torch
 from displacement.validation import fixed_validation_mask
+from mezsolver_training.data import (
+    PartitionedDisplacementDataset,
+)
 
 from physicsnemo.experimental.models.MezSolver.model import (
     OneStepPredictor,
     PartitionAutoencoder,
     TemporalPredictor,
 )
-from physicsnemo.experimental.models.MezSolver.training.data import (
-    PartitionedDisplacementDataset,
-    tensor_batch,
-)
+from physicsnemo.experimental.models.MezSolver.training.trajectory import tensor_batch
 
 
 def summarize(sums, forecast_name="one_step"):

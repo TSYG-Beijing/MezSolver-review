@@ -27,8 +27,9 @@ def source_manifest():
     example = Path(__file__).resolve().parents[1]
     model = Path(MezSolver.__file__).resolve().parent
     files = {"train.py": file_sha256(example / "train.py")}
-    for path in sorted((example / "displacement").glob("*.py")):
-        files[path.relative_to(example).as_posix()] = file_sha256(path)
+    for folder in ("displacement", "mezsolver_training"):
+        for path in sorted((example / folder).glob("*.py")):
+            files[path.relative_to(example).as_posix()] = file_sha256(path)
     for path in sorted(model.rglob("*.py")):
         files["MezSolver/" + path.relative_to(model).as_posix()] = file_sha256(path)
     return files

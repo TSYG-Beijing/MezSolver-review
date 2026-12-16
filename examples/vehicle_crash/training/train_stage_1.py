@@ -40,22 +40,19 @@ from engine.part_decoder import (
     build_grouped_models,
     share_routes,
 )
-from engine.recipe import check_seed, model_source_hashes, recipe_config
+from engine.recipe import (
+    check_seed,
+    model_source_hashes,
+    recipe_config,
+    shared_source_hashes,
+)
 from engine.validation import evaluate_parallel
-from torch.nn.parallel import DistributedDataParallel
-
-from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
-    file_sha256 as file_hash,
-)
-from physicsnemo.experimental.models.MezSolver.training.config import parse_args
-from physicsnemo.experimental.models.MezSolver.training.data import identity
-from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
-    physical_weights,
-)
-from physicsnemo.experimental.models.MezSolver.training.prefetch import (
+from mezsolver_training.config import parse_args
+from mezsolver_training.data import identity
+from mezsolver_training.prefetch import (
     Stage1GraphPrefetch,
 )
-from physicsnemo.experimental.models.MezSolver.training.runtime import (
+from mezsolver_training.runtime import (
     atomic_save,
     gather_objects,
     restore_outputs,
@@ -63,14 +60,22 @@ from physicsnemo.experimental.models.MezSolver.training.runtime import (
     save_history,
     write_json,
 )
-from physicsnemo.experimental.models.MezSolver.training.spatial_config import (
+from mezsolver_training.spatial_config import (
     epoch_learning_rate,
     read_validation_patches,
     validate_training_args,
 )
-from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
+from mezsolver_training.spatial_objective import (
     VERSION,
     build_models,
+)
+from torch.nn.parallel import DistributedDataParallel
+
+from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
+    file_sha256 as file_hash,
+)
+from physicsnemo.experimental.models.MezSolver.training.physical_losses import (
+    physical_weights,
 )
 
 
@@ -212,6 +217,7 @@ def run_distributed(args, rank, world, device, stack):
     sources = {Path(__file__).name: file_hash(Path(__file__))}
     for path in (package / "engine").glob("*.py"):
         sources[path.relative_to(package).as_posix()] = file_hash(path)
+    sources.update(shared_source_hashes())
     for name, digest in model_source_hashes().items():
         sources[f"MezSolver/{name}"] = digest
     if getattr(args, "config", None):

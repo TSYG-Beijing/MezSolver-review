@@ -65,19 +65,86 @@ def sha256(path):
     return file_sha256(path)
 
 
+def stage_fusion_files(folder, files):
+    """Recover incomplete copies until model.json seals the selected weights."""
+    folder.mkdir(exist_ok=True)
+    sealed = (folder / "model.json").exists()
+    for name, (source, expected) in files.items():
+        target = folder / name
+        if target.is_file() and sha256(target) == expected:
+            continue
+        if sealed:
+            raise OSError(f"Fusion artifact checksum mismatch for {name}")
+        pending = target.with_suffix(target.suffix + ".pending")
+        pending.unlink(missing_ok=True)
+        try:
+            shutil.copyfile(source, pending)
+            if sha256(pending) != expected:
+                raise OSError(f"Fusion artifact checksum mismatch for {name}")
+            pending.replace(target)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
 def verify_release(root):
-    """Check every file after the independent validation replay."""
-    if not (root / "verification.json").is_file():
-        raise FileNotFoundError(root / "verification.json")
+    """Bind the completed file inventory to the model and its validation replay."""
+    root = root.resolve()
+    result = json.loads((root.parent / "result.json").read_bytes())
+    lines = (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    checksums = {}
+    for line in lines:
+        expected, name = line.split("  ", 1)
+        path = (root / name).resolve()
+        if (
+            name in checksums
+            or not path.is_relative_to(root)
+            or path.relative_to(root).as_posix() != name
+        ):
+            raise ValueError(f"Duplicate or invalid release checksum path: {name}")
+        checksums[name] = expected
+    required = {
+        "model.json",
+        "verification.json",
+        "selected_validation.json",
+        "topology/graph.json",
+    }
+    if (
+        len(checksums) != result.get("primary_files")
+        or not required <= checksums.keys()
+    ):
+        raise ValueError("Incomplete release checksum inventory")
     with (root.parent / "logs/checksums.log").open("w", encoding="utf-8") as log:
-        for line in (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
-            expected, name = line.split("  ", 1)
-            if (
-                not (root / name).resolve().is_relative_to(root)
-                or sha256(root / name) != expected
-            ):
+        for name, expected in checksums.items():
+            if sha256(root / name) != expected:
                 raise ValueError(f"Release checksum mismatch: {name}")
             print(f"{name}: OK", file=log)
+
+    audit = json.loads((root / "verification.json").read_bytes())
+    model = json.loads((root / "model.json").read_bytes())
+    if (
+        result.get("validated") is not True
+        or audit.get("verified") is not True
+        or any(
+            record.get("test_used") is not False for record in (result, audit, model)
+        )
+        or result.get("release_sha") != checksums["model.json"]
+        or audit.get("release_sha") != checksums["model.json"]
+    ):
+        raise ValueError("Release does not match the validated model")
+
+    artifacts = {
+        "backbone.pt": model["parent_sha"],
+        "reference_slots.npz": model["slots_sha"],
+        "topology/graph.npz": model["graph_sha"],
+        "fusion.json": model["fusion_sha"],
+        **{f"{name}.pt": h for name, h in model["weights"].items()},
+        **{f"source/{name}": h for name, h in model["source"].items()},
+    }
+    if model["corrector"] is not None:
+        artifacts["geometry.pt"] = model["corrector"]["sha256"]
+    for name, expected in artifacts.items():
+        if checksums.get(name) != expected:
+            raise ValueError(f"Release checksum differs from model record: {name}")
 
 
 class Pipeline:

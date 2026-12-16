@@ -21,15 +21,15 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from mezsolver_training.data import (
+    PartitionedDisplacementDataset,
+)
 
 from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
     file_sha256 as file_hash,
 )
-from physicsnemo.experimental.models.MezSolver.training.data import (
-    PartitionedDisplacementDataset,
-    tensor_batch,
-)
+from physicsnemo.experimental.models.MezSolver.training.trajectory import tensor_batch
 
 
 @torch.inference_mode()

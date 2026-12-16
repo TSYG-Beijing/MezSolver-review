@@ -20,6 +20,14 @@ import json
 
 import numpy as np
 import torch
+from mezsolver_training.circular_assembly_validation import (
+    CircularAssemblyFields,
+    CircularAssemblyValidation,
+)
+from mezsolver_training.runtime import gather_objects
+from mezsolver_training.spatial_objective import (
+    precision_context,
+)
 
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
     file_sha256 as file_hash,
@@ -27,15 +35,7 @@ from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import (
     resolve_path,
 )
-from physicsnemo.experimental.models.MezSolver.training.circular_assembly_validation import (
-    CircularAssemblyFields,
-    CircularAssemblyValidation,
-)
-from physicsnemo.experimental.models.MezSolver.training.data import tensor_batch
-from physicsnemo.experimental.models.MezSolver.training.runtime import gather_objects
-from physicsnemo.experimental.models.MezSolver.training.spatial_objective import (
-    precision_context,
-)
+from physicsnemo.experimental.models.MezSolver.training.trajectory import tensor_batch
 
 __all__ = ["evaluate", "evaluate_parallel", "panel_batches"]
 

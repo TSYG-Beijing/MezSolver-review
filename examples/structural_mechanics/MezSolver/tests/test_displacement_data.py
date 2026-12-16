@@ -20,11 +20,13 @@ import numpy as np
 import pytest
 import torch
 from generate_data import generate
-
-from physicsnemo.experimental.models.MezSolver.training.data import (
+from mezsolver_training.data import (
     PartitionedDisplacementDataset,
 )
+
 from physicsnemo.experimental.models.MezSolver.training.losses import (
+    HybridNodeLoss,
+    NoValidTarget,
     circular_assembly_edge_displacement_mses,
     displacement_mses,
 )
@@ -89,6 +91,26 @@ def test_masked_materials_and_annular_edges(tmp_path):
             torch.testing.assert_close(metric, torch.tensor(7.0))
 
 
+def test_edge_losses_mask_before_squaring():
+    """Keep overflow in a separate edge class out of the supervised reduction."""
+    prediction = torch.tensor([[0.0], [2.0], [1.0e30]], requires_grad=True)
+    batch = {
+        "target": torch.zeros_like(prediction),
+        "valid": torch.ones_like(prediction, dtype=torch.bool),
+        "circular_assembly_edge_index": torch.tensor([[0, 1], [1, 2]]),
+        "circular_assembly_interface_mask": torch.tensor([False, True]),
+        "circular_assembly_edge_valid": torch.tensor([True, True]),
+    }
+    interior, interface = circular_assembly_edge_displacement_mses(prediction, batch)
+    torch.testing.assert_close(interior, torch.tensor(4.0))
+    assert torch.isinf(interface)
+    interior.backward()
+    torch.testing.assert_close(prediction.grad, torch.tensor([[-4.0], [4.0], [0.0]]))
+    batch["circular_assembly_edge_valid"][1] = False
+    _, empty = circular_assembly_edge_displacement_mses(prediction, batch)
+    assert empty.item() == 0.0
+
+
 def test_per_node_material_weight_and_per_component_masks():
     """Compare weighted and unweighted losses with a hand-calculated masked example."""
     # In one region node weights 1 and 3 give U1 MSE (1 + 3*9)/4 = 7.
@@ -107,3 +129,41 @@ def test_per_node_material_weight_and_per_component_masks():
     )
     torch.testing.assert_close(weighted, torch.tensor(5.5))
     torch.testing.assert_close(ordinary, torch.tensor(4.5))
+
+
+@pytest.mark.parametrize("hybrid", [False, True])
+def test_node_objectives_share_weighting_and_masked_gradients(hybrid):
+    """Use two equally represented groups, one partially observed transverse component."""
+    prediction = torch.tensor([[1.0, 2.0, 0.0], [3.0, 0.0, 0.0]], requires_grad=True)
+    target = torch.tensor([[0.0, 0.0, torch.nan], [0.0, torch.nan, torch.nan]])
+    batch = dict(
+        target=target,
+        valid=target.isfinite(),
+        decode_patch=torch.tensor([0, 1]),
+        patch_features=torch.zeros(2, 1),
+        patch_material_weight=torch.tensor([1.0, 3.0]),
+        decode_pid=torch.tensor([0, 1]),
+        decode_group=torch.tensor([0, 1]),
+        loss_pid_count=2,
+        loss_group_count=2,
+    )
+    loss = HybridNodeLoss(np.zeros(3), np.ones(3)) if hybrid else displacement_mses
+    weighted, ordinary = loss(
+        prediction,
+        batch,
+        region_power=1,
+        material_power=1,
+        channel_weights=[2, 1, 3],
+        group_floor_fraction=0.5,
+    )
+    # U1 averages the material-weighted MSE (7) and equal-group MSE (5).
+    # Only one U2 value is observed. U3 contributes to neither denominator.
+    transverse = 1.75 if hybrid else 4.0
+    torch.testing.assert_close(weighted, torch.tensor((2 * 6.0 + transverse) / 3))
+    torch.testing.assert_close(ordinary, torch.tensor(4.5))
+    (ordinary + weighted).backward()
+    assert prediction.grad.isfinite().all()
+    assert (prediction.grad[~batch["valid"]] == 0).all()
+    batch["valid"].fill_(False)
+    with pytest.raises(NoValidTarget):
+        loss(prediction, batch)

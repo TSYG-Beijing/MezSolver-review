@@ -27,8 +27,7 @@ from unittest.mock import patch
 import numpy as np
 import torch
 from engine import execution
-
-from physicsnemo.experimental.models.MezSolver.training.config import load_yaml
+from mezsolver_training.config import load_yaml
 
 with patch.dict(os.environ, WORK11=".", VEHICLE_PARTITION="."):
     import train_stage_2
@@ -47,6 +46,7 @@ class Rank:
 
     @contextmanager
     def no_sync(self):
+        """Simulate a DDP step that skips gradient synchronization."""
         self.sync = False
         try:
             yield
@@ -54,6 +54,7 @@ class Rank:
             self.sync = True
 
     def objective(self, case):
+        """Record the forward sync state and return total, field and latent losses."""
         self.forwards.append((case, self.sync))
         field = (self.weight * case).square()
         latent = self.weight * case

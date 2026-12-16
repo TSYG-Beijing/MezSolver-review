@@ -42,25 +42,25 @@ from engine.execution import (
     worker_info,
 )
 from engine.field_cache import load_fields
-from engine.recipe import recipe_config
+from engine.recipe import recipe_config, validate_panel_count
+from mezsolver_training.config import (
+    load_yaml,
+    parse_args,
+)
+from mezsolver_training.runtime import (
+    atomic_save,
+    gather_objects,
+    write_json,
+)
 from torch import nn
 from torch.nn.parallel import DistributedDataParallel as DDP
 
 from physicsnemo.experimental.models.MezSolver.model import SLOTS, TemporalPredictor
 from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha256
-from physicsnemo.experimental.models.MezSolver.training.config import (
-    load_yaml,
-    parse_args,
-)
-from physicsnemo.experimental.models.MezSolver.training.data import tensor_batch
-from physicsnemo.experimental.models.MezSolver.training.runtime import (
-    atomic_save,
-    gather_objects,
-    write_json,
-)
 from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
     configure_scan_backend,
 )
+from physicsnemo.experimental.models.MezSolver.training.trajectory import tensor_batch
 
 
 def logger(label, **v):
@@ -117,20 +117,23 @@ class Panels:
         self.node_count = ds.node_count
         rng = np.random.default_rng(61413 if is_val else 61414 + rank)
         groups = ds.node_group
+        group_count = len(model.group_names)
+        if np.any((groups[body] < 0) | (groups[body] >= group_count)):
+            raise ValueError("Vehicle nodes must map to a decoder group")
         # A uniform validation panel, shared across cases. Training uses disjoint RNG streams.
         if is_val:
             self.nodes = rng.choice(np.flatnonzero(body), size=9216, replace=False)
             self.rows = [
                 (i, np.flatnonzero(groups[self.nodes] == i))
-                for i in range(36)
+                for i in range(group_count)
                 if np.any(groups[self.nodes] == i)
             ]
         else:
             blocks = []
-            counts = np.bincount(groups[body], minlength=36)
+            counts = np.bincount(groups[body], minlength=group_count)
             self.prob = np.sqrt(counts)
             self.prob = self.prob / self.prob.sum()
-            for i in range(36):
+            for i in range(group_count):
                 candidates = np.flatnonzero(groups == i)
                 if not len(candidates):
                     raise ValueError("An active part group has no candidate nodes")
@@ -222,7 +225,7 @@ class Panels:
         """Draw temporal training indices from the encoded case offsets."""
         return [
             self.offsets[k] + int(rng.integers(8))
-            for k in rng.choice(36, n, replace=False, p=self.prob)
+            for k in rng.choice(len(self.prob), n, replace=False, p=self.prob)
         ]
 
     def decode(self, z, feat, geom, panels):
@@ -613,6 +616,10 @@ def arguments(argv=None):
         p.error(
             "training counts, learning rate and grad-clip must be positive; weight-decay must be nonnegative"
         )
+    try:
+        validate_panel_count(args.groups)
+    except ValueError as exc:
+        p.error(str(exc))
     return args
 
 

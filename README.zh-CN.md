@@ -138,6 +138,8 @@ GeoTransolver、HMGN 和 GNN + Temporal 三个对比模型均基于 NVIDIA Physi
 
 使用 Python 3.11 至 3.14 及与硬件匹配的 PyTorch，在独立虚拟环境中从本仓库根目录执行。为避免与其他项目混用模型，以下命令使用新的 PhysicsNeMo 目录。
 
+训练时请保留两个示例目录。整车启动器会将[共享训练代码](examples/structural_mechanics/MezSolver/mezsolver_training)复制到每次运行的快照中。升级时请使用全新的模型目录，避免旧文件影响源码校验。续训已有任务时，请使用该任务保存的脚本和对应版本的模型。
+
 ```bash
 git clone https://github.com/NVIDIA/physicsnemo.git ../physicsnemo-mezsolver
 git -C ../physicsnemo-mezsolver checkout f894513090064ca1181f074c5e7a4ce454de4a14
@@ -149,8 +151,6 @@ python -m pip install pytest
 python -c "from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder, TemporalPredictor"
 python -c "from physicsnemo.experimental.models.MezSolver.training.trajectory import predict_trajectory"
 ```
-
-如果已经安装过旧版，请在启动新任务前将本次检出的整个 `MezSolver` 目录同步到上面的可编辑安装路径。恢复旧任务时，请使用该任务保存的源码和对应的模型环境。
 
 ## 运行检查
 
