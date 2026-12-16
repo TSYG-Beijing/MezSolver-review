@@ -145,12 +145,47 @@ vehicle's precomputed reference graph. It contains 1,488,757 nodes,
 neighborhood weights and static features. The JSON file stores identity
 checks and graph statistics.
 
-The original offline preprocessing combined `mesh_5055.npz` with a separate
-surface-adjacency archive. It filtered physical edges, matched adjacent
-faces, built per-region neighborhoods and computed normalized weights.
-The partition alone cannot reproduce that preprocessing. The downloadable
-pair supplies its verified output. No response trajectories enter the graph
-construction. The files apply to this mesh and node ordering only.
+### Regenerate the graph from local FE data
+
+Use the [model preprocessing API][preprocess] for a new mesh. The
+[vehicle adapter](build_topology.py) replays the fixed reference using
+[its group IDs and feature scales](topology_config.json). It needs the
+installed model package, the public partition and **one** local input.
+
+| Option | Local input |
+| --- | --- |
+| `--surface` | Complete shell and solid surface with `xyz`, `node_ids`, zero-based triangle rows `tri`, per-triangle `pid` and original `element_row` |
+| `--faces` | Original adjacent-face archive containing `quad`, `pid`, `xyz_sha` and `node_sha` |
+
+The additional inputs are external. The partition contains shell
+triangles only. Download the [verified graph pair](#static-topology)
+if you do not have either source. Graph construction uses only
+the reference geometry and topology.
+
+From the repository root, choose one of these commands. Each output
+directory must be new.
+
+```bash
+V=examples/vehicle_crash
+python "$V/build_topology.py" --surface /path/to/mesh.npz --output ./rebuilt
+python "$V/build_topology.py" --faces /path/to/faces12.npz --output ./cached
+```
+
+With `--surface` the adapter checks node order, removes redundant skins
+and pairs triangles across real element boundaries. It verifies both
+uncompressed hinge arrays against the canonical archive before recording
+that archive's identity. This avoids differences in DEFLATE compression
+between platforms. With `--faces` it verifies the archive itself.
+Both paths build all graph arrays and check both published SHA-256
+values before exposing the directory. Use
+`--topology-dir ./rebuilt --offline` with the training launcher.
+
+The reference replay from 2,678,184 surface triangles reproduced all
+14 arrays, including the 16 static channels and the normalized weights.
+Both serialized files matched the release byte for byte. No model weights
+or simulation histories are required.
+
+[preprocess]: ../../docs/api/models/partitioned_mesh.rst#build-a-finite-element-graph-on-cpu
 
 [patch]: branch_decoder/recipes/MezSolver_carcrash_test/training/displacement/graph.py
 [joint]: branch_decoder/recipes/MezSolver_carcrash_test/joint/model12.py

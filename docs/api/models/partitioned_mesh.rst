@@ -56,6 +56,115 @@ shows the calls below for two patches with eight latent channels each.
    call ``one_step(...)`` with both states and pass the result to
    ``spatial.decode(graph, next_state)``.
 
+Build a finite-element graph on CPU
+-----------------------------------
+
+Use the model's `preprocessing package`_ on an **undeformed** mesh. This
+step builds a static graph for geometric correction and supervision. The
+patch encoder still uses its own core and halo batches. A graph archive
+does not replace the encoder input, partition, or training trajectories.
+
+Run `preprocess_partitioned_mesh.py`_ after installing the model package.
+The example constructs two triangles and two shared interface nodes,
+writes a temporary graph pair, reloads it and checks every array.
+
+.. code-block:: bash
+
+    python docs/api/preprocess_partitioned_mesh.py
+
+Expected output::
+
+    edges (5, 2)
+    quad (1, 4)
+    shared (4, 4)
+    static (4, 14)
+
+For a persistent output, run this example from a writable directory.
+Choose a new output path each time.
+
+.. code-block:: python
+
+    import numpy as np
+    from physicsnemo.experimental.models.partitioned_mesh.preprocessing import (
+        TopologyConfig, TopologyGroup, build_face_adjacency,
+        build_mesh_topology, edge_csr, load_mesh_topology,
+    )
+
+    xyz = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, -1, 0.2]],
+                   dtype=np.float32)
+    faces = build_face_adjacency(
+        xyz, triangles=[[0, 1, 2], [1, 0, 3]],
+        part_ids=[7, 7], element_ids=[20, 21],
+    )
+    mesh = dict(
+        xyz=xyz,
+        topology_ptr=[0, 2, 4, 5, 6],
+        topology_indices=[10, 11, 10, 11, 10, 11],
+        **edge_csr(4, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3]]),
+    )
+    graph = build_mesh_topology(
+        mesh, faces,
+        groups=[TopologyGroup("panel", region_ids=[10, 11], part_ids=[7])],
+        config=TopologyConfig(coordinate_scale=(1, 1, 0.2)),
+    )
+    graph.save("topology")
+    restored = load_mesh_topology("topology")
+    print(restored.arrays["quad"])  # [[0 1 2 3]]
+
+Adapt the inputs
+~~~~~~~~~~~~~~~~
+
+* **Node order.** Each row of ``xyz`` is a solver node. Connectivity uses
+  zero-based row offsets. Supply optional ``node_ids`` for original integer
+  labels and a boolean ``wall`` mask to exclude boundary nodes from edges.
+  Pass the same mask when building faces.
+* **Surface.** ``build_face_adjacency`` in `faces.py`_ matches triangles of
+  distinct elements of the same part. It rejects nonmanifold edges, degenerate
+  triangles and diagonals within one element. Map redundant skin part IDs to
+  supporting solids with ``skin_to_solids``. For an edge-only mesh, omit
+  ``faces`` when calling ``build_mesh_topology``.
+* **Physical edges.** ``edge_csr`` in `connectivity.py`_ accepts one copy of
+  each undirected edge. Alternatively supply reciprocal ``edge_ptr`` and
+  ``neighbors`` directly in compressed sparse row (CSR) form. With
+  ``edge_flags``, the default masks are 1 for solid, 2 for shell and 4 for
+  exclusion. Configure the masks for another encoding. Omit the flag array
+  to use all non-collapsed physical edges without shell preference.
+* **Regions.** Offsets ``topology_ptr[i:i+2]`` delimit node ``i``'s region
+  IDs in ``topology_indices``. Omit both for one region. Nodes may have zero,
+  one or multiple memberships. The example puts nodes 0 and 1 in both 10
+  and 11, giving four shared rows. Group definitions control feature
+  channels and counters, separately from the decomposition into patches.
+
+Read the output
+~~~~~~~~~~~~~~~
+
+``build_mesh_topology`` in `topology.py`_ produces a ``MeshTopology``.
+Its ``arrays`` dictionary preserves the following order in ``graph.npz``.
+
+* ``x``, ``group``, ``wall`` hold the reference coordinates and node labels.
+* ``edges``, ``internal``, ``eg`` store each physical edge once, its common
+  region flag and group. ``quad`` and ``fg`` store hinges and part groups.
+  Each hinge ``(u, v, a, b)`` spans triangles ``(u, v, a)`` and ``(v, u, b)``.
+* ``shared`` starts each row with a shared node, followed by neighbors on
+  one side, padded with -1. ``sg`` and ``region`` identify the group and
+  side. Unsupported sides contribute to ``missing_sides``.
+* ``cols`` and ``weight`` hold neighbor offsets and nonnegative weights.
+  The kernel reduces local first-moment drift with ridge regularization.
+  Rows with fewer than two usable neighbors have zero weights. The other
+  rows sum to one. Ignore zero-weight padding.
+* ``static`` has 13 base channels plus one per configured group. The order
+  is scaled coordinates, normalized mean length and degree, drift vector
+  and magnitude, shared and surface flags, group indicators, normalized
+  membership count and a single-region subsurface flag. Later groups take
+  precedence on overlaps. Keep scales and channel order fixed for a trained
+  model.
+
+``MeshTopology.save`` and ``load_mesh_topology`` in `graph I/O`_ write and
+check ``graph.json``. It records the archive SHA-256, node ordering and
+statistics. Pass optional ``mesh_sha256`` and ``faces_sha256`` to record
+verified input file digests when building and to check them on reload.
+Saving requires a filesystem with hard links and refuses existing outputs.
+
 Trace the three-stage example
 -----------------------------
 
@@ -161,6 +270,12 @@ Further API details
     at selected nodes and do not capture sliding surface contact.
 
 .. _installation instructions: ../../../examples/structural_mechanics/partitioned_mesh_displacement/README.md#run-all-three-stages-on-cpu
+.. _preprocessing package: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/__init__.py
+.. _preprocess_partitioned_mesh.py: ../preprocess_partitioned_mesh.py
+.. _faces.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/faces.py
+.. _connectivity.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/connectivity.py
+.. _topology.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/topology.py
+.. _graph I/O: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/io.py
 .. _predict_partitioned_mesh.py: ../predict_partitioned_mesh.py
 .. _training recipe: ../../../examples/structural_mechanics/partitioned_mesh_displacement/README.md
 .. _data format: ../../../examples/structural_mechanics/partitioned_mesh_displacement/DATA_FORMAT.md
@@ -198,6 +313,33 @@ The vehicle example shares the model API and has its own training sequence.
    constructs ``TemporalPredictor`` in ``new_dynamics()``. See
    ``Forecast.forward()`` in `temporal11.py`_ for the temporal call and
    `inference1214.py`_ for the selected ensemble's prediction path.
+
+Rebuild the vehicle graph offline
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+`build_topology.py`_ calls the same model API with `vehicle settings`_.
+The two input routes below require local copies of the matching reference
+data. The public partition alone lacks the complete solid surface.
+For training with the released mesh, the `verified downloader`_ supplies
+the finished graph without those additional inputs.
+
+.. code-block:: bash
+
+    V=examples/vehicle_crash
+    python "$V/build_topology.py" --surface /path/to/mesh.npz --output ./rebuilt
+    python "$V/download_topology.py" --offline --output ./rebuilt
+
+Use ``--faces /path/to/faces12.npz`` in place of ``--surface`` to reuse
+verified hinges. The adapter reads the partition's mesh cache, checks
+solver ordering and verifies both output files against the release before
+publishing the requested directory. Pass ``--topology-dir ./rebuilt --offline``
+to the vehicle training launcher. The adapter is specific to the reference
+vehicle. For another mesh use the general API above with your own geometry,
+group definitions and scales.
+
+.. _build_topology.py: ../../../examples/vehicle_crash/build_topology.py
+.. _vehicle settings: ../../../examples/vehicle_crash/topology_config.json
+.. _verified downloader: ../../../examples/vehicle_crash/README.md#static-topology
 
 .. _train.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.py
 .. _pipeline.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/pipeline.py

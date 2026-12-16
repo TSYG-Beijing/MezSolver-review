@@ -1,0 +1,42 @@
+{
+  "groups": [
+    {
+      "name": "headrest",
+      "region_ids": [54, 55],
+      "part_ids": [2000947, 2000949]
+    },
+    {
+      "name": "front_back",
+      "region_ids": [44, 39],
+      "part_ids": [2000869, 2000857]
+    },
+    {
+      "name": "other_seat",
+      "region_ids": [45, 40, 48, 50, 46],
+      "part_ids": [2000870, 2000858, 2000891, 2000896, 2000871]
+    }
+  ],
+  "skin_to_solids": {
+    "2000928": [2000869, 2000947],
+    "2000927": [2000857, 2000949],
+    "2000925": [2000858],
+    "2000926": [2000870],
+    "2000929": [2000871],
+    "2000930": [2000896],
+    "2000931": [2000891]
+  },
+  "kernel": {
+    "coordinate_scale": [3000.0, 1000.0, 1500.0],
+    "length_scale": 10.0,
+    "degree_scale": 5.0,
+    "membership_scale": 3.0,
+    "include_mask": 3,
+    "exclude_mask": 4,
+    "shell_mask": 2
+  },
+  "faces_sha256": "af93c1a007a27859e92f0f05791e81f984d3864c57f7aeef5226d1adeafeda50",
+  "face_arrays": {
+    "quad": "062706f23eca13ce5ebb5d222d136c43b2be1db1c6e0b5c7a23267850dc0fd21",
+    "pid": "26421e28dd917869983cecd9fbad8cd45eabe20837e3f211f1b16437ae745c30"
+  }
+}
