@@ -147,7 +147,7 @@ The NPZ output contains displacements, node IDs, time grid and speed.
 ```bash
 B="$OUTPUT_DIR/release"
 export VEHICLE_PARTITION="${VEHICLE_PARTITION:-$PWD/examples/vehicle_crash/vehicle_partition}"
-export WORK11="$MEZSOLVER_WORK"
+export WORK11="${MEZSOLVER_WORK:-$OUTPUT_DIR}"
 export PARTS_GROUP_FILE="$B/source/part_groups.json"
 export PYTHONPATH="$B/source:$B/source/training:$B/source/residual${PYTHONPATH:+:$PYTHONPATH}"
 DEST=$(mktemp -d "$OUTPUT_DIR/predict_XXXXXXXX")

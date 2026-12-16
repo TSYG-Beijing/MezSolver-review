@@ -28,6 +28,8 @@ import pytest
 
 
 class Response(io.BytesIO):
+    """Emulate full and partial HTTP responses in memory."""
+
     def __init__(self, data, content_range=None):
         super().__init__(data)
         self.status = 206 if content_range else 200
@@ -67,6 +69,7 @@ def test_release_and_mesh_identity():
 
 
 def test_complete_directory_is_offline(tmp_path, assets):
+    """Reuse a verified pair without contacting GitHub."""
     files, fetch = assets
     for name, data in files.items():
         (tmp_path / name).write_bytes(data)
@@ -76,6 +79,7 @@ def test_complete_directory_is_offline(tmp_path, assets):
 
 
 def test_offline_missing_creates_nothing(tmp_path, assets):
+    """Report both missing files without writing to the cache."""
     root = tmp_path / "missing"
     with pytest.raises(FileNotFoundError, match="graph.json, graph.npz"):
         topology.verify_topology(root)
@@ -84,6 +88,7 @@ def test_offline_missing_creates_nothing(tmp_path, assets):
 
 
 def test_invalid_local_file_blocks_all_downloads(tmp_path, assets):
+    """Leave a corrupt local archive untouched and stop before downloading."""
     files, fetch = assets
     target = tmp_path / "graph.npz"
     wrong = b"x" * len(files[target.name])
@@ -96,6 +101,7 @@ def test_invalid_local_file_blocks_all_downloads(tmp_path, assets):
 
 @pytest.mark.parametrize("resume", [True, False])
 def test_retry_interrupted_download(tmp_path, assets, resume):
+    """Recover when a server accepts or ignores a byte range request."""
     files, fetch = assets
     graph = files["graph.npz"]
     fetch.side_effect = [
@@ -115,6 +121,7 @@ def test_retry_interrupted_download(tmp_path, assets, resume):
 
 
 def test_retry_only_missing_asset(tmp_path, assets):
+    """Retry the missing metadata while reusing the verified archive."""
     files, fetch = assets
     (tmp_path / "graph.npz").write_bytes(files["graph.npz"])
     fetch.side_effect = [TimeoutError(), Response(files["graph.json"])]
@@ -127,6 +134,7 @@ def test_retry_only_missing_asset(tmp_path, assets):
 
 @pytest.mark.parametrize("data", [b"truncated", b"012345678x", b"oversized payload"])
 def test_reject_bad_transfer_without_publishing(tmp_path, assets, data):
+    """Discard truncated, oversized or corrupt archives."""
     files, fetch = assets
     (tmp_path / "graph.json").write_bytes(files["graph.json"])
     fetch.return_value = Response(data)
@@ -136,6 +144,7 @@ def test_reject_bad_transfer_without_publishing(tmp_path, assets, data):
 
 
 def test_permanent_error_does_not_retry(tmp_path, assets):
+    """Stop on a missing release asset and clean up temporary files."""
     _, fetch = assets
     fetch.side_effect = HTTPError(topology.BASE_URL, 404, "Missing", {}, None)
     with pytest.raises(OSError, match="HTTP 404"):
@@ -145,6 +154,7 @@ def test_permanent_error_does_not_retry(tmp_path, assets):
 
 
 def test_concurrent_writer_cannot_be_overwritten(tmp_path, assets):
+    """Preserve a file created by another process during the download."""
     files, fetch = assets
     target = tmp_path / "graph.json"
 
