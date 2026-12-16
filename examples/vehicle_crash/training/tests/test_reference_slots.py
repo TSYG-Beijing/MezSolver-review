@@ -18,16 +18,15 @@
 
 import hashlib
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 from zipfile import ZipFile
 
 import numpy as np
-from engine.part_decoder import FORMAT, bind_checkpoint, route_graph
+from engine.part_decoder import FORMAT, bind_checkpoint, bind_labels, route_graph
 from engine.spatial_detail import load_reference_slots
 
 from physicsnemo.experimental.models.MezSolver.model import SLOTS
@@ -78,11 +77,6 @@ class ReferenceSlotsTest(unittest.TestCase):
 
     def test_frozen_and_dynamic_routing(self):
         """Interleave two distinct routings and check exact decoder gather tables."""
-        with patch.dict(
-            os.environ, WORK11=str(self.root), VEHICLE_PARTITION=str(self.root)
-        ):
-            from residual.replay_ensemble import bind_labels
-
         np.savez(self.file, large=self.large, slots=self.slots)
         frozen = self.dataset()
         dynamic = self.dataset()

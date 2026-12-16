@@ -38,8 +38,8 @@ from residual.recipe_paths import (
     read_json,
     save_json,
 )
-from residual.replay_ensemble import bind_labels
 
+from engine.part_decoder import bind_labels
 from engine.recipe import verify_runtime
 
 

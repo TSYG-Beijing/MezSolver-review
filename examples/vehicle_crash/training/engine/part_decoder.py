@@ -36,7 +36,7 @@ from physicsnemo.experimental.models.MezSolver.model import (
 from .data import file_hash, resolve_path
 from .enhanced_step import restore_step
 from .part_sampling import PartGroupSampler
-from .spatial_detail import validate_reference_slots
+from .spatial_detail import load_reference_slots, validate_reference_slots
 
 FORMAT = "vehicle_part_specialists_v2"
 
@@ -175,6 +175,12 @@ def bind_checkpoint(
     counts = bind_groups(data, spec, train, reference_slots=reference_slots)
     if counts != spec["node_counts"]:
         raise ValueError("Part ownership changed")
+
+
+def bind_labels(ds, ck, path, sha):
+    """Bind this release's frozen routing and restore the trajectory clock."""
+    bind_checkpoint(ck, ds, reference_slots=load_reference_slots(path, sha))
+    ds.restore_trajectory_clock(ck)
 
 
 def restore_grouped(ck, data, device="cpu", train=False):

@@ -27,7 +27,6 @@ from geometry.model_geo import GRAPH_SHA, topology
 from geometry.train_geo import score, summarize
 from residual.branch_inference import Correction
 from residual.cache_rollouts import save_npy, worker
-from residual.lock_ensemble import source_files
 from residual.recipe_paths import (
     TASK,
     digest,
@@ -43,9 +42,36 @@ from residual.recipe_paths import (
 )
 from residual.residual_data import cache, cases, expected, read, speeds
 
+from engine.recipe import verify_runtime
+
 LIMIT = 4.237474543362439 * 1.002
 fusion = work / "fusion"
 bench = runs / "candidates"
+
+
+def source_files():
+    """Record the sources and settings used to replay the selected vehicle model."""
+    verify_runtime(project)
+    files = [
+        project / "residual" / name
+        for name in (
+            "__init__.py",
+            "cache_rollouts.py",
+            "branch_inference.py",
+            "residual_network.py",
+            "recipe_paths.py",
+            "branch_metrics.py",
+            "additional_metrics.py",
+        )
+    ]
+    files.extend((project / "config/part_groups.json", project / "runtime/recipe.json"))
+    files.extend((project / "config").glob("*.yaml"))
+    for folder in ("engine", "geometry"):
+        files.extend((project / folder).glob("*.py"))
+    files.extend((project / "runtime").rglob("*.py"))
+    return {
+        path.relative_to(project).as_posix(): digest(path) for path in sorted(files)
+    }
 
 
 def variants(joint):
@@ -231,13 +257,6 @@ def select(joint):
         ),
     }
     files.update({n + ".pt": (folder / (n + ".pt"), weights[n]) for n in names})
-    src = source_files()
-    for f in [
-        project / "engine/select_candidates.py",
-        project / "engine/predict_release.py",
-        *sorted((project / "geometry").glob("*.py")),
-    ]:
-        src[str(f.relative_to(project))] = digest(f)
     lock = dict(
         task=TASK,
         model=TASK,
@@ -256,7 +275,7 @@ def select(joint):
         mesh_sha=meta["mesh_sha"],
         slots_sha=files["reference_slots.npz"][1],
         graph_sha=GRAPH_SHA,
-        source=src,
+        source=source_files(),
         test_used=False,
         split="val",
         cases=meta["cases"]["val"],

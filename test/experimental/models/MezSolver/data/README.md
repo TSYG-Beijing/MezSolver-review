@@ -34,19 +34,16 @@ three decoded frames and the detail routing output. The reference decodes
 one frame per chunk. The test also reuses a cached decoder context across
 chunks of two frames. The tolerances are `rtol=2e-5` and `atol=2e-6`.
 
-## Reproduction
+## Run the regression test
 
-Place the frozen sources identified above under
-`physicsnemo/experimental/models/MezSolver/` in an isolated checkout.
-Use the test helpers in this directory and run from the repository root.
+From the repository root, compare the current model with the frozen outputs.
 
 ```bash
-python test/experimental/models/MezSolver/generate_part_reference.py candidate.pth
+python -m pytest -q test/experimental/models/MezSolver/test_part_regression.py
 ```
 
-The generator refuses to overwrite existing files. Load the resulting
-file with `torch.load(path, map_location="cpu", weights_only=True)` and
-check the source hashes before comparing tensor values. A different
-PyTorch build can serialize identical tensors to different bytes.
-To establish a new numerical baseline, review any differences and select
-a new fixture version. The test suite never writes a reference.
+The regression test reads the stored fixture and never regenerates it.
+The [v3 source snapshot](https://github.com/TSYG-Beijing/MezSolver-review/tree/MezSolver_carcrash_test-v3/test/experimental/models/MezSolver)
+preserves the original generator for provenance. A different PyTorch build
+can serialize identical tensors to different bytes. Review tensor differences
+before adopting a new fixture version.
