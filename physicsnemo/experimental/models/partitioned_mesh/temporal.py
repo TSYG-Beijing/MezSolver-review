@@ -46,9 +46,10 @@ from jaxtyping import Float, Int
 from torch import Tensor, nn
 
 from physicsnemo.core import Module
+from physicsnemo.nn import Mlp
 
 from ._metadata import PartitionedMeshMetaData
-from .layers import MeshBlock
+from .layers import MeshBlock, _load_fourier_bands, _MeshFourier
 from .selective_scan import SelectiveStateSpaceBlock
 
 
@@ -81,7 +82,8 @@ class TemporalPredictor(Module):
     dropout : float, optional, default=0.0
         Residual-output dropout probability.
     fourier_frequencies : int, optional, default=6
-        Number of fixed physical-time Fourier bands.
+        Number of physical-time Fourier bands. Zero retains only normalized
+        time and its square.
     dynamic_region_exchange : bool, optional, default=False
         Insert one same-time neighbor update between the first and second SSM blocks.
     exchange_frame_chunk : int, optional, default=4
@@ -227,12 +229,16 @@ class TemporalPredictor(Module):
                 region_attention_heads=region_attention_heads,
                 region_attention_width=region_attention_width,
             )
+        # Keep the frequency buffer first for archived initialization hashes.
+        self._fourier = _MeshFourier(1, fourier_frequencies, "time_bands")
+        self.register_load_state_dict_pre_hook(_load_fourier_bands)
         part_embedding_dim = 8
         self.part_embedding = nn.Embedding(part_count, part_embedding_dim)
+        # Register the native MLP layers directly to preserve flat checkpoint
+        # keys and the position of each predictor's final linear layer.
+        known_input_dim = latent_dim + patch_feature_dim + part_embedding_dim
         self.condition = nn.Sequential(
-            nn.Linear(latent_dim + patch_feature_dim + part_embedding_dim, hidden_dim),
-            nn.SiLU(),
-            nn.Linear(hidden_dim, hidden_dim),
+            *Mlp(known_input_dim, hidden_dim, hidden_dim, act_layer=nn.SiLU).layers,
             nn.LayerNorm(hidden_dim),
         )
         self.spatial_blocks = nn.ModuleList(
@@ -244,15 +250,9 @@ class TemporalPredictor(Module):
             )
             for _ in range(spatial_layers)
         )
-        self.register_buffer(
-            "time_bands",
-            torch.pi * 2.0 ** torch.arange(fourier_frequencies, dtype=torch.float32),
-        )
-        self.time_embedding = nn.Sequential(
-            nn.Linear(2 + 2 * fourier_frequencies, hidden_dim),
-            nn.SiLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-        )
+        self.time_embedding = Mlp(
+            2 + 2 * fourier_frequencies, hidden_dim, hidden_dim, act_layer=nn.SiLU
+        ).layers
         self.temporal_blocks = nn.ModuleList(
             SelectiveStateSpaceBlock(
                 hidden_dim, state_dim, float(dropout), scan_backend
@@ -260,21 +260,14 @@ class TemporalPredictor(Module):
             for _ in range(temporal_layers)
         )
         self.temporal_norm = nn.LayerNorm(hidden_dim)
-        self.delta = nn.Sequential(
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.SiLU(),
-            nn.Linear(hidden_dim, latent_dim),
-        )
+        self.delta = Mlp(hidden_dim, hidden_dim, latent_dim, act_layer=nn.SiLU).layers
         if kinematic_residual:
             self.model_kwargs.update(kinematic_residual=True)
             # Constant-velocity baseline, conditioned on the initial latent,
             # undeformed geometry/design and part category only.
-            known_input_dim = latent_dim + patch_feature_dim + part_embedding_dim
-            self.base_velocity = nn.Sequential(
-                nn.Linear(known_input_dim, hidden_dim),
-                nn.SiLU(),
-                nn.Linear(hidden_dim, latent_dim),
-            )
+            self.base_velocity = Mlp(
+                known_input_dim, hidden_dim, latent_dim, act_layer=nn.SiLU
+            ).layers
             # Reuse the existing delta head as the nonlinear correction so no
             # parameter is left dead in this mode. Zero its output layer so
             # training starts exactly on the kinematic baseline.
@@ -293,6 +286,11 @@ class TemporalPredictor(Module):
                 region_attention_width=region_attention_width,
             )
             self.dynamic_exchange_gate = nn.Parameter(torch.zeros(()))
+
+    @property
+    def time_bands(self) -> Tensor:
+        """Return the time frequency schedule under its original name."""
+        return self._fourier.freqs
 
     def _exchange_at_each_time(
         self, sequence, region_edge_index, edge_attr, region_in_degree=None
@@ -510,9 +508,8 @@ class TemporalPredictor(Module):
                 spatial = block(spatial, region_edge_index, edge_attr, region_in_degree)
 
         tau = (times / scale).to(initial_latent.dtype)
-        phase = tau[:, None] * self.time_bands[None, :]
         time_features = torch.cat(
-            (tau[:, None], tau.square()[:, None], phase.sin(), phase.cos()), dim=-1
+            (tau[:, None], tau.square()[:, None], self._fourier(tau[:, None])), dim=-1
         )
         # The hidden recurrence is independent for each patch. Physical time
         # intervals scale the input-selective transition, including irregular grids.
@@ -538,10 +535,14 @@ class TemporalPredictor(Module):
             return initial_latent[None, :, :] + tau[:, None, None] * delta
         # Kinematic baseline: z(0) + tau * v0, with v0 from known inputs only.
         velocity = self.base_velocity(known).to(initial_latent.dtype)
-        baseline = initial_latent[None, :, :] + tau[:, None, None] * velocity[None, :, :]
+        baseline = (
+            initial_latent[None, :, :] + tau[:, None, None] * velocity[None, :, :]
+        )
         # Nonlinear correction from the reused delta head, pinned to zero at tau=0.
         correction = self.delta(hidden).transpose(0, 1)
         # A single initial-time query must match the first row of every
         # longer trajectory even after the residual head has been trained.
-        correction = torch.cat((torch.zeros_like(correction[:1]), correction[1:]), dim=0)
+        correction = torch.cat(
+            (torch.zeros_like(correction[:1]), correction[1:]), dim=0
+        )
         return baseline + correction

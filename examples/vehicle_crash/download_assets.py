@@ -28,12 +28,14 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 BUNDLE = "MezSolver_carcrash_test"
+RELEASE_TAG = f"{BUNDLE}-v2"
 URL = (
     "https://github.com/TSYG-Beijing/MezSolver-review/releases/download/"
-    f"{BUNDLE}/MezSolver_carcrash.zip"
+    f"{RELEASE_TAG}/MezSolver_carcrash.zip"
 )
-SHA256 = "c54857dc84d0d5127530fbcc1e6813582de02044ae2bdd40b33b581cfccbf3df"
-# Both offline exports retain the published checkpoints.
+SHA256 = "80cdf3ed9139b7789575a8bdb8082eedcdc81d373d8a0d44ac3e0b62deb87b58"
+# Legacy archives are accepted only with an explicit --archive.
+LEGACY_SHA256 = "c54857dc84d0d5127530fbcc1e6813582de02044ae2bdd40b33b581cfccbf3df"
 CORE_SHA256 = "889b122d019f7262b9454c34737546df9cbd32cc80d9c6a02305307715c4eb7a"
 PACKAGED_SHA256 = "2d41ed942accfb31926aaf0c49e372a4ee20d7475be8e4b399a8916e279c4c70"
 
@@ -78,7 +80,11 @@ def _member_path(member: zipfile.ZipInfo) -> Path:
 def _extract(archive: Path, stage: Path, *, offline: bool) -> None:
     """Verify the complete file and inspect every member before writing payloads."""
     with archive.open("rb") as stream:
-        allowed = (SHA256, PACKAGED_SHA256, CORE_SHA256) if offline else (SHA256,)
+        allowed = (
+            (SHA256, LEGACY_SHA256, PACKAGED_SHA256, CORE_SHA256)
+            if offline
+            else (SHA256,)
+        )
         if hashlib.file_digest(stream, "sha256").hexdigest() not in allowed:
             raise ValueError("SHA-256 mismatch for the English vehicle crash archive")
         stream.seek(0)

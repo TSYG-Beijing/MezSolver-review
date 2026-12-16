@@ -26,6 +26,8 @@ import torch
 from jaxtyping import Float
 from torch import Tensor, nn
 
+from physicsnemo.nn import Mlp
+
 LARGE_CORE = 2048
 SLOTS = 4
 WIDTH = 32
@@ -141,9 +143,7 @@ class SpatialDetail(nn.Module):
         super().__init__()
         self.readout = nn.Sequential(
             nn.LayerNorm(hidden + 3),
-            nn.Linear(hidden + 3, 64),
-            nn.SiLU(),
-            nn.Linear(64, WIDTH),
+            *Mlp(hidden + 3, 64, WIDTH, act_layer=nn.SiLU).layers,
         )
         self.fuse = nn.Linear(WIDTH, 128, bias=False)
         nn.init.zeros_(self.fuse.weight)

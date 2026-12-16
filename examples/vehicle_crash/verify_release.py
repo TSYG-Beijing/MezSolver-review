@@ -40,7 +40,14 @@ def _check(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
-BUNDLE_SHA256 = "acb94a13e6fa68881b52bbf34dc4d52878adb5b59ef9feb12b1d27088f8953f9"
+V2_BUNDLE_SHA256 = "1769e9c4fb792126d5f53da133eebc74168ed3f90f072a2cb8c34c41f22d9361"
+V2_MANIFEST_SHA256 = "9259d4ae345de9af859484bd54dfa81d429ed131cb8f75c2087f1a0f2237a97a"
+LEGACY_MANIFEST_SHA256 = (
+    "d9417182bf3a544bafa0a15b256af247228961ea7c0651c03c39b0b31de14bf4"
+)
+LEGACY_BUNDLE_SHA256 = (
+    "acb94a13e6fa68881b52bbf34dc4d52878adb5b59ef9feb12b1d27088f8953f9"
+)
 # The packaged imports change source bytes but retain the original training lock.
 PACKAGED_BUNDLE_SHA256 = (
     "449e314f1cb5eede749794f4a09f68493c0208614ab297744db228a9c68858b1"
@@ -59,11 +66,15 @@ def verify_bundle(root: Path) -> int:
     root = root.resolve(strict=True)
     manifest = root / "SHA256SUMS"
     inventory = _digest(manifest)
-    offline = {
+    runtime_manifests = {
+        V2_BUNDLE_SHA256: V2_MANIFEST_SHA256,
         PACKAGED_BUNDLE_SHA256: PACKAGED_MANIFEST_SHA256,
         CORE_BUNDLE_SHA256: CORE_MANIFEST_SHA256,
     }
-    _check(inventory == BUNDLE_SHA256 or inventory in offline, "Wrong bundle inventory")
+    _check(
+        inventory == LEGACY_BUNDLE_SHA256 or inventory in runtime_manifests,
+        "Wrong bundle inventory",
+    )
     expected = {}
     for line in manifest.read_text(encoding="utf-8").splitlines():
         digest, name = line.split("  ", maxsplit=1)
@@ -74,9 +85,9 @@ def verify_bundle(root: Path) -> int:
         )
         _check(_digest(file) == digest, f"Package checksum mismatch for {name}")
         expected[name] = digest
-    if inventory in offline:
+    if inventory in runtime_manifests:
         _check(
-            expected.get("model/SHA256SUMS") == offline[inventory],
+            expected.get("model/SHA256SUMS") == runtime_manifests[inventory],
             "Wrong model inventory",
         )
         runtime = json.loads((root / "model/runtime.json").read_bytes())
@@ -103,9 +114,14 @@ def verify_model(model: Path, record: dict) -> int:
     """Verify every file in the frozen manifest, including the five weights."""
     manifest = model / "SHA256SUMS"
     inventory = _digest(manifest)
+    runtime_manifests = (
+        V2_MANIFEST_SHA256,
+        PACKAGED_MANIFEST_SHA256,
+        CORE_MANIFEST_SHA256,
+    )
     _check(
         inventory
-        in (record["manifest_sha256"], PACKAGED_MANIFEST_SHA256, CORE_MANIFEST_SHA256),
+        in (record["manifest_sha256"], LEGACY_MANIFEST_SHA256, *runtime_manifests),
         "Wrong SHA256SUMS",
     )
     hashes = {}
@@ -123,8 +139,13 @@ def verify_model(model: Path, record: dict) -> int:
     _check(hashes["geometry.pt"] == lock["corrector"]["sha256"], "Wrong corrector")
     for branch, digest in lock["weights"].items():
         _check(hashes[f"{branch}.pt"] == digest, f"Wrong weights for {branch}")
-    if inventory in (PACKAGED_MANIFEST_SHA256, CORE_MANIFEST_SHA256):
+    if inventory in runtime_manifests:
         _check("runtime.json" in hashes, "Missing runtime metadata")
+        if inventory == V2_MANIFEST_SHA256:
+            _check(
+                hashes["runtime.json"] == record.get("runtime_sha256"),
+                "Wrong runtime digest",
+            )
         runtime = json.loads((model / "runtime.json").read_bytes())
         _check(runtime["release_sha256"] == hashes["model.json"], "Wrong runtime model")
         sources = {
@@ -279,6 +300,42 @@ def verify_gpu_replay(root: Path, record: dict) -> dict:
     return values
 
 
+def compare_shared_source(bundle: Path, source: Path) -> int:
+    """Compare the top-level inference modules with a local model checkout."""
+    snapshot = bundle / "model/source/runtime/partitioned_mesh"
+    expected = {p.name: _digest(p) for p in snapshot.glob("*.py")}
+    _check("model.py" in expected, "Missing shared model snapshot")
+    actual = {p.name: _digest(p) for p in source.glob("*.py")}
+    differences = sorted(
+        name
+        for name in expected.keys() | actual.keys()
+        if expected.get(name) != actual.get(name)
+    )
+    _check(not differences, f"Shared model source mismatch: {', '.join(differences)}")
+    return len(expected)
+
+
+def verify_prediction(path: Path, reference: dict) -> int:
+    """Check a CPU sample NPZ against the original English release, bit for bit."""
+    import numpy as np
+
+    fields = reference["arrays"]
+    with np.load(path, allow_pickle=False) as prediction:
+        _check(sorted(prediction.files) == sorted(fields), "Unexpected NPZ fields")
+        for name, spec in fields.items():
+            array = prediction[name]
+            _check(
+                list(array.shape) == spec["shape"]
+                and str(array.dtype) == spec["dtype"],
+                f"Unexpected shape or dtype for {name}",
+            )
+            digest = hashlib.sha256(
+                np.ascontiguousarray(array).view(np.uint8)
+            ).hexdigest()
+            _check(digest == spec["sha256"], f"CPU reference differs for {name}")
+    return math.prod(fields["displacement_mm"]["shape"])
+
+
 def main() -> None:
     """Verify the selected local artifacts against the reference identity."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -286,6 +343,18 @@ def main() -> None:
         "--bundle", type=Path, help="Extracted English inference package"
     )
     parser.add_argument("--model", type=Path, help="Directory containing SHA256SUMS")
+    parser.add_argument(
+        "--compare-source",
+        type=Path,
+        metavar="MODEL_DIR",
+        help="Compare the verified bundle with a partitioned_mesh source directory",
+    )
+    parser.add_argument(
+        "--prediction",
+        type=Path,
+        metavar="NPZ",
+        help="Check the 46.7 km/h CPU output against the original release",
+    )
     parser.add_argument(
         "--benchmark", type=Path, help="Directory with frames.csv and overall.csv"
     )
@@ -296,13 +365,32 @@ def main() -> None:
         help="Verify local replay totals in comparison.json, frames.csv, overall.csv and per_speed.csv",
     )
     args = parser.parse_args()
-    if not (args.bundle or args.model or args.benchmark or args.gpu_replay):
-        parser.error("Provide --bundle, --model, --benchmark or --gpu-replay")
+    if args.compare_source and not args.bundle:
+        parser.error("--compare-source requires --bundle")
+    if not (
+        args.bundle
+        or args.model
+        or args.benchmark
+        or args.gpu_replay
+        or args.prediction
+    ):
+        parser.error(
+            "Provide --bundle, --model, --benchmark, --gpu-replay or --prediction"
+        )
     record = json.loads(Path(__file__).with_name(f"{MODEL_NAME}.json").read_bytes())
     _check(record["name"] == MODEL_NAME, "Wrong model alias")
     results = {"name": MODEL_NAME}
     if args.bundle:
         results["bundle_files"] = verify_bundle(args.bundle)
+        if args.compare_source:
+            results["matching_modules"] = compare_shared_source(
+                args.bundle, args.compare_source
+            )
+    if args.prediction:
+        reference = Path(__file__).with_name("reference") / "v2_parity.json"
+        results["matching_components"] = verify_prediction(
+            args.prediction, json.loads(reference.read_bytes())
+        )
     if args.model:
         results["verified_files"] = verify_model(args.model, record)
     if args.benchmark:

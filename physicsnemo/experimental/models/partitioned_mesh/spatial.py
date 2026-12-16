@@ -40,7 +40,13 @@ from torch.utils.checkpoint import checkpoint
 from physicsnemo.core import Module
 
 from ._metadata import PartitionedMeshMetaData
-from .layers import MeshBlock, MultiscaleCorePooling, _mlp
+from .layers import (
+    MeshBlock,
+    MultiscaleCorePooling,
+    _load_fourier_bands,
+    _MeshFourier,
+    _mlp,
+)
 
 
 class DecoderContext(NamedTuple):
@@ -119,7 +125,8 @@ class PartitionAutoencoder(Module):
     part_embedding_dim : int, optional, default=8
         Width of the categorical part embedding.
     fourier_frequencies : int, optional, default=4
-        Number of fixed Fourier bands for decoder local coordinates.
+        Number of axis-wise Fourier bands for decoder local coordinates.
+        Zero disables the Fourier features.
     decoder_hidden_dim : int, optional, default=256
         Width of the geometry-conditioned decoder.
     checkpoint_encoder : bool, optional, default=False
@@ -286,6 +293,9 @@ class PartitionAutoencoder(Module):
         self.observed_mask = observed_mask
         self.latent_dims = latent_dims
         self.decode_chunk_size = decode_chunk_size
+        # Keep the frequency buffer first for archived initialization hashes.
+        self._fourier = _MeshFourier(3, fourier_frequencies, "fourier_bands")
+        self.register_load_state_dict_pre_hook(_load_fourier_bands)
         self.memberships = nn.ModuleDict(
             {
                 name: nn.EmbeddingBag(
@@ -327,10 +337,6 @@ class PartitionAutoencoder(Module):
             )
             for _ in range(region_layers)
         )
-        frequencies = torch.pi * 2.0 ** torch.arange(
-            fourier_frequencies, dtype=torch.float32
-        )
-        self.register_buffer("fourier_bands", frequencies)
         spatial_dim = known_dim + part_embedding_dim + 6 * fourier_frequencies
         self.decoder_spatial = _mlp(spatial_dim, decoder_hidden_dim, decoder_hidden_dim)
         self.decoder_film = _mlp(
@@ -503,13 +509,17 @@ class PartitionAutoencoder(Module):
             self._validate_graph(batch, decode=False)
         return self._encode(batch)[0]
 
+    @property
+    def fourier_bands(self) -> Tensor:
+        """Return the decoder frequency schedule under its original name."""
+        return self._fourier.freqs
+
     def _decoder_inputs(self, batch: Mapping[str, Tensor]) -> Tensor:
         r"""Combine static, categorical and Fourier features in decode order."""
         index, patch = batch["decode_index"], batch["decode_patch"]
         static = self.known_features(batch)[index]
         local_xyz = static[:, 3:6]
-        phase = local_xyz[..., None] * self.fourier_bands[None, None, :]
-        fourier = torch.cat((phase.sin(), phase.cos()), -1).flatten(1)
+        fourier = self._fourier(local_xyz)
         part = self.part_embedding(batch["patch_part_index"])[patch]
         return torch.cat((static, part, fourier), -1)
 

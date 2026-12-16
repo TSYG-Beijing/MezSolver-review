@@ -11,7 +11,7 @@
 | [有限元网格预处理](docs/api/models/partitioned_mesh.rst#build-a-finite-element-graph-on-cpu) | [CPU 运行示例](docs/api/preprocess_partitioned_mesh.py) · [从本地有限元数据重建整车拓扑图](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
 | [整车训练入口](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.py) | [Python 启动与卡数设置](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md) · [下载或校验静态图](examples/vehicle_crash/README.md#static-topology) |
 | [单卡与多卡训练](docs/api/models/partitioned_mesh.rst#configure-vehicle-training-on-one-or-more-gpus) | [逐卡预检与 NCCL 通信检查](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md#check-your-gpus) · [梯度累积、训练精度和显存配置](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md#effective-batch-size) |
-| [下载英文权重与推理包](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip) | 1.11 GB，包含五个权重文件、网格、拓扑和 46.7 km/h 初始帧样例 · [推理说明](examples/vehicle_crash/README.md#run-the-released-model) |
+| [下载英文权重与推理包 · v2](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v2/MezSolver_carcrash.zip) | 1.11 GB，包含共享的 PhysicsNeMo 模型、五个权重文件、网格、拓扑和 46.7 km/h 初始帧样例 · [推理说明](examples/vehicle_crash/README.md#run-the-released-model) |
 | [从仓库运行整车推理](examples/vehicle_crash/README.md#run-the-released-model) | [下载并解压](examples/vehicle_crash/download_assets.py) · [校验发布包与测试结果](examples/vehicle_crash/verify_release.py) · [运行推理](examples/vehicle_crash/inference.py) |
 | [共享模型](physicsnemo/experimental/models/partitioned_mesh/model.py) | 分区自编码器、时序预测器和网格修正网络 |
 | [合成数据示例](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | 在 CPU 上运行三阶段训练、评估与导出 |
@@ -159,6 +159,6 @@ python examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/tra
 python examples/vehicle_crash/verify_release.py --benchmark docs/benchmarks/yaris-1214
 ```
 
-将 `--model /path/to/MezSolver_carcrash_test/model` 加到最后一条命令，可校验[英文权重包](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test)。在随包提供的 46.7 km/h 样例上，原版与英文版的 [CPU 推理结果](examples/vehicle_crash/reference/parity.json) 在全部 30 帧中逐分量一致。12 个测试工况的指标沿用原始评测记录。完整仿真时序数据需另行准备。
+将 `--model /path/to/MezSolver_carcrash_test/model` 加到最后一条命令，可校验 [v2 英文权重包](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v2)。按[共享模型校验步骤](examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction)可核对源码，并将 46.7 km/h 样例的 30 帧 CPU 预测与首版英文权重包逐项比较。[标签转换记录](examples/vehicle_crash/reference/parity.json)保留了原版与英文版的对比结果。12 个测试工况的指标沿用原始评测记录。完整仿真时序数据需另行准备。
 
 参见[许可证](LICENSE.txt)和[第三方声明](THIRD_PARTY_NOTICES.md)。

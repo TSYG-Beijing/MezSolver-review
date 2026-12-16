@@ -29,7 +29,7 @@ def _sample(tmp_path, monkeypatch, *, edition=None):
     """Build a tiny inventory with the same format as the packaged one."""
     file = tmp_path / "predict.py"
     file.write_bytes(b"pass\n")
-    pin = "BUNDLE_SHA256"
+    pin = "LEGACY_BUNDLE_SHA256"
     if edition:
         pin = f"{edition}_BUNDLE_SHA256"
         model = tmp_path / "model"
@@ -96,7 +96,7 @@ def test_launch_modes(tmp_path, monkeypatch, check):
     ]
 
 
-@pytest.mark.parametrize("edition", ["PACKAGED", "CORE"])
+@pytest.mark.parametrize("edition", ["PACKAGED", "CORE", "V2"])
 def test_packaged_imports(tmp_path, monkeypatch, edition):
     """Resolve the model inside the checked bundle from another working directory."""
     bundle = tmp_path / "extracted package"
@@ -149,12 +149,15 @@ def test_protect_output(tmp_path):
         inference.run(tmp_path, "cpu", 0, None)
 
 
-def test_core_inventory_cannot_use_another_model_pin(tmp_path, monkeypatch):
-    """Bind each offline release to its own model manifest."""
-    _sample(tmp_path, monkeypatch, edition="CORE")
+@pytest.mark.parametrize("edition", ["CORE", "V2"])
+def test_core_inventory_cannot_use_another_model_pin(tmp_path, monkeypatch, edition):
+    """Bind each runtime release to its own model manifest."""
+    _sample(tmp_path, monkeypatch, edition=edition)
     monkeypatch.setattr(
-        verify_release, "PACKAGED_MANIFEST_SHA256", verify_release.CORE_MANIFEST_SHA256
+        verify_release,
+        "PACKAGED_MANIFEST_SHA256",
+        getattr(verify_release, f"{edition}_MANIFEST_SHA256"),
     )
-    monkeypatch.setattr(verify_release, "CORE_MANIFEST_SHA256", "0" * 64)
+    monkeypatch.setattr(verify_release, f"{edition}_MANIFEST_SHA256", "0" * 64)
     with pytest.raises(ValueError, match="Wrong model inventory"):
         verify_release.verify_bundle(tmp_path)

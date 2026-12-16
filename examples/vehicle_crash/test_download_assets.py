@@ -53,7 +53,7 @@ def test_release_pin():
     digest, filename = reference.read_text(encoding="ascii").split()
     assert assets.SHA256 == digest
     assert assets.URL.startswith("https://github.com/TSYG-Beijing/MezSolver-review/")
-    assert assets.URL.endswith(f"/{assets.BUNDLE}/{filename}")
+    assert assets.URL.endswith(f"/{assets.BUNDLE}-v2/{filename}")
 
 
 def test_local_bundle(tmp_path, monkeypatch):
@@ -74,7 +74,7 @@ def test_local_bundle(tmp_path, monkeypatch):
     assert list(output.parent.iterdir()) == [output]
 
 
-@pytest.mark.parametrize("pin", ["PACKAGED_SHA256", "CORE_SHA256"])
+@pytest.mark.parametrize("pin", ["LEGACY_SHA256", "PACKAGED_SHA256", "CORE_SHA256"])
 def test_packaged_archive_is_offline_only(tmp_path, monkeypatch, offline, pin):
     """Accept an offline pin only when the caller supplies the archive."""
     archive = _fixture(tmp_path, monkeypatch, f"{assets.BUNDLE}/README.md")

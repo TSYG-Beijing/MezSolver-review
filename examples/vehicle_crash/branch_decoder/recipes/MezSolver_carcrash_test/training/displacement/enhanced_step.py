@@ -20,6 +20,7 @@ import torch
 from torch import nn
 
 from physicsnemo.experimental.models.partitioned_mesh.model import OneStepPredictor
+from physicsnemo.nn import Mlp
 
 
 class EnhancedOneStepPredictor(nn.Module):
@@ -57,11 +58,9 @@ class EnhancedOneStepPredictor(nn.Module):
             nn.LayerNorm(context_dim),
             nn.SiLU(),
         )
-        self.correction = nn.Sequential(
-            nn.Linear(2 * context_dim, context_dim),
-            nn.SiLU(),
-            nn.Linear(context_dim, latent_dim),
-        )
+        self.correction = Mlp(
+            2 * context_dim, context_dim, latent_dim, act_layer=nn.SiLU
+        ).layers
         # No perturbation to the inherited forecast before the first update.
         nn.init.zeros_(self.correction[-1].weight)
         nn.init.zeros_(self.correction[-1].bias)

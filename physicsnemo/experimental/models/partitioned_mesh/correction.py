@@ -26,6 +26,7 @@ from jaxtyping import Bool, Float, Int
 from torch import Tensor, nn
 
 from physicsnemo.core import Module
+from physicsnemo.nn import Mlp
 
 from ._metadata import PartitionedMeshMetaData
 
@@ -134,12 +135,11 @@ class DynamicsCorrectionNetwork(Module):
             "length_scale_mm": float(length_scale_mm),
         }
         self.length_scale_mm = float(length_scale_mm)
+        # The edge output alone is bias-free. Mlp shares one bias setting.
         self.edge_message = nn.Sequential(
             nn.Linear(8, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, 3, bias=False)
         )
-        self.contact_gate = nn.Sequential(
-            nn.Linear(4, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, 1)
-        )
+        self.contact_gate = Mlp(4, int(hidden_dim), 1, act_layer=nn.SiLU).layers
         for layer in (self.edge_message[-1], self.contact_gate[-1]):
             nn.init.zeros_(layer.weight)
         nn.init.zeros_(self.contact_gate[-1].bias)

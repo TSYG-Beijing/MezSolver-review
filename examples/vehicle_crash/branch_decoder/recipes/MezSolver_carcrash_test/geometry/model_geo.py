@@ -28,12 +28,20 @@ import numpy as np
 import torch
 from torch import nn
 
+from physicsnemo.nn import Mlp
+
 ROOT = Path(__file__).resolve().parent
 GRAPH_PATH = ROOT / "topology" / "graph.npz"
 GRAPH_SHA = "1c320fe7fd9d612a909bdc75a8e7433e76643dfcfa77c6606e24beb3036748ea"
 MESH_SHA = "0517d26faeb81fc684fd23e3b4870b0d9ee932c8fcba4cd833851143c4b501c1"
 VERSION = "MezSolver_carcrash_test/fusion_geometry_v1"
 N = 1488757
+
+# The released checkpoint records the exact training source. Bind its legacy
+# source to the original weight file, independently of the active runtime.
+_RELEASED_GEOMETRY = "9ccbfbcdf5f2ad0aef0f054cedde8dda3b5f3ef48a855497ff5536618eb6e7f8"
+_RELEASED_SOURCE = "b384fde81eaf8e6ca147b25273019cf9a74ef14c799989ff590ae3027aa61ffb"
+_PRE_MLP_SOURCE = "4813bec3d16a5151fedf664f0540cfffa9cc5b4a217599d09b6f372ad00c7714"
 
 
 def digest(path):
@@ -144,7 +152,8 @@ class GeometryCorrector(nn.Module):
         self.bf16 = bf16
         self.in_layer = nn.Sequential(nn.Linear(48, width), nn.SiLU())
         self.block = nn.Sequential(
-            nn.Linear(width, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU()
+            *Mlp(width, width, width, act_layer=nn.SiLU).layers,
+            nn.SiLU(),
         )
         self.out = nn.Linear(width, 7)
         nn.init.zeros_(self.out.weight)
@@ -191,20 +200,28 @@ def predict(model, g, raw, speed_kmh):
 def load_best(path, device, *, release_sha=None, checkpoint_sha=None):
     """Strictly load a completed geometry checkpoint for evaluation only.
 
-    Pass the expected digest of the *new* release/model.json via release_sha
-    when attaching this module to the independently replayed MezSolver_carcrash_test prediction.
+    Pass the expected fusion digest via release_sha. The original English
+    checkpoint and the previous training recipe keep their source identities.
     """
-    if checkpoint_sha is not None and digest(path) != checkpoint_sha:
+    actual_sha = digest(path)
+    if checkpoint_sha is not None and actual_sha != checkpoint_sha:
         raise ValueError("Geometry checkpoint fingerprint mismatch")
     ck = torch.load(path, map_location="cpu", weights_only=True)
     prov = ck["provenance"]
+    source = prov["sources"]["model_geo.py"]
+    compatible = (
+        prov["version"] == VERSION and source in (digest(__file__), _PRE_MLP_SOURCE)
+    ) or (
+        actual_sha == _RELEASED_GEOMETRY
+        and source == _RELEASED_SOURCE
+        and prov["version"] == "R11_1214/fusion_geometry_v1"
+    )
     if (
-        prov["version"] != VERSION
+        not compatible
         or prov["graph"] != GRAPH_SHA
         or prov["mesh"] != MESH_SHA
         or prov["test_used"] is not False
         or prov["observations"] != [0]
-        or prov["sources"]["model_geo.py"] != digest(__file__)
     ):
         raise ValueError("Incompatible geometry checkpoint")
     if release_sha is not None and prov["release"] != release_sha:

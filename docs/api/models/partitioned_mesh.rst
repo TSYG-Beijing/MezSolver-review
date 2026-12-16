@@ -1,18 +1,13 @@
 Partitioned mesh displacement models
 ====================================
 
-Import the models from `model.py`_. Run `predict_partitioned_mesh.py`_ to
-see both prediction paths, or follow the `training recipe`_ to fit and
-export a model on a synthetic mesh.
+The public API in `model.py`_ maps an observed displacement field to
+patch tokens and predicts nodal displacements at later times.
 
-.. code-block:: python
-
-    from physicsnemo.experimental.models.partitioned_mesh.model import (
-        OneStepPredictor,
-        PartAutoencoder,
-        PartitionAutoencoder,
-        TemporalPredictor,
-    )
+* `Run the model API on CPU`_ with four nodes and random weights.
+* `Run the released vehicle forecast`_ with the trained weights and mesh.
+* `Restore an earlier checkpoint`_ or `predict with a trained model`_
+  from the synthetic `training recipe`_.
 
 Choose the predictor by the observations available at inference.
 
@@ -29,10 +24,10 @@ displacements as patch tokens and decode predictions in node order.
 Run the model API on CPU
 ------------------------
 
-Follow the `installation instructions`_, then run this command from the
-repository root. The script creates a four-node graph and initializes
-random weights. It checks tensor shapes and finite values without any
-dataset or checkpoint.
+Follow the `installation instructions`_ to add the experimental model
+directory to the pinned PhysicsNeMo checkout and install it in your
+environment. From the review repository root, run `predict_partitioned_mesh.py`_.
+It uses synthetic inputs and needs no checkpoint, vehicle data or GPU.
 
 .. code-block:: bash
 
@@ -43,19 +38,153 @@ Expected output::
     Initial latent (2, 8)
     Trajectory (3, 4, 3)
     One-step forecast (4, 3)
+    Strict reload reproduced all three frames
 
-The script's ``example_graph()`` defines the input tensors. Its ``main()``
-shows the calls below for two patches with eight latent channels each.
+To call the models interactively, start Python in ``docs/api``. The
+script's ``example_graph()`` supplies two patches with two core nodes
+each. Its ``forecast_on_grid()`` follows these same three calls.
 
-1. ``spatial.encode(graph)`` returns one token per patch. Halo rows
-   participate in message passing. Only core rows contribute to pooling.
-2. ``temporal(...)`` preserves the initial latent at time zero and
-   returns a tensor ordered by time, patch and latent channel.
-   ``spatial.decode_frames(graph, states)`` returns three displacement
-   components per requested node at each time.
-3. For a separate single-step forecast, encode a second observation,
-   call ``one_step(...)`` with both states and pass the result to
-   ``spatial.decode(graph, next_state)``.
+.. code-block:: python
+
+    import torch
+    from predict_partitioned_mesh import example_graph
+    from physicsnemo.experimental.models.partitioned_mesh.model import (
+        OneStepPredictor, PartitionAutoencoder, TemporalPredictor,
+    )
+
+    graph = example_graph()
+    spatial = PartitionAutoencoder(part_count=2, latent_dims=(4, 2, 2)).eval()
+    temporal = TemporalPredictor(latent_dim=spatial.latent_dim, part_count=2).eval()
+    times = torch.tensor([0.0, 0.01, 0.03])
+    with torch.inference_mode():
+        initial = spatial.encode(graph)                          # (2, 8)
+        states = temporal(
+            initial, graph["patch_features"], graph["patch_part_index"],
+            graph["region_edge_index"], times, time_scale=0.03,
+        )                                                        # (3, 2, 8)
+        trajectory = spatial.decode_frames(graph, states, frame_batch_size=2)
+        print(tuple(trajectory.shape))                           # (3, 4, 3)
+
+Each patch contributes one token. Halo nodes participate in message
+passing, while only core nodes contribute to pooling. At time zero
+``states[0]`` equals ``initial`` exactly. Decoding that state gives an
+autoencoder reconstruction. Use ``graph["q"]`` when you need the exact
+observed field. The decoded axes are time, node and Cartesian component.
+
+For a separate one-step forecast, supply another observation at 0.01 s.
+Continue in the same session. The following call forecasts 0.03 s.
+
+.. code-block:: python
+
+    one_step = OneStepPredictor(latent_dim=spatial.latent_dim, part_count=2).eval()
+    observed = graph["q"].clone()
+    observed[:, 0] = torch.tensor([0.0, 0.01, 0.02, 0.03])
+    with torch.inference_mode():
+        current = spatial.encode({**graph, "q": observed})
+        next_state = one_step(
+            initial, current, graph["patch_features"], graph["patch_part_index"],
+            dt_previous=0.01, dt_next=0.02, time_reference=0.015, current_time=0.01,
+        )
+        print(tuple(spatial.decode(graph, next_state).shape))     # (4, 3)
+
+Run the released vehicle forecast
+---------------------------------
+
+From the review repository root, choose a new extraction directory and
+an unused output file. `download_assets.py`_ verifies the release archive.
+Follow ``ENVIRONMENT.md`` inside the extracted folder for its dependencies.
+
+.. code-block:: bash
+
+    V=examples/vehicle_crash
+    BUNDLE="$PWD/MezSolver_carcrash_test"
+    python "$V/download_assets.py" --output "$BUNDLE"
+    python "$V/verify_release.py" --bundle "$BUNDLE" --compare-source physicsnemo/experimental/models/partitioned_mesh
+    python "$V/inference.py" --bundle "$BUNDLE" --device cpu --check
+    python "$V/inference.py" --bundle "$BUNDLE" --device cpu --out prediction.npz
+
+`inference.py`_ verifies the package and starts its ``predict.py`` in a
+fresh process. ``--check`` loads the networks and checks node assignments
+without forecasting. Inspect the printed module paths for
+``PartAutoencoder`` and ``TemporalPredictor``. The v2 runtime loads the
+installed ``physicsnemo.experimental.models.partitioned_mesh`` package
+when its source files match the bundled model. If the package is absent,
+the runtime uses a byte-identical snapshot. If an installed source differs,
+install the matching revision or use a clean environment with the stock
+version specified in ``ENVIRONMENT.md``.
+
+The `vehicle example`_ adds three residual branches and a geometry
+corrector to the shared predictors. Its input is a single initial state
+at 46.7 km/h. Read the output from the repository root.
+
+.. code-block:: python
+
+    import numpy as np
+
+    with np.load("prediction.npz", allow_pickle=False) as forecast:
+        displacement = forecast["displacement_mm"]
+        node_ids = forecast["node_ids"]
+        times = forecast["times_s"]
+        print(displacement.shape)  # (30, 1488757, 3)
+        print(times[-1], node_ids[0], displacement[-1, 0])
+
+Row ``j`` of each frame corresponds to the solver ID ``node_ids[j]``.
+The 30 output frames cover 5 to 150 ms. ``times_s`` stores seconds.
+
+For the four-thread CPU reference environment, run the following
+optional regression check. It compares all five arrays, including the
+solver node order, with the original English release. This is an exact
+bitwise check. Other platforms and GPU kernels can round differently.
+
+.. code-block:: bash
+
+    python "$V/verify_release.py" --prediction prediction.npz
+
+Restore an earlier checkpoint
+------------------------------
+
+Use the saved constructor arguments and load the state dictionaries with
+``strict=True``. For example, after running the CPU `training recipe`_,
+execute this weight check in the generic example directory for its
+Stage 2 ``best.pt``.
+
+.. code-block:: python
+
+    import torch
+    from physicsnemo.experimental.models.partitioned_mesh.model import (
+        PartitionAutoencoder, TemporalPredictor,
+    )
+
+    ck = torch.load("runs/stage2/best.pt", map_location="cpu", weights_only=True)
+    spatial = PartitionAutoencoder(**ck["ae_kwargs"]).eval()
+    temporal = TemporalPredictor(**ck["dynamics_kwargs"]).eval()
+    spatial.load_state_dict(ck["ae_state"], strict=True)
+    temporal.load_state_dict(ck["dynamics_state"], strict=True)
+
+For actual predictions, keep the training mesh, part order, normalization
+and time reference with the weights. `Predict with a trained model`_
+shows how to restore these settings and the optional Stage 3 corrector.
+The vehicle release also needs its decoder groups, slot map and branch
+weights. Use the vehicle commands above to restore the complete ensemble.
+
+Native layers and checkpoint keys
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* ``physicsnemo.nn.Mlp`` builds the SiLU networks for the predictors,
+  contact gate, detail readout and vehicle extensions. The model retains
+  the original layer indices, including the three linear layers of the
+  residual decoder. The ``FCLayer`` adapter in `layers.py`_ also accepts
+  older flat linear keys such as ``node_input.0.weight``.
+* ``physicsnemo.nn.FourierPositionalEmbedding`` encodes local XYZ in
+  `spatial.py`_ and scaled time in `temporal.py`_. The defaults are four
+  spatial bands and six temporal bands. Set ``fourier_frequencies=0``
+  on the corresponding model to omit its sinusoidal channels. The time
+  features still include scaled time and its square. Keep the saved
+  ``fourier_bands`` and ``time_bands`` entries when restoring weights.
+
+If strict loading reports missing keys or shape mismatches, check the
+saved architecture and group order. Older Transformer checkpoints require
+their original temporal implementation.
 
 Partition a finite-element mesh
 -------------------------------
@@ -370,7 +499,10 @@ Further API details
     refer to decoded rows. The fixed pairs and normals approximate contact
     at selected nodes and do not capture sliding surface contact.
 
-.. _installation instructions: ../../../examples/structural_mechanics/partitioned_mesh_displacement/README.md#run-all-three-stages-on-cpu
+.. _installation instructions: ../../../README.md#install-the-models
+.. _vehicle example: ../../../examples/vehicle_crash/README.md#run-the-released-model
+.. _download_assets.py: ../../../examples/vehicle_crash/download_assets.py
+.. _inference.py: ../../../examples/vehicle_crash/inference.py
 .. _partition_mesh.py: ../partition_mesh.py
 .. _adaptive.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/adaptive.py
 .. _partition.py: ../../../physicsnemo/experimental/models/partitioned_mesh/preprocessing/partition.py
@@ -386,6 +518,7 @@ Further API details
 .. _training recipe: ../../../examples/structural_mechanics/partitioned_mesh_displacement/README.md
 .. _data format: ../../../examples/structural_mechanics/partitioned_mesh_displacement/DATA_FORMAT.md
 .. _model.py: ../../../physicsnemo/experimental/models/partitioned_mesh/model.py
+.. _layers.py: ../../../physicsnemo/experimental/models/partitioned_mesh/layers.py
 .. _spatial.py: ../../../physicsnemo/experimental/models/partitioned_mesh/spatial.py
 .. _temporal.py: ../../../physicsnemo/experimental/models/partitioned_mesh/temporal.py
 .. _one_step.py: ../../../physicsnemo/experimental/models/partitioned_mesh/one_step.py

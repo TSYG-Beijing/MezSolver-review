@@ -18,7 +18,7 @@ validation and 12 test trajectories.
 ## Run the released model
 
 From the repository root, use [download_assets.py](download_assets.py)
-to verify and extract the pinned English release into a new directory.
+to verify and extract the pinned [v2 release][release] into a new directory.
 Follow the bundle's `ENVIRONMENT.md` to install the inference dependencies.
 
 ```bash
@@ -56,26 +56,48 @@ python -B predict.py --device cpu --check
 python -B predict.py --device cpu --out prediction.npz
 ```
 
-For the published ZIP, the first command checks 98 model files and recomputes the seven archived
-test metrics. The second loads the networks and verifies the mesh and node
+For v2, the first command checks 108 model files and recomputes the seven
+archived test metrics. The second loads the networks and verifies the mesh and node
 assignments. The third writes a new NPZ file of about 542 MB. Its
 `displacement_mm` array has shape `(30, 1488757, 3)` and follows `node_ids`
 in solver order. The first prediction is at 5 ms and the last at 150 ms.
 For GPU inference, see the CUDA and Mamba requirements in `ENVIRONMENT.md`.
 
-The local `MezSolver_carcrash_core.zip` export uses the same commands and
-keeps all five weight files and the training record intact. Its 108-file
-model inventory includes `model/runtime.json` for the active sources. The
-vehicle adapter supplies the saved slot map to the shared PhysicsNeMo model.
-The predictor loads the installed `physicsnemo.experimental.models.partitioned_mesh.model`
-or its byte-identical export on stock versions that predate this module.
-The repository verifier also supports the published release and the earlier
-105-file model inventory, each with its own SHA-256 digest.
-
 To verify the download before extraction, save the [SHA-256 file][checksum]
 beside the ZIP and run `sha256sum -c MezSolver_carcrash.zip.sha256`.
 On Windows, run `Get-FileHash .\MezSolver_carcrash.zip -Algorithm SHA256`
 and compare its output with the [recorded digest](reference/MezSolver_carcrash.zip.sha256).
+
+### Check the shared model and CPU prediction
+
+The v2 runtime loads the installed
+`physicsnemo.experimental.models.partitioned_mesh.model` when its sources
+match the archive. A stock PhysicsNeMo installation without that package
+uses the bundled copy of the same 11 Python files. A conflicting installation
+raises an error. The loader prints the spatial and temporal class paths.
+The vehicle adapter binds the saved part groups and detail slots.
+
+All five weight files, the training record and the mesh match the
+[first English release][legacy]. The new `model/runtime.json` identifies the
+active inference code separately from the original training source hashes.
+For earlier local archives, use `--archive` to select the exact ZIP. Network
+downloads accept only the v2 digest.
+
+From the repository root, compare the extracted model sources with this
+checkout. The second command optionally checks a four-thread CPU prediction
+against the [original sample fingerprints](reference/v2_parity.json).
+
+```bash
+python "$V/verify_release.py" --bundle "$BUNDLE" --compare-source physicsnemo/experimental/models/partitioned_mesh
+python "$V/verify_release.py" --prediction prediction.npz
+```
+
+On the bundled 46.7 km/h sample, v2 matched all 133,988,130 float32
+displacement components from the first English release exactly. The maximum
+absolute difference over 30 frames was 0 mm. The prediction check also
+covers solver IDs, timestamps, speed and model identity. It requires identical bits.
+Different hardware, thread counts or math libraries can change rounding.
+Use the environment in the reference file for this regression check.
 
 ## Which checkpoint produced the benchmark?
 
@@ -95,9 +117,10 @@ Use the matching `model/source` and `vehicle_partition` in the ZIP for
 inference. The training recipe below creates a new release with its own
 source hashes. The complete simulation histories must be supplied separately.
 
-[zip]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip
-[release]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test
-[checksum]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip.sha256
+[zip]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v2/MezSolver_carcrash.zip
+[release]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v2
+[legacy]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test
+[checksum]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v2/MezSolver_carcrash.zip.sha256
 
 ## Prepare the example
 

@@ -31,6 +31,7 @@ from jaxtyping import Float, Int, Real
 from torch import Tensor, nn
 
 from physicsnemo.core import Module
+from physicsnemo.nn import Mlp
 
 from ._metadata import PartitionedMeshMetaData
 
@@ -125,13 +126,10 @@ class OneStepPredictor(Module):
         input_dim = (
             3 * self.latent_dim + self.patch_feature_dim + int(part_embedding_dim) + 6
         )
-        self.network = nn.Sequential(
-            nn.Linear(input_dim, int(hidden_dim)),
-            nn.SiLU(),
-            nn.Linear(int(hidden_dim), int(hidden_dim)),
-            nn.SiLU(),
-            nn.Linear(int(hidden_dim), self.latent_dim),
-        )
+        # Keep network.0, network.2 and network.4 in existing checkpoints.
+        self.network = Mlp(
+            input_dim, [int(hidden_dim)] * 2, self.latent_dim, act_layer=nn.SiLU
+        ).layers
         # Exact zero initialization would prevent the first dynamics loss from
         # reaching the previous-frame encoder. Keep a small nonzero residual.
         nn.init.normal_(self.network[-1].weight, mean=0.0, std=1e-3)

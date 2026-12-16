@@ -37,6 +37,7 @@ def test_reference_identity(tmp_path):
     """Reject a changed release before opening any checkpoint."""
     record = json.loads(Path(__file__).with_name(f"{MODEL_NAME}.json").read_bytes())
     assert record["name"] == "MezSolver_carcrash_test"
+    assert record["manifest_sha256"] == verify_release.V2_MANIFEST_SHA256
     assert record["frame_count"] == record["test_cases"] * len(record["prediction_ms"])
     manifest = json.loads(
         (Path(__file__).parent / "vehicle_partition/manifest.json").read_bytes()
@@ -65,8 +66,82 @@ def test_payload_mismatch(tmp_path):
         )
 
 
+def test_compare_shared_source(tmp_path):
+    """Detect changed, missing or extra model files without importing the model."""
+    snapshot = tmp_path / "model/source/runtime/partitioned_mesh"
+    snapshot.mkdir(parents=True)
+    source = tmp_path / "checkout"
+    source.mkdir()
+    with pytest.raises(ValueError, match="Missing shared model"):
+        verify_release.compare_shared_source(tmp_path, source)
+    for path in (snapshot, source):
+        (path / "model.py").write_bytes(b"shared")
+    assert verify_release.compare_shared_source(tmp_path, source) == 1
+    for data in (b"different", None):
+        if data is None:
+            (source / "model.py").unlink()
+        else:
+            (source / "model.py").write_bytes(data)
+        with pytest.raises(ValueError, match="model.py"):
+            verify_release.compare_shared_source(tmp_path, source)
+    (source / "model.py").write_bytes(b"shared")
+    (source / "other.py").touch()
+    with pytest.raises(ValueError, match="other.py"):
+        verify_release.compare_shared_source(tmp_path, source)
+
+
+def test_cpu_sample_regression(tmp_path):
+    """Require the same solver order, displacement bits, dtype and frame count."""
+    import numpy as np
+
+    output = tmp_path / "tiny.npz"
+    arrays = {
+        "displacement_mm": np.zeros((1, 2, 3), dtype=np.float32),
+        "node_ids": np.array([2, 7]),
+        "speed_kmh": np.array(46.667),
+    }
+    fields = {
+        key: {
+            "shape": list(value.shape),
+            "dtype": str(value.dtype),
+            "sha256": hashlib.sha256(value.tobytes()).hexdigest(),
+        }
+        for key, value in arrays.items()
+    }
+    reference = {"arrays": fields}
+    np.savez(output, **arrays)
+    assert verify_release.verify_prediction(output, reference) == 6
+    for variation in (
+        {"node_ids": arrays["node_ids"][::-1]},
+        {"displacement_mm": -arrays["displacement_mm"]},
+        {"displacement_mm": arrays["displacement_mm"].astype(np.float64)},
+        {"displacement_mm": arrays["displacement_mm"][0]},
+        {"extra": np.array(0)},
+    ):
+        np.savez(output, **(arrays | variation))
+        with pytest.raises(ValueError):
+            verify_release.verify_prediction(output, reference)
+
+
+def test_shared_model_matches_original_cpu_record():
+    """Anchor the v2 forecast regression to the pre-existing English prediction."""
+    folder = Path(__file__).parent / "reference"
+    previous = json.loads((folder / "parity.json").read_bytes())
+    current = json.loads((folder / "v2_parity.json").read_bytes())
+    displacement = current["arrays"]["displacement_mm"]
+    comparison = current["comparison"]
+    assert displacement["shape"] == [previous["frames"], previous["nodes"], 3]
+    assert displacement["sha256"] == previous["english_sha256"]
+    assert comparison["displacement_sha256"] == displacement["sha256"]
+    assert comparison["components"] == previous["components"]
+    assert comparison["changed_components"] == 0
+    assert comparison["max_abs_diff_mm"] == 0
+
+
 @pytest.mark.parametrize("change", [None, "model", "source", "omission", "missing"])
-@pytest.mark.parametrize("pin", ["PACKAGED_MANIFEST_SHA256", "CORE_MANIFEST_SHA256"])
+@pytest.mark.parametrize(
+    "pin", ["PACKAGED_MANIFEST_SHA256", "CORE_MANIFEST_SHA256", "V2_MANIFEST_SHA256"]
+)
 def test_runtime_identity(tmp_path, monkeypatch, change, pin):
     """Require a complete runtime inventory while keeping the trained lock intact."""
     digest = hashlib.sha256(b"").hexdigest()
@@ -106,6 +181,9 @@ def test_runtime_identity(tmp_path, monkeypatch, change, pin):
     record = {
         "manifest_sha256": "published",
         "release_sha256": release,
+        "runtime_sha256": hashlib.sha256(
+            (tmp_path / "runtime.json").read_bytes()
+        ).hexdigest(),
         "input_frames": [0],
     }
     with pytest.raises(ValueError, match="Wrong SHA256SUMS"):
@@ -117,6 +195,10 @@ def test_runtime_identity(tmp_path, monkeypatch, change, pin):
     )
     if change is None:
         assert verify_model(tmp_path, record) == 6
+        if pin == "V2_MANIFEST_SHA256":
+            record["runtime_sha256"] = "unrelated"
+            with pytest.raises(ValueError, match="Wrong runtime digest"):
+                verify_model(tmp_path, record)
     else:
         with pytest.raises(ValueError, match="Wrong runtime"):
             verify_model(tmp_path, record)

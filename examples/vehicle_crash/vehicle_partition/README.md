@@ -64,4 +64,4 @@ python "$P/build_barrier_contacts.py" --mesh "$DATA/assets/mesh_5055.npz" \
 These checks read only the partition. Follow the [vehicle example](../README.md)
 to connect your simulation data and launch training.
 
-[bundle]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip
+[bundle]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v2/MezSolver_carcrash.zip

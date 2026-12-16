@@ -17,13 +17,15 @@
 """Exercise the shared partitioned-mesh implementation through the vehicle recipe."""
 
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import torch
-from geometry import loss_geo
+from geometry import loss_geo, model_geo
 from joint import joint_loss
 from residual.residual_network import tile_context
 from training.displacement.part_decoder import spatial_model
@@ -65,6 +67,54 @@ def _checkpoint(version):
 
 class TestVehicleAdapter(unittest.TestCase):
     """Check legacy checkpoints, decoder panel routing and metric precision on CPU."""
+
+    def test_geometry_source_compatibility(self):
+        """Keep the previous recipe readable without trusting an arbitrary source."""
+        net = model_geo.GeometryCorrector(8, bf16=False)
+        provenance = {
+            "version": model_geo.VERSION,
+            "graph": model_geo.GRAPH_SHA,
+            "mesh": model_geo.MESH_SHA,
+            "observations": [0],
+            "test_used": False,
+            "release": "fusion",
+            "cfg": {"width": 8},
+            "bf16": False,
+            "sources": {},
+        }
+        checkpoint = {"provenance": provenance, "model": net.state_dict()}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "geometry.pt"
+            for source in (
+                model_geo.digest(model_geo.__file__),
+                model_geo._PRE_MLP_SOURCE,
+            ):
+                provenance["sources"]["model_geo.py"] = source
+                torch.save(checkpoint, path)
+                restored = model_geo.load_best(
+                    path,
+                    "cpu",
+                    release_sha="fusion",
+                    checkpoint_sha=model_geo.digest(path),
+                )
+                self.assertFalse(restored.training or restored.bf16)
+                torch.testing.assert_close(
+                    net.state_dict(), restored.state_dict(), atol=0, rtol=0
+                )
+            with self.assertRaisesRegex(ValueError, "fingerprint"):
+                model_geo.load_best(path, "cpu", checkpoint_sha="invalid")
+            with self.assertRaisesRegex(ValueError, "another fusion"):
+                model_geo.load_best(path, "cpu", release_sha="unrelated")
+            provenance["sources"]["model_geo.py"] = "unknown"
+            torch.save(checkpoint, path)
+            with self.assertRaisesRegex(ValueError, "Incompatible"):
+                model_geo.load_best(path, "cpu")
+            # Even valid legacy metadata cannot authenticate different weights.
+            provenance["version"] = "R11_1214/fusion_geometry_v1"
+            provenance["sources"]["model_geo.py"] = model_geo._RELEASED_SOURCE
+            torch.save(checkpoint, path)
+            with self.assertRaisesRegex(ValueError, "Incompatible"):
+                model_geo.load_best(path, "cpu", checkpoint_sha=model_geo.digest(path))
 
     def test_checkpoint_versions(self):
         """Restore every saved tensor through the public PhysicsNeMo model types."""

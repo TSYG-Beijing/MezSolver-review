@@ -25,7 +25,7 @@ from jaxtyping import Bool, Float, Int
 from torch import Tensor, nn
 from torch.nn import functional as F
 
-from physicsnemo.nn import FCLayer
+from physicsnemo.nn import FCLayer, FourierPositionalEmbedding
 
 
 class _LinearCompatibleFCLayer(FCLayer):
@@ -343,3 +343,38 @@ class MultiscaleCorePooling(nn.Module):
             pooled.index_add_(0, patch, h.float() * attention[:, slot, None])
             tokens.append(projection(pooled.to(h.dtype)))
         return torch.cat(tokens, -1)
+
+
+def _save_fourier_bands(embedding, state, prefix, local_metadata):
+    """Keep the original flat buffer name, including any enclosing model prefix."""
+    if prefix.endswith("_fourier."):
+        key = prefix.removesuffix("_fourier.") + embedding.band_key
+        state[key] = state.pop(prefix + "freqs")
+
+
+def _load_fourier_bands(model, state, prefix, *args):
+    """Route a legacy schedule to the native embedding before strict loading."""
+    legacy = prefix + model._fourier.band_key
+    current = prefix + "_fourier.freqs"
+    if legacy in state and current not in state:
+        state[current] = state.pop(legacy)
+
+
+class _MeshFourier(FourierPositionalEmbedding):
+    """Native axis-major encoding with the original mesh checkpoint layout."""
+
+    def __init__(self, in_dim: int, num_bands: int, band_key: str) -> None:
+        # The native constructor requires one band. A disabled encoding still
+        # has an empty persistent buffer in archived mesh checkpoints.
+        super().__init__(in_dim, max(1, num_bands), include_input=False)
+        if num_bands == 0:
+            self.freqs = self.freqs[:0].clone()
+        self.band_key = band_key
+        self.register_state_dict_post_hook(_save_fourier_bands)
+
+    def forward(self, x: Tensor) -> Tensor:
+        """Match the original multiplication's type promotion under AMP."""
+        values = x.to(torch.promote_types(x.dtype, self.freqs.dtype))
+        if self.num_bands == 0:
+            return values[..., :0]
+        return super().forward(values)

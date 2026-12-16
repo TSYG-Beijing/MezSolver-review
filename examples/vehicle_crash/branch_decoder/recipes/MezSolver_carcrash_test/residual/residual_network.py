@@ -22,6 +22,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from physicsnemo.nn import Mlp
+
 
 class SpatialResidual(nn.Module):
     """Nonlinear patch autoencoder with a 3-vector translation skip and learned internal shape."""
@@ -30,20 +32,14 @@ class SpatialResidual(nn.Module):
         super().__init__()
         self.k = k
         self.latent = latent
-        self.encode_net = nn.Sequential(
-            nn.Linear(3 * k, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, latent - 3),
-        )
-        self.decode_net = nn.Sequential(
-            nn.Linear(latent - 3, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, 3 * k),
-        )
+        # The joint decoder packs the three linear layers by their flat indices
+        # (0, 2, 4), which also identify the weights in released checkpoints.
+        self.encode_net = Mlp(
+            3 * k, [hidden, hidden], latent - 3, act_layer=nn.SiLU
+        ).layers
+        self.decode_net = Mlp(
+            latent - 3, [hidden, hidden], 3 * k, act_layer=nn.SiLU
+        ).layers
 
     def encode(self, u, m):
         """Encode the routed features for a residual branch."""
@@ -80,15 +76,9 @@ class TemporalResidual(nn.Module):
             "freqs",
             torch.arange(1, freq + 1, dtype=torch.float32).view(1, 1, -1) * math.pi,
         )
-        self.condition = nn.Sequential(
-            nn.Linear(2 * freq + 8, 96), nn.SiLU(), nn.Linear(96, 2 * width)
-        )
-        self.mix = nn.Sequential(
-            nn.Linear(width * 2, 128), nn.SiLU(), nn.Linear(128, width)
-        )
-        self.readout = nn.Sequential(
-            nn.Linear(width, 128), nn.SiLU(), nn.Linear(128, latent)
-        )
+        self.condition = Mlp(2 * freq + 8, 96, 2 * width, act_layer=nn.SiLU).layers
+        self.mix = Mlp(width * 2, 128, width, act_layer=nn.SiLU).layers
+        self.readout = Mlp(width, 128, latent, act_layer=nn.SiLU).layers
         self.lift = nn.Linear(width, width)
 
     def forward(self, s, context, idx):
