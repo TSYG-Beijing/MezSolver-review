@@ -22,7 +22,8 @@ import json
 from pathlib import Path
 
 import pytest
-from verify_release import MODEL_NAME, verify_benchmark, verify_model
+import verify_release
+from verify_release import MODEL_NAME, verify_benchmark, verify_gpu_replay, verify_model
 
 
 def _csv(path, rows):
@@ -37,6 +38,13 @@ def test_reference_identity(tmp_path):
     record = json.loads(Path(__file__).with_name(f"{MODEL_NAME}.json").read_bytes())
     assert record["name"] == "MezSolver_carcrash_test"
     assert record["frame_count"] == record["test_cases"] * len(record["prediction_ms"])
+    manifest = json.loads(
+        (Path(__file__).parent / "vehicle_partition/manifest.json").read_bytes()
+    )
+    speeds = dict(zip(manifest["case_ids"], manifest["speed_kmh"], strict=True))
+    assert record["test_speeds_kmh"] == sorted(
+        round(speeds[case], 1) for case in manifest["splits"]["test"]
+    )
     (tmp_path / "SHA256SUMS").write_text("untrusted", encoding="utf-8")
     with pytest.raises(ValueError, match="Wrong SHA256SUMS"):
         verify_model(tmp_path, record)
@@ -57,8 +65,66 @@ def test_payload_mismatch(tmp_path):
         )
 
 
-def test_frame_weights_and_duplicates(tmp_path):
-    """Distinguish pooled errors from frame means and reject duplicated times."""
+@pytest.mark.parametrize("change", [None, "model", "source", "omission", "missing"])
+@pytest.mark.parametrize("pin", ["PACKAGED_MANIFEST_SHA256", "CORE_MANIFEST_SHA256"])
+def test_runtime_identity(tmp_path, monkeypatch, change, pin):
+    """Require a complete runtime inventory while keeping the trained lock intact."""
+    digest = hashlib.sha256(b"").hexdigest()
+    lock = {
+        "test_used": False,
+        "split": "val",
+        "input_frames": [0],
+        "parent_sha": digest,
+        "corrector": {"sha256": digest},
+        "weights": {"branch": digest},
+        "source": {"runner.py": "historical"},
+    }
+    (tmp_path / "model.json").write_bytes(json.dumps(lock).encode())
+    release = hashlib.sha256((tmp_path / "model.json").read_bytes()).hexdigest()
+    runtime = {
+        "format": "mezsolver_runtime_v1",
+        "release_sha256": "other" if change == "model" else release,
+        "source": {"runner.py": "other" if change == "source" else digest},
+    }
+    (tmp_path / "runtime.json").write_bytes(json.dumps(runtime).encode())
+    (tmp_path / "source").mkdir()
+    for name in ("backbone.pt", "geometry.pt", "branch.pt", "source/runner.py"):
+        (tmp_path / name).touch()
+    if change == "omission":
+        (tmp_path / "source/second.py").touch()
+    elif change == "missing":
+        (tmp_path / "source/runner.py").unlink()
+        runtime["source"] = {}
+        (tmp_path / "runtime.json").write_bytes(json.dumps(runtime).encode())
+    lines = [
+        f"{hashlib.sha256(item.read_bytes()).hexdigest()}  {item.relative_to(tmp_path).as_posix()}\n"
+        for item in tmp_path.rglob("*")
+        if item.is_file()
+    ]
+    manifest = tmp_path / "SHA256SUMS"
+    manifest.write_bytes("".join(lines).encode())
+    record = {
+        "manifest_sha256": "published",
+        "release_sha256": release,
+        "input_frames": [0],
+    }
+    with pytest.raises(ValueError, match="Wrong SHA256SUMS"):
+        verify_model(tmp_path, record)
+    monkeypatch.setattr(
+        verify_release,
+        pin,
+        hashlib.sha256(manifest.read_bytes()).hexdigest(),
+    )
+    if change is None:
+        assert verify_model(tmp_path, record) == 6
+    else:
+        with pytest.raises(ValueError, match="Wrong runtime"):
+            verify_model(tmp_path, record)
+
+
+@pytest.fixture
+def benchmark(tmp_path):
+    """Two synthetic frames with unequal counts and displacement energies."""
     frames = [
         dict(
             model="MezSolver",
@@ -84,6 +150,7 @@ def test_frame_weights_and_duplicates(tmp_path):
     record = dict(
         prediction_ms=[5, 10],
         test_cases=1,
+        test_speeds_kmh=[46.0],
         node_frames=4,
         frame_count=2,
         test_metrics=metrics,
@@ -93,7 +160,77 @@ def test_frame_weights_and_duplicates(tmp_path):
         tmp_path / "overall.csv",
         [dict(model="MezSolver", frames=2, valid_node_frames=4, **metrics)],
     )
+    return record, metrics, frames
+
+
+def test_frame_weights_and_duplicates(tmp_path, benchmark):
+    """Distinguish pooled errors from frame means and reject duplicated times."""
+    record, metrics, frames = benchmark
     assert verify_benchmark(tmp_path, record) == pytest.approx(metrics)
     _csv(tmp_path / "frames.csv", [frames[0], frames[0]])
     with pytest.raises(ValueError, match="Duplicate"):
         verify_benchmark(tmp_path, record)
+
+
+@pytest.fixture
+def replay(tmp_path, benchmark):
+    """Create local replay summaries without shipping extra vehicle data."""
+    record, metrics, _ = benchmark
+    record = {
+        **record,
+        "release_sha256": "active",
+        "reference_release_sha256": "historical",
+        "input_frames": [0],
+        "test_metrics": {**metrics, "pos_rmse_mm": 2.1},
+    }
+    comparison = {
+        "model_sha256": "active",
+        "original_model_sha256": "historical",
+        "input_frames": [0],
+        "test_speeds": 1,
+        "frames": 2,
+        "valid_node_frames": 4,
+        "metrics": metrics,
+        "absolute_delta": {**dict.fromkeys(metrics, 0.0), "pos_rmse_mm": 0.1},
+    }
+    (tmp_path / "comparison.json").write_text(json.dumps(comparison), encoding="utf-8")
+    _csv(tmp_path / "per_speed.csv", [{"speed_kmh": 46.0, **metrics}])
+    return record, metrics
+
+
+def test_english_gpu_replay(tmp_path, replay):
+    """Check all frame totals and bind the independent replay to both model hashes."""
+    record, metrics = replay
+    assert verify_gpu_replay(tmp_path, record) == pytest.approx(metrics)
+    with pytest.raises(ValueError, match="Unexpected replay model"):
+        verify_gpu_replay(tmp_path, {**record, "release_sha256": "other"})
+    with pytest.raises(ValueError, match="differs"):
+        verify_benchmark(tmp_path, record)
+
+
+@pytest.mark.parametrize(
+    ("file", "field", "replacement", "error"),
+    [
+        ("frames.csv", "speed_kmh", "99.9", "Unexpected test speeds"),
+        ("frames.csv", "valid_nodes", "0", "Invalid frame node count"),
+        ("frames.csv", "pos_energy_mm2", "0", "Invalid frame energy"),
+        ("frames.csv", "mag_sse_mm2", "nan", "Invalid frame mag_sse_mm2"),
+        ("per_speed.csv", "pos_rmse_mm", "0", "Wrong per-speed pos_rmse_mm"),
+        ("per_speed.csv", "speed_kmh", "99.9", "Wrong per-speed replay coverage"),
+    ],
+)
+def test_replay_rejects_inconsistent_rows(
+    tmp_path, replay, file, field, replacement, error
+):
+    """Validate the speed identities and per-speed totals independently of the mean."""
+    record, _ = replay
+    directory = tmp_path
+    with (directory / file).open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    initial = rows[0]["speed_kmh"]
+    for row in rows:
+        if row["speed_kmh"] == initial:
+            row[field] = replacement
+    _csv(directory / file, rows)
+    with pytest.raises(ValueError, match=error):
+        verify_gpu_replay(directory, record)

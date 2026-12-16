@@ -22,6 +22,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import torch
+
 from physicsnemo.experimental.models.partitioned_mesh.model import (
     OneStepPredictor,
     PartitionAutoencoder,
@@ -66,6 +67,10 @@ def export_models(checkpoint: Path, output: Path) -> None:
         if any(present):
             if not all(present) or stage != 3:
                 raise ValueError("Incomplete or misplaced Stage 3 dynamics correction")
+            if payload.get("manifest_signature") is None:
+                raise ValueError(
+                    "Stage 3 dynamics correction requires a manifest_signature"
+                )
             from physicsnemo.experimental.models.partitioned_mesh.model import (
                 DynamicsCorrectionNetwork,
             )
@@ -82,11 +87,11 @@ def export_models(checkpoint: Path, output: Path) -> None:
             model.eval().save(str(bundle / f"{name}.mdlus"))
         if stage in (2, 3):
             clock = {"temporal_reference_time": payload.get("temporal_reference_time")}
+            # Older trajectory checkpoints may omit the dataset identity.
+            if payload.get("manifest_signature") is not None:
+                clock["manifest_signature"] = payload["manifest_signature"]
             if all(present):
-                clock.update(
-                    dynamics_correction=True,
-                    manifest_signature=payload["manifest_signature"],
-                )
+                clock["dynamics_correction"] = True
             (bundle / "trajectory_clock.json").write_text(
                 json.dumps(clock, indent=2) + "\n", encoding="utf-8"
             )

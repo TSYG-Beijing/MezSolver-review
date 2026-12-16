@@ -24,7 +24,6 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
-
 import train_stage_1
 from displacement.config import parser
 from displacement.data import PartitionedDisplacementDataset

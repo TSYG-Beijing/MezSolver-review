@@ -18,7 +18,6 @@
 
 import numpy as np
 import pytest
-
 from displacement.frame_sampling import focus_frame_mask, sample_future_frames
 
 

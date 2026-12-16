@@ -90,7 +90,7 @@ def parser(stage):
         cli.add_argument(
             "--vehicle-focus",
             action="store_true",
-            help="Enable R08 part-specific sampling, motion supervision and validation",
+            help="Enable part-specific sampling, motion supervision and validation",
         )
         cli.add_argument(
             "--focus-batch-fractions",

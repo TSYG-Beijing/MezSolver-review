@@ -76,6 +76,8 @@ def test_reproducible_schema_normal_orientation_and_clearance(tmp_path):
     b = tmp_path / "b.npz"
     write_catalog(mesh, a, max_gap_mm=10)
     write_catalog(mesh, b, max_gap_mm=10)
+    with pytest.raises(FileExistsError):
+        write_catalog(mesh, a, max_gap_mm=10)
     assert a.read_bytes() == b.read_bytes()
     with np.load(a, allow_pickle=False) as archive:
         assert archive["format"].item() == "oriented_node_contacts_v1"

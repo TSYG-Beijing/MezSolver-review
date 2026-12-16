@@ -26,9 +26,10 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.distributed as dist
+from torch.nn.parallel import DistributedDataParallel
+
 from physicsnemo.experimental.models import partitioned_mesh
 from physicsnemo.experimental.models.partitioned_mesh.model import TemporalPredictor
-from torch.nn.parallel import DistributedDataParallel
 
 from .config import epoch_learning_rate, read_validation_patches
 from .data import PartitionedDisplacementDataset, file_hash, identity

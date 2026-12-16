@@ -9,6 +9,7 @@ export a model on a synthetic mesh.
 
     from physicsnemo.experimental.models.partitioned_mesh.model import (
         OneStepPredictor,
+        PartAutoencoder,
         PartitionAutoencoder,
         TemporalPredictor,
     )
@@ -412,12 +413,17 @@ The vehicle example shares the model API and has its own training sequence.
    `pipeline.py`_ lists the commands in execution order, including the
    residual branches, joint refinement and geometry correction.
 2. The `vehicle spatial trainer`_ calls ``build_grouped_models()`` in
-   `vehicle part_decoder.py`_. It specializes the spatial decoder by part and
-   pairs it with ``EnhancedOneStepPredictor`` in `enhanced_step.py`_.
-3. `backbone11.py`_ restores the spatial model in ``load_base()`` and
+   `vehicle part_decoder.py`_. The adapter supplies ``group_names`` and
+   ``detail=True`` to ``PartAutoencoder`` from the public model entry point
+   and loads the original state dictionary strictly. Vehicle-specific node
+   ownership and frozen slot validation stay in the example. The one-step
+   training head wraps the core predictor in `enhanced_step.py`_.
+3. `encode_backbone.py`_ restores the spatial model in ``load_base()`` and
    constructs ``TemporalPredictor`` in ``new_dynamics()``. See
-   ``Forecast.forward()`` in `temporal11.py`_ for the temporal call and
-   `inference1214.py`_ for the selected ensemble's prediction path.
+   ``Forecast.forward()`` in `train_temporal.py`_ for the temporal call. Sampled
+   panels use ``prepare_decoder_context()`` and ``decode_frames()`` with the
+   current case's features and shared geometry. See
+   `predict_release.py`_ for the selected ensemble's prediction path.
 
 Configure vehicle training on one or more GPUs
 -----------------------------------------------
@@ -522,6 +528,6 @@ group definitions and scales.
 .. _vehicle spatial trainer: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/training/train_stage_1.py
 .. _vehicle part_decoder.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/training/displacement/part_decoder.py
 .. _enhanced_step.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/training/displacement/enhanced_step.py
-.. _backbone11.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/backbone11.py
-.. _temporal11.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/temporal11.py
-.. _inference1214.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/inference1214.py
+.. _encode_backbone.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/encode_backbone.py
+.. _train_temporal.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train_temporal.py
+.. _predict_release.py: ../../../examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/predict_release.py

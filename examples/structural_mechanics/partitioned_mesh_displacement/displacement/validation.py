@@ -28,6 +28,32 @@ from .data import file_hash
 from .objective import precision_context, tensor_batch
 
 
+def fixed_validation_mask(data):
+    """Verify the Stage 1 panel before indexing either trainer or evaluator outputs."""
+    panel = data.manifest["stage1_validation_panel"]
+    rows_file = data.path.parent / panel["node_rows"]
+    if file_hash(rows_file) != panel["node_rows_sha256"]:
+        raise ValueError("Validation scoring nodes differ from the fixed panel")
+    row_ids = np.load(rows_file, allow_pickle=False)
+    if (
+        row_ids.ndim != 1
+        or not len(row_ids)
+        or len(row_ids) != panel["node_count"]
+        or row_ids.dtype.kind not in "iu"
+        or row_ids.min() < 0
+        or row_ids.max() >= data.node_count
+        or np.any(row_ids[1:] <= row_ids[:-1])
+    ):
+        raise ValueError("Invalid fixed validation node rows")
+    if not np.array_equal(
+        np.unique(data.mesh["node_patch"][row_ids]), panel["patches"]
+    ):
+        raise ValueError("Validation node rows do not match the declared patches")
+    scoring_rows = np.zeros(data.node_count, dtype=bool)
+    scoring_rows[row_ids] = True
+    return scoring_rows
+
+
 def _prepare_evaluation(
     ae,
     data,
@@ -64,25 +90,7 @@ def _prepare_evaluation(
         and patch_ids is not None
         and np.array_equal(np.sort(patches), panel.get("patches", []))
     ):
-        rows_file = data.path.parent / panel["node_rows"]
-        if file_hash(rows_file) != panel["node_rows_sha256"]:
-            raise ValueError("Validation scoring nodes differ from the fixed panel")
-        row_ids = np.load(rows_file, allow_pickle=False)
-        if (
-            row_ids.ndim != 1
-            or not len(row_ids)
-            or len(row_ids) != panel["node_count"]
-            or row_ids.dtype.kind not in "iu"
-            or row_ids.min() < 0
-            or row_ids.max() >= data.node_count
-            or np.any(row_ids[1:] <= row_ids[:-1])
-        ):
-            raise ValueError("Invalid fixed validation node rows")
-        np.testing.assert_array_equal(
-            np.unique(data.mesh["node_patch"][row_ids]), np.sort(patches)
-        )
-        scoring_rows = np.zeros(data.node_count, dtype=bool)
-        scoring_rows[row_ids] = True
+        scoring_rows = fixed_validation_mask(data)
     assembly = (
         CircularAssemblyValidation(data)
         if getattr(data, "circular_assemblies", None)

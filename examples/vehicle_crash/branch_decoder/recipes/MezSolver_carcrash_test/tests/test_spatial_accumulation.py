@@ -17,20 +17,18 @@
 """Exercise spatial update scaling and checkpoint configuration on CPU."""
 
 import os
-import sys
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import torch
+from training.displacement.config import parser
+from training.displacement.config_loader import parse_args
+from training.displacement.execution import accumulation_plan
+from training.displacement.spatial_update import accumulate_graphs, mean_metrics
 
 ROOT = Path(__file__).resolve().parents[1]
-with patch.object(sys, "path", [str(ROOT), *sys.path]):
-    from training.displacement.config import parser
-    from training.displacement.config_loader import parse_args
-    from training.displacement.execution import accumulation_plan
-    from training.displacement.spatial_update import accumulate_graphs, mean_metrics
 
 
 class GraphObjective(torch.nn.Module):

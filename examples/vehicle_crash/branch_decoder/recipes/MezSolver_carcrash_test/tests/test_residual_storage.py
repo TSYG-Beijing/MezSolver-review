@@ -32,7 +32,11 @@ def synthetic_metadata(path):
     """Supply only the metadata read when importing the residual data module."""
     cases = {"train": list(range(92)), "val": list(range(92, 104))}
     if path.name == "manifest.json":
-        return {"splits": cases, "speed_kmh": [50] * 104, "case_ids": list(range(104))}
+        return {
+            "splits": {**cases, "test": list(range(104, 116))},
+            "speed_kmh": [50] * 116,
+            "case_ids": list(range(116)),
+        }
     return {
         "cases": cases,
         "initialization": "MezSolver_carcrash_test_scratch",
@@ -40,21 +44,15 @@ def synthetic_metadata(path):
     }
 
 
-with patch.object(sys, "path", [str(ROOT), str(ROOT / "residual"), *sys.path]):
-    from training import displacement
-    from training.displacement import execution
-
-    with patch.dict(
-        sys.modules,
-        {
-            "displacement": displacement,
-            "displacement.execution": execution,
-            "paths11": SimpleNamespace(
-                assets=ROOT, runs=ROOT, tmp=ROOT, read_json=synthetic_metadata
-            ),
-        },
-    ):
-        import data11
+with patch.dict(
+    sys.modules,
+    {
+        "residual.recipe_paths": SimpleNamespace(
+            assets=ROOT, runs=ROOT, tmp=ROOT, read_json=synthetic_metadata
+        ),
+    },
+):
+    from residual import residual_data
 
 
 class ResidualStorageTest(unittest.TestCase):
@@ -70,12 +68,16 @@ class ResidualStorageTest(unittest.TestCase):
             stamp = {"case": 1, "split": split, "observations": [0], "sha": "test"}
             with (
                 self.subTest(split=split),
-                patch.dict(data11.cases, {split: [1]}),
-                patch.object(data11, "read_json", return_value=stamp),
-                patch.object(data11, "read", side_effect=lambda _, key: fields[key]),
-                patch.object(data11, "storage_device", return_value=cpu) as choose,
+                patch.dict(residual_data.cases, {split: [1]}),
+                patch.object(residual_data, "read_json", return_value=stamp),
+                patch.object(
+                    residual_data, "read", side_effect=lambda _, key: fields[key]
+                ),
+                patch.object(
+                    residual_data, "storage_device", return_value=cpu
+                ) as choose,
             ):
-                arrays = data11.load_arrays(nodes, nodes >= 0, cpu, split)
+                arrays = residual_data.load_arrays(nodes, nodes >= 0, cpu, split)
                 obs, err, valid, energy = arrays
                 if split == "train":
                     size = sum(t.numel() * t.element_size() for t in (*arrays, err))
@@ -97,15 +99,15 @@ class ResidualStorageTest(unittest.TestCase):
         valid = torch.rand(2, 257, 30, 2, generator=rng) > 0.2
         valid[:, 0] = False
         err = torch.randn(*valid.shape, 3, generator=rng) * 10 * valid.unsqueeze(-1)
-        expected = data11.constants(err, valid)
+        expected = residual_data.constants(err, valid)
         original = err.clone()
-        scale = data11.normalize_training(err, valid, cpu)
+        scale = residual_data.normalize_training(err, valid, cpu)
         torch.testing.assert_close(scale, expected)
         self.assertEqual(scale[0].item(), 5.0)
         ci = torch.tensor([1, 0, 1, 1])
         pi = torch.tensor([256, 0, 15, 256])
         for context in (False, True):
-            y, w, x = data11.training_batch(
+            y, w, x = residual_data.training_batch(
                 (obs, err, valid, None), ci, pi, with_context=context
             )
             torch.testing.assert_close(

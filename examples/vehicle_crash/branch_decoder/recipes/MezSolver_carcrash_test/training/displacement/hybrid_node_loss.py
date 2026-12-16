@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Region- and material-weighted node displacement loss used by R07."""
+"""Region- and material-weighted node displacement loss for finite-element meshes."""
 
 import numpy as np
 import torch

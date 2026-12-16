@@ -17,7 +17,7 @@
 
 set -eo pipefail
 cd "$(dirname "$0")"
-source env11.sh
+source environment.sh
 output="$WORK11/spatial"
 assets="$VEHICLE_PARTITION/assets"
 test ! -f "$output/config.json"
@@ -29,7 +29,7 @@ case ${MEZSOLVER_CHECKPOINT_ENCODER:-} in
     on) options+=(--checkpoint-encoder) ;;
     off) options+=(--no-checkpoint-encoder) ;;
 esac
-"$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node="$NUM_GPUS" --max-restarts=0 training/train_stage_1.py \
+"$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node="$NUM_GPUS" --max-restarts=0 --module training.train_stage_1 \
   --manifest "$VEHICLE_PARTITION/manifest.json" --circular-assembly-groups "$assets/wheel_training_groups.npz" \
   --config "$R11/conf/stage1.yaml" \
   --val-patch-ids-file "$assets/validation_patches.json" --output "$output" "${options[@]}"

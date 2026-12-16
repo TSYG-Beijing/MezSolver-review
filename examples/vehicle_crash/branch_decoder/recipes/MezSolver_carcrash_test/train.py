@@ -68,14 +68,9 @@ def environment(root, work, partition, num_gpus, settings=None):
     env = os.environ.copy()
     for key in ("PYTHONOPTIMIZE", "PARTS_WARM_START", "FINAL_LOCK"):
         env.pop(key, None)
-    paths = [str(root), str(root / "training"), str(root / "residual")]
-    if env.get("PYTHONPATH"):
-        paths.extend(
-            str(Path(item or ".").resolve())
-            for item in env["PYTHONPATH"].split(os.pathsep)
-        )
     env.update(
-        PYTHONPATH=os.pathsep.join(paths),
+        RECIPE_DIR=str(root),
+        MEZSOLVER_WORK=str(work),
         R11=str(root),
         WORK11=str(work),
         PYTHON=sys.executable,
@@ -93,9 +88,9 @@ def environment(root, work, partition, num_gpus, settings=None):
     return env
 
 
-def checked(root, env, *args):
+def checked(root, env, module, *args):
     """Run a Python subcommand in the selected recipe."""
-    subprocess.run([*PYTHON, *args], cwd=root, env=env, check=True)  # noqa: S603 - internal argument lists only
+    subprocess.run([*PYTHON, "-m", module, *args], cwd=root, env=env, check=True)  # noqa: S603 - internal argument lists only
 
 
 def fresh_paths(output, work):
@@ -231,19 +226,17 @@ def resume(output, requested):
     describe_devices(devices, settings["cache_device"])
     env = environment(output, work, Path(record["partition"]), num, settings)
     probe(output, env, num)
-    checked(
-        output,
-        env,
-        "-c",
-        "from displacement.recipe import verify_runtime; verify_runtime(training=True)",
-    )
+    checked(output, env, "training.displacement.recipe", "verify")
     Pipeline(output, work, env).run()
 
 
 def probe(root, env, num):
     """Run the real CUDA kernel and a collective without vehicle data."""
     subprocess.run(  # noqa: S603 - fixed probe and the selected Python executable
-        [*distributed_command(num), *SCAN_ARGS], cwd=root, env=env, check=True
+        [*distributed_command(num), "--module", *SCAN_ARGS],
+        cwd=root,
+        env=env,
+        check=True,
     )
 
 
@@ -349,13 +342,13 @@ def main(argv=None):
     if args.action == "check":
         num = count(requested if requested not in (None, "auto") else 1)
         env = environment(ROOT, ROOT, EXAMPLE / "vehicle_partition", num)
-        checked(ROOT, env, "-m", "displacement.recipe", "check")
-        for script in (
-            "residual/check_seam.py",
-            "joint/check_joint.py",
-            "geometry/check_geo.py",
+        checked(ROOT, env, "training.displacement.recipe", "check")
+        for module in (
+            "residual.check_seam",
+            "joint.check_joint",
+            "geometry.check_geo",
         ):
-            checked(ROOT, env, script)
+            checked(ROOT, env, module)
         return
     if "LOCAL_RANK" in os.environ or "RANK" in os.environ:
         parser.error("Start train.py outside torchrun")
@@ -373,7 +366,7 @@ def main(argv=None):
     )
     if args.action == "preflight":
         env = environment(ROOT, ROOT, EXAMPLE / "vehicle_partition", num, settings)
-        checked(ROOT, env, "-m", "displacement.recipe", "prepare")
+        checked(ROOT, env, "training.displacement.recipe", "prepare")
         probe(ROOT, env, num)
         return
     partition = args.partition.resolve()
@@ -389,16 +382,24 @@ def main(argv=None):
         return
     output, work = fresh_paths(output, work)
     env = environment(ROOT, work, partition, num, settings)
-    checked(ROOT, env, "-m", "displacement.recipe", "prepare")
-    sys.path.insert(0, str(EXAMPLE))
-    from download_topology import MESH_SHA256, ensure_topology, verify_topology
+    checked(ROOT, env, "training.displacement.recipe", "prepare")
+    from geometry.model_geo import MESH_SHA
 
-    check_inputs(partition, MESH_SHA256)
-    topology = ensure_topology(args.topology_dir, offline=args.offline)
+    check_inputs(partition, MESH_SHA)
+    topology = args.topology_dir.expanduser().resolve()
+    flags = ["--offline"] if args.offline else []
+    checked(EXAMPLE, env, "download_topology", "--output", topology, *flags)
     snapshot(ROOT, output, work, partition, topology, num, settings)
-    verify_topology(output / "geometry/topology")
+    checked(
+        EXAMPLE,
+        env,
+        "download_topology",
+        "--output",
+        output / "geometry/topology",
+        "--offline",
+    )
     env = environment(output, work, partition, num, settings)
-    checked(output, env, "-m", "displacement.recipe", "archive")
+    checked(output, env, "training.displacement.recipe", "archive")
     Pipeline(output, work, env).run()
 
 

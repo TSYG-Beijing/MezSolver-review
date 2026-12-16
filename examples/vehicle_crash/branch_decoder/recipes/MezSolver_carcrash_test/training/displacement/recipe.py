@@ -207,10 +207,12 @@ def verify_runtime(root=RECIPE_ROOT, *, training=False):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("action", choices=("check", "prepare", "archive"))
+    cli.add_argument("action", choices=("check", "prepare", "archive", "verify"))
     action = cli.parse_args().action
     if action == "archive":
         archive_runtime()
+    elif action == "verify":
+        verify_runtime(training=True)
     else:
         check_configs()
         print("Validated all seven training configurations")

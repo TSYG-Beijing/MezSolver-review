@@ -17,8 +17,9 @@
 """Two-frame Stage 1 dynamics with an unchanged legacy branch and four local codes."""
 
 import torch
-from physicsnemo.experimental.models.partitioned_mesh.model import OneStepPredictor
 from torch import nn
+
+from physicsnemo.experimental.models.partitioned_mesh.model import OneStepPredictor
 
 
 class EnhancedOneStepPredictor(nn.Module):

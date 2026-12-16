@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""R08 Stage 3 targets. Pairing guides sampling, never defines a rigid or tied joint."""
+"""Stage 3 targets. Pairing guides sampling, never defines a rigid or tied joint."""
 
 import json
 import math
@@ -84,7 +84,7 @@ def apply_pending_handoff(args, receipt):
     args.circular_assembly_sampling_prob = 0.20
     args.seam_batch_fraction = 0.20
     args.contact_batch_fraction = 0.10
-    print(f"R08 joint part supervision enabled for {args.output}", flush=True)
+    print(f"Joint part supervision enabled for {args.output}", flush=True)
 
 
 def validate_focus(args):
@@ -113,7 +113,7 @@ def validate_focus(args):
         or args.val_max_patches
     ):
         raise ValueError(
-            "R08 focus needs paired training patches and an explicit, untruncated base validation panel"
+            "Part supervision needs paired training patches and an explicit, untruncated base validation panel"
         )
 
 
@@ -154,7 +154,7 @@ class VehicleFocus:
 
     def __init__(self, data, spec, val_ids, args):
         if not spec or data.manifest["mesh_sha256"] != MESH_SHA:
-            raise ValueError("Vehicle focus requires the R08 Yaris specialist mesh")
+            raise ValueError("Vehicle focus requires the Yaris specialist mesh")
         mapping = spec["pid_to_group"]
         # bind_groups constructs node_pid with np.unique, in ascending physical PID order.
         self.pids = np.array(sorted(map(int, mapping)), dtype=np.int64)[data.node_pid]
@@ -181,7 +181,7 @@ class VehicleFocus:
             mask = self.labels == i
             keys, counts = np.unique(patch[mask], return_counts=True)
             if not len(keys):
-                raise ValueError(f"No R08 training targets for {name}")
+                raise ValueError(f"No training targets for {name}")
             self.pool.append((keys, np.sqrt(counts)))
             targets = np.unique(self.pids[mask])
             if not np.isin(self.pairs[i][:, 0], targets).all():
@@ -194,7 +194,7 @@ class VehicleFocus:
         for pid in np.unique(self.reference_pairs):
             ids = np.flatnonzero(self.pids == pid)
             if not len(ids):
-                raise ValueError(f"Missing R08 reference PID {pid}")
+                raise ValueError(f"Missing reference PID {pid}")
             keys, inv, counts = np.unique(
                 patch[ids], return_inverse=True, return_counts=True
             )

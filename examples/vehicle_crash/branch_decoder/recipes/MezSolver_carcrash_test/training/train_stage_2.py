@@ -16,7 +16,7 @@
 
 """Train the temporal evolution model with a frozen spatial autoencoder."""
 
-from displacement.temporal_training import main
+from .displacement.temporal_training import main
 
 if __name__ == "__main__":
     main(2)

@@ -26,38 +26,31 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from residual.residual_network import predict_tile_latents
 from torch import nn
 from torch.nn import functional as F
-from displacement.execution import RESIDUAL_SHARDS
+from training.displacement.execution import RESIDUAL_SHARDS
 
 
 @torch.no_grad()
 def cache_latents(out, reference, speed_kmh, branches, frames):
-    """Reproduce engine11.Correction up to, but excluding, Spatial11.decode.
+    """Reproduce branch_inference.Correction up to, but excluding, SpatialResidual.decode.
 
     One invocation reads one case. Compute the complete trajectory so the lagged
     inputs have the same history even when a rank owns only a slice of frames.
     No finite-element labels or future activity masks are arguments.
     """
-    assert reference.ndim == 3 and reference.shape[0] == 30
-    assert out.shape[0] == len(range(30)[frames])
-    value = (float(speed_kmh) - 50.0) / 10.0
+    if out.shape[0] != len(range(30)[frames]):
+        raise ValueError("Latent buffer does not match the requested frame slice")
     out.zero_()
     row = 0
     for branch in branches:
         for _, dy, nodes, _ in branch.shards:
-            n = len(nodes)
-            live = nodes >= 0
-            u = reference.index_select(1, nodes.clamp_min(0).reshape(-1))
-            u = u.reshape(30, *nodes.shape, 3)
-            avg = (u * live[None, :, :, None]).sum(2) / live.sum(-1)[None, :, None]
-            diff = avg - F.pad(avg[:-1], (0, 0, 0, 0, 1, 0))
-            obs = torch.cat((avg / 400.0, diff / 50.0), -1).transpose(0, 1)
-            speed = reference.new_full((n,), value)
-            z = dy(speed, obs, torch.arange(n, device=reference.device))
-            out[:, row, :n].copy_(z.transpose(0, 1)[frames])
+            z = predict_tile_latents(dy, reference, nodes, speed_kmh)
+            out[:, row, : len(nodes)].copy_(z.transpose(0, 1)[frames])
             row += 1
-    assert row == out.shape[1]
+    if row != out.shape[1]:
+        raise ValueError("Latent buffer does not match the branch shard count")
 
 
 class JointDecoder(nn.Module):
@@ -65,16 +58,20 @@ class JointDecoder(nn.Module):
 
     def __init__(self, branches, body):
         super().__init__()
-        assert len(branches) == 3 and all(
-            len(b.shards) == RESIDUAL_SHARDS for b in branches
-        )
+        if len(branches) != 3 or any(
+            len(b.shards) != RESIDUAL_SHARDS for b in branches
+        ):
+            raise ValueError(
+                f"Joint refinement needs three branches with {RESIDUAL_SHARDS} shards each"
+            )
         shards = [s for b in branches for s in b.shards]
         dev = shards[0][2].device
         body = np.asarray(body, dtype=bool)
         count = len(shards)
         cells = max(len(ids) for _, _, ids, _ in shards)
         width = shards[0][2].shape[1]
-        assert width == 16 and all(ae.latent == 24 for ae, _, _, _ in shards)
+        if width != 16 or any(ae.latent != 24 for ae, _, _, _ in shards):
+            raise ValueError("Expected 16 nodes per tile and 24 latent channels")
         self.latent_shape = (count, cells, 24)
         self.width = width
 
@@ -87,14 +84,17 @@ class JointDecoder(nn.Module):
             ae.requires_grad_(False)
             dy.requires_grad_(False)
             n, k = ids.shape
-            assert k == width and scale.shape == (n,)
+            if k != width or scale.shape != (n,):
+                raise ValueError(f"Inconsistent tile shape or scale in shard {row}")
             scales[row, :n, 0, 0].copy_(scale)
             flat = ids.cpu().numpy().reshape(-1)
             active = np.flatnonzero(flat >= 0)
             reverse[row // RESIDUAL_SHARDS, flat[active]] = active + row * cells * width
             np.add.at(seen[row // RESIDUAL_SHARDS], flat[active], 1)
-        np.testing.assert_array_equal(seen, np.broadcast_to(body, seen.shape))
-        assert torch.isfinite(scales).all()
+        if not np.array_equal(seen, np.broadcast_to(body, seen.shape)):
+            raise ValueError("Each branch must cover every vehicle node exactly once")
+        if not torch.isfinite(scales).all():
+            raise FloatingPointError("Nonfinite joint decoder scales")
         self.register_buffer("scales", scales, persistent=False)
         self.register_buffer(
             "lookup", torch.as_tensor(reverse.ravel(), device=dev), persistent=False
@@ -104,22 +104,24 @@ class JointDecoder(nn.Module):
         )
 
         decoders = [ae.decode_net for ae, _, _, _ in shards]
+        if not all(
+            len(d) == 5 and isinstance(d[1], nn.SiLU) and isinstance(d[3], nn.SiLU)
+            for d in decoders
+        ):
+            raise ValueError("Expected a five-layer decoder with two SiLU activations")
         self.linear_ids = (0, 2, 4)
         self.weights = nn.ParameterList()
         self.biases = nn.ParameterList()
         for i in self.linear_ids:
             layers = [d[i] for d in decoders]
-            assert all(isinstance(layer, nn.Linear) for layer in layers)
+            if not all(isinstance(layer, nn.Linear) for layer in layers):
+                raise ValueError(f"Expected a linear decoder layer at index {i}")
             self.weights.append(
                 nn.Parameter(torch.stack([layer.weight for layer in layers]))
             )
             self.biases.append(
                 nn.Parameter(torch.stack([layer.bias for layer in layers]))
             )
-        assert all(
-            len(d) == 5 and isinstance(d[1], nn.SiLU) and isinstance(d[3], nn.SiLU)
-            for d in decoders
-        )
 
     def forward(self, reference, z):
         # The 3-channel tile mean and the 21-channel shape code stay separate.
@@ -140,12 +142,16 @@ class JointDecoder(nn.Module):
     @torch.no_grad()
     def export(self, files, out, *, original=False):
         """Only replace existing decode_net tensors. Keep INT8 storage unchanged."""
-        assert len(files) == 3
+        if len(files) != 3:
+            raise ValueError(
+                "Expected one source checkpoint for each of three branches"
+            )
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
         for b, path in enumerate(files):
             dest = out / path.name
-            assert dest.resolve() != path.resolve()
+            if dest.resolve() == path.resolve():
+                raise ValueError("The export cannot overwrite the source checkpoint")
             temp = dest.with_suffix(".pt.pending")
             if original:
                 shutil.copyfile(path, temp)
@@ -153,10 +159,16 @@ class JointDecoder(nn.Module):
                 payload = torch.load(
                     path, map_location="cpu", weights_only=True, mmap=True
                 )
-                assert len(payload["shards"]) == RESIDUAL_SHARDS
+                if len(payload["shards"]) != RESIDUAL_SHARDS:
+                    raise ValueError(
+                        f"Expected {RESIDUAL_SHARDS} shards in {path.name}"
+                    )
                 for rank, shard in enumerate(payload["shards"]):
                     row = RESIDUAL_SHARDS * b + rank
-                    assert shard["dy"]["state"].dtype == torch.int8
+                    if shard["dy"]["state"].dtype != torch.int8:
+                        raise ValueError(
+                            f"Expected an INT8 state in {path.name} shard {rank}"
+                        )
                     for i, layer in enumerate(self.linear_ids):
                         for key, params in (
                             ("weight", self.weights),
@@ -164,8 +176,14 @@ class JointDecoder(nn.Module):
                         ):
                             name = f"decode_net.{layer}.{key}"
                             tensor = params[i][row].detach().cpu().clone()
-                            assert shard["ae"][name].shape == tensor.shape
-                            assert torch.isfinite(tensor).all()
+                            if shard["ae"][name].shape != tensor.shape:
+                                raise ValueError(
+                                    f"Incompatible shape for decoder tensor {name}"
+                                )
+                            if not torch.isfinite(tensor).all():
+                                raise FloatingPointError(
+                                    f"Nonfinite decoder tensor {name}"
+                                )
                             shard["ae"][name] = tensor
                 torch.save(payload, temp)
                 del payload

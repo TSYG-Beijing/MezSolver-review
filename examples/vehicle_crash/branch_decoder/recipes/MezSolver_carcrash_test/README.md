@@ -9,14 +9,17 @@ three-dimensional displacement in millimetres, every 5 ms through 150 ms.
 ## Start with Python
 
 Run these commands from the repository root in Python 3.11 or newer with
-NumPy, PyTorch and OmegaConf. Both checks use synthetic inputs or print a
-plan. They need no GPU, vehicle data, weights or network access.
+NumPy, PyTorch and OmegaConf. The checkpoint and routing tests also need
+h5py and the [installed model package](../../../../../README.md#install-the-models)
+from this revision.
+The checks use synthetic inputs or print a plan. They need no GPU, vehicle
+data, weights or network access.
 
 ```bash
 RECIPE=examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test
 python "$RECIPE/train.py" check
 python "$RECIPE/train.py" train --num-gpus 2 --dry-run
-python -B -m unittest discover -s "$RECIPE/tests" -v
+python -B -m unittest discover -s "$RECIPE/tests" -t "$RECIPE" -v
 ```
 
 [train.py](train.py) handles inputs and hardware selection.
@@ -26,7 +29,63 @@ fresh validation replay. The [model API guide][api] shows the actual model
 calls. The `check` command reads all seven YAML files and exercises seam
 sampling, joint INT8 decoders and geometry correction.
 
+The launcher runs each stage from the recipe directory or its saved copy.
+Single-process steps use `python -m`. Distributed steps pass `--module` to
+`torch.distributed.run`. To check an individual stage, run a module from
+the same directory, for example `(cd "$RECIPE" && python -m joint.check_joint)`.
+The joint trainer always imports the bundled loss and geometry modules.
+Its optional `--geometry-root` argument must resolve to that same `joint/`
+directory. No import path setup is required.
+
+| Task | Implementation |
+| --- | --- |
+| Prepare and validate cached fields | [prepare_fields.py](prepare_fields.py) and [field_cache.py](training/displacement/field_cache.py) |
+| Fit the spatial model and encode trajectories | [train_stage_1.py](training/train_stage_1.py) and [encode_backbone.py](encode_backbone.py) |
+| Fit the temporal model | [train_temporal.py](train_temporal.py) |
+| Build routes and train the residual branches | [build_routes.py](residual/build_routes.py), [cache_rollouts.py](residual/cache_rollouts.py) and [train_branch.py](residual/train_branch.py) |
+| Select and refine the ensemble | [select_candidates.py](select_candidates.py), [train_joint.py](joint/train_joint.py) and [train_geo.py](geometry/train_geo.py) |
+| Export and replay the selected model | [export_release.py](export_release.py) and [predict_release.py](predict_release.py) |
+
+The vehicle launcher remains `train.py`. Stage modules use descriptive
+names in this revision. Resume an older run with the launcher in its saved
+snapshot so the source hashes and module names match the training record.
+
 [api]: ../../../../../docs/api/models/partitioned_mesh.rst
+
+## Model and checkpoint compatibility
+
+The spatial stage uses `PartAutoencoder` from
+`physicsnemo.experimental.models.partitioned_mesh.model`. The same module
+provides `SpatialDetail`, `geometry_slots` and `add_routes` for training and
+replay. The vehicle recipe maps physical part IDs to the 36 decoder heads
+in [part_groups.json](part_groups.json). It stores the head order and slot
+configuration in `specialist_spec` alongside the base architecture in
+`ae_kwargs`.
+
+The [checkpoint adapter](training/displacement/part_decoder.py) restores
+the base autoencoder, the earlier grouped decoder or the current grouped
+decoder with four detail slots per large patch. It builds the architecture
+before loading `ae_state` strictly. The
+[reference slot reader](training/displacement/spatial_detail.py) verifies
+the release digest, CSR offsets, patch mask and node labels. This preserves
+the ordered node routes without changing the saved weights.
+
+The spatial encoder and temporal trainer read displacement caches through
+[field_cache.py](training/displacement/field_cache.py). It verifies the
+case, split, mesh digest, array dimensions and dtypes before either stage
+reads the fields. The temporal validation panel covers 9,216 body nodes.
+[Panels.decode](train_temporal.py) uses the public `prepare_decoder_context`
+and `decode_frames` methods. Geometry projections are shared across cases,
+while the decoder context uses the current case's speed features.
+
+Joint training and geometry correction share the finite-element topology,
+loss terms and sampling code. Joint scoring subtracts node predictions and
+targets at input precision. Geometry selection subtracts them in FP64.
+Both accumulate error sums in FP64.
+The historical `joint.joint_topology.R12` import resolves to
+`geometry.model_geo.GeometryCorrector`. Residual training, joint refinement
+and replay use the same computation of tile means and frame differences
+in [residual_network.py](residual/residual_network.py).
 
 ## Prepare a training host
 
@@ -196,6 +255,7 @@ must use their original matching launcher and source snapshot.
 ## Monitor, verify and predict
 
 ```bash
+python "$OUTPUT_DIR/training_progress.py"
 tail -f "$OUTPUT_DIR/logs/run.log"
 # After training finishes
 test "$(cat "$OUTPUT_DIR/logs/finish.status")" = 0
@@ -209,6 +269,10 @@ separately. The release includes the backbone, three decoders, optional
 geometry head, node mappings, topology, source, configuration and
 `verification.json` with validation results.
 
+During replay, `bind_labels()` verifies `reference_slots.npz` and passes
+the saved routing arrays to `bind_checkpoint(..., reference_slots=...)`
+for the current dataset. Fresh training derives the slots from mesh geometry.
+
 Set `VALIDATION_CASE` to an ID from the validation set. Retain the same
 `VEHICLE_PARTITION` and PhysicsNeMo environment and load the scripts in the release.
 The NPZ output contains displacements, node IDs, time grid and speed.
@@ -218,10 +282,12 @@ B="$OUTPUT_DIR/release"
 export VEHICLE_PARTITION="${VEHICLE_PARTITION:-$PWD/examples/vehicle_crash/vehicle_partition}"
 export WORK11="${MEZSOLVER_WORK:-$OUTPUT_DIR}"
 export PARTS_GROUP_FILE="$B/source/part_groups.json"
-export PYTHONPATH="$B/source:$B/source/training:$B/source/residual${PYTHONPATH:+:$PYTHONPATH}"
 DEST=$(mktemp -d "$OUTPUT_DIR/predict_XXXXXXXX")
-python -B "$B/source/inference1214.py" \
-    --release "$B" --out "$DEST" --case "$VALIDATION_CASE" --predict-only
+(
+    cd "$B/source" || exit 1
+    python -B -m predict_release \
+        --release "$B" --out "$DEST" --case "$VALIDATION_CASE" --predict-only
+)
 ```
 
 This entry point is restricted to the validation split. Historical releases

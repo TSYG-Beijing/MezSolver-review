@@ -22,27 +22,28 @@ from collections.abc import Sequence
 
 import torch
 from jaxtyping import Bool, Float, Int
-from physicsnemo.nn import FCLayer
 from torch import Tensor, nn
 from torch.nn import functional as F
 
+from physicsnemo.nn import FCLayer
+
 
 class _LinearCompatibleFCLayer(FCLayer):
-    """PhysicsNeMo fully connected layer with the legacy Linear attributes."""
+    r"""PhysicsNeMo fully connected layer with the legacy Linear attributes."""
 
     @property
     def weight(self) -> nn.Parameter:
-        """Expose the wrapped linear weight for legacy initialization code."""
+        r"""Expose the wrapped linear weight for legacy initialization code."""
         return self.linear.weight
 
     @property
     def bias(self) -> nn.Parameter:
-        """Expose the wrapped linear bias for legacy initialization code."""
+        r"""Expose the wrapped linear bias for legacy initialization code."""
         return self.linear.bias
 
 
 class _PhysicsNeMoMLP(nn.Sequential):
-    """Two-layer SiLU MLP composed from PhysicsNeMo's reusable ``FCLayer``."""
+    r"""Two-layer SiLU MLP composed from PhysicsNeMo's reusable ``FCLayer``."""
 
     def __init__(self, input_dim: int, hidden_dim: int, output_dim: int) -> None:
         super().__init__(
@@ -65,7 +66,7 @@ class _PhysicsNeMoMLP(nn.Sequential):
         unexpected_keys,
         error_msgs,
     ):
-        """Accept checkpoints saved before FCLayer replaced bare Linear layers."""
+        r"""Accept checkpoints saved before FCLayer replaced bare Linear layers."""
         for index in ("0", "2"):
             for parameter in ("weight", "bias"):
                 legacy = f"{prefix}{index}.{parameter}"
@@ -84,7 +85,7 @@ class _PhysicsNeMoMLP(nn.Sequential):
 
 
 def _mlp(input_dim: int, hidden_dim: int, output_dim: int) -> nn.Sequential:
-    """Build the original Linear-SiLU-Linear mapping with PhysicsNeMo layers."""
+    r"""Build the original Linear-SiLU-Linear mapping with PhysicsNeMo layers."""
     return _PhysicsNeMoMLP(input_dim, hidden_dim, output_dim)
 
 
@@ -102,7 +103,33 @@ def _segment_softmax(scores: Tensor, index: Tensor, count: int) -> Tensor:
 
 
 class RegionAttention(nn.Module):
-    """Multihead attention over the incoming physical neighbors of each region."""
+    r"""Attend to the incoming physical neighbors of each region.
+
+    Parameters
+    ----------
+    width : int
+        Number of channels per region.
+    edge_dim : int
+        Number of features per directed edge.
+    heads : int
+        Number of attention heads.
+    attention_width : int
+        Total projection width, divisible by ``heads``.
+
+    Forward
+    -------
+    nodes : torch.Tensor
+        Region representations of shape :math:`(P,H)`.
+    source, target : torch.Tensor
+        Source and destination region indices of shape :math:`(E,)`.
+    edge_attr : torch.Tensor
+        Directed edge features of shape :math:`(E,C_e)`.
+
+    Outputs
+    -------
+    torch.Tensor
+        Weighted neighbor contributions of shape :math:`(P,H)`.
+    """
 
     def __init__(
         self, width: int, edge_dim: int, heads: int, attention_width: int
@@ -121,8 +148,13 @@ class RegionAttention(nn.Module):
         self.output = nn.Linear(attention_width, width, bias=False)
 
     def forward(
-        self, nodes: Tensor, source: Tensor, target: Tensor, edge_attr: Tensor
-    ) -> Tensor:
+        self,
+        nodes: Float[Tensor, "patch hidden"],
+        source: Int[Tensor, "edge"],  # noqa: F821 - jaxtyping dimension name
+        target: Int[Tensor, "edge"],  # noqa: F821 - jaxtyping dimension name
+        edge_attr: Float[Tensor, "edge feature"],
+    ) -> Float[Tensor, "patch hidden"]:
+        r"""Reduce edge attention scores over incoming neighbors."""
         count = nodes.shape[0]
         shape = (count, self.heads, self.head_dim)
         query = self.query(nodes).reshape(shape)
@@ -152,6 +184,10 @@ class MeshBlock(nn.Module):
         Number of node hidden features.
     edge_dim : int, optional, default=6
         Number of static edge features.
+    region_attention_heads : int, optional, default=0
+        Number of attention heads. Zero disables regional attention.
+    region_attention_width : int, optional, default=0
+        Total attention width. Zero uses the node width.
 
     Forward
     -------
@@ -206,8 +242,9 @@ class MeshBlock(nn.Module):
         nodes: Float[Tensor, "node hidden"],
         edge_index: Int[Tensor, "2 edge"],
         edge_attr: Float[Tensor, "edge feature"],
-        in_degree: Tensor | None = None,
+        in_degree: Float[Tensor, "node"] | None = None,  # noqa: F821 - jaxtyping dimension name
     ) -> Float[Tensor, "node hidden"]:
+        r"""Apply one message-passing step to all directed edges."""
         source, target = edge_index
         message = self.source_projection(nodes)[source]
         message = message + self.target_projection(nodes)[target]
@@ -280,6 +317,7 @@ class MultiscaleCorePooling(nn.Module):
         patch_count: int,
         core_index: Int[Tensor, "core"] | None = None,  # noqa: F821 - jaxtyping dimension name
     ) -> Float[Tensor, "patch latent"]:
+        r"""Pool the owned node rows into a patch token and two local tokens."""
         # A provided index avoids dynamic CUDA nonzero and its host sync.
         core = (
             torch.nonzero(core_mask, as_tuple=False).flatten()

@@ -22,14 +22,15 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from displacement.data import PartitionedDisplacementDataset
+from displacement.objective import tensor_batch
+from displacement.validation import fixed_validation_mask
+
 from physicsnemo.experimental.models.partitioned_mesh.model import (
     OneStepPredictor,
     PartitionAutoencoder,
     TemporalPredictor,
 )
-
-from displacement.data import PartitionedDisplacementDataset
-from displacement.objective import tensor_batch
 
 
 def summarize(sums, forecast_name="one_step"):
@@ -98,20 +99,11 @@ def evaluate(args):
             if stage == 1 and args.split == "val" and not args.full_mesh
             else None
         )
-        keep_rows = np.ones(data.node_count, dtype=bool)
-        if panel is not None:
-            from displacement.data import file_hash
-
-            path = args.manifest.resolve().parent / panel["node_rows"]
-            if file_hash(path) != panel["node_rows_sha256"]:
-                raise ValueError("Validation node identity mismatch.")
-            rows = np.load(path, allow_pickle=False)
-            keep_rows[:] = False
-            keep_rows[rows] = True
-            if len(rows) != panel["node_count"] or keep_rows.sum() != len(rows):
-                raise ValueError(
-                    "Fixed validation panel contains duplicate or missing rows."
-                )
+        keep_rows = (
+            fixed_validation_mask(data)
+            if panel is not None
+            else np.ones(data.node_count, dtype=bool)
+        )
         patches = np.unique(data.mesh["node_patch"][keep_rows])
         mean = torch.tensor(data.mean, device=device, dtype=torch.float64)
         std = torch.tensor(data.std, device=device, dtype=torch.float64)

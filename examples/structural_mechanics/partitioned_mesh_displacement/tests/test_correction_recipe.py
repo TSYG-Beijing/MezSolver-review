@@ -16,14 +16,12 @@
 
 """Exercise joint fine-tuning, resumption and portable corrected inference."""
 
+import json
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import torch
-from physicsnemo.experimental.models.partitioned_mesh.model import (
-    PartitionAutoencoder,
-    TemporalPredictor,
-)
-
 from displacement import temporal_training
 from displacement.data import PartitionedDisplacementDataset
 from displacement.objective import VERSION
@@ -32,18 +30,57 @@ from displacement.temporal_objective import predict_trajectory
 from export_models import export_models
 from make_synthetic_data import generate
 
+from physicsnemo.experimental.models.partitioned_mesh.model import (
+    PartitionAutoencoder,
+    TemporalPredictor,
+)
 
-@pytest.fixture
-def torch_settings():
-    """Restore RNG state, thread count and matmul precision after training."""
-    threads = torch.get_num_threads()
-    precision = torch.get_float32_matmul_precision()
-    with torch.random.fork_rng(devices=[]):
-        try:
-            yield
-        finally:
-            torch.set_num_threads(threads)
-            torch.set_float32_matmul_precision(precision)
+
+@pytest.mark.parametrize("stage, signed", [(2, True), (3, True), (2, False)])
+def test_trajectory_export_preserves_available_manifest(tmp_path, stage, signed):
+    """Bind ordinary trajectory exports to the original dataset when available."""
+    ae = PartitionAutoencoder(
+        part_count=2, hidden_dim=8, latent_dims=(4, 2, 2), decoder_hidden_dim=8
+    )
+    dynamics = TemporalPredictor(8, 2, hidden_dim=8, state_dim=2)
+    checkpoint = dict(
+        stage=stage,
+        ae_kwargs=ae.model_kwargs,
+        ae_state=ae.state_dict(),
+        dynamics_kwargs=dynamics.model_kwargs,
+        dynamics_state=dynamics.state_dict(),
+        temporal_reference_time=0.05,
+    )
+    if signed:
+        checkpoint["manifest_signature"] = "training-manifest"
+    path, bundle = tmp_path / "weights.pt", tmp_path / "export"
+    torch.save(checkpoint, path)
+    export_models(path, bundle)
+    clock = json.loads((bundle / "trajectory_clock.json").read_bytes())
+    assert clock["temporal_reference_time"] == 0.05
+    if signed:
+        assert clock["manifest_signature"] == checkpoint["manifest_signature"]
+        with pytest.raises(ValueError, match="manifest signatures differ"):
+            load_trajectory_bundle(bundle, SimpleNamespace(signature="different"))
+    else:
+        assert "manifest_signature" not in clock
+        with PartitionedDisplacementDataset(generate(tmp_path / "mesh")) as data:
+            _, _, correction = load_trajectory_bundle(bundle, data)
+            assert correction is None
+
+
+def test_corrected_export_requires_manifest(tmp_path):
+    """Reject an unbound correction topology before writing any model files."""
+    path, bundle = tmp_path / "weights.pt", tmp_path / "export"
+    torch.save(
+        dict(
+            stage=3, correction_kwargs={}, correction_state={}, correction_topology={}
+        ),
+        path,
+    )
+    with pytest.raises(ValueError, match="manifest_signature"):
+        export_models(path, bundle)
+    assert not bundle.exists()
 
 
 @pytest.mark.usefixtures("torch_settings")

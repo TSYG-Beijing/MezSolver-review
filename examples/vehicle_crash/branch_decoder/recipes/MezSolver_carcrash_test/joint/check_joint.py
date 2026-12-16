@@ -14,19 +14,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Small CPU regression test using engine11 itself and synthetic INT8 packages."""
+"""Small CPU regression test using branch_inference itself and synthetic INT8 packages."""
 
 import os
-import sys
 import tempfile
 from pathlib import Path
 
-import loss12
 import numpy as np
 import torch
-from joint_decoder import JointDecoder, cache_latents
-from train_joint import CONFIG, blocks, parity
-from displacement.execution import RESIDUAL_SHARDS, configured_world
+from training.displacement.execution import RESIDUAL_SHARDS, configured_world
+
+from . import joint_loss
+from .joint_decoder import JointDecoder, cache_latents
+from .train_joint import CONFIG, blocks, parity
 
 
 def make_packages(folder, create, body, stage):
@@ -90,7 +90,8 @@ class ToyData:
 
     def read(self, case, kind):
         """Read a synthetic field for the requested case."""
-        assert case == "val" and kind == "ref"
+        if not (case == "val" and kind == "ref"):
+            raise ValueError("Joint replay must request the validation reference only")
         return self.base.numpy()
 
 
@@ -122,26 +123,27 @@ def geometry_terms(body, prediction, truth):
     ):
         graph["pool"][key] = [torch.where(graph[label] == i)[0].int() for i in range(4)]
     cfg = {**CONFIG, "samples": {k: 80 for k in CONFIG["samples"]}}
-    batch = loss12.sample(graph, cfg, torch.Generator().manual_seed(23))
-    loss, terms = loss12.objective(graph, prediction, truth, ~wall, batch, cfg)
-    assert torch.isfinite(terms).all() and terms.gt(0).all()
-    counts = loss12.metrics(graph, prediction, truth, ~wall)
-    assert counts.shape == (6, 4, 2) and torch.isfinite(counts).all()
-    assert int(counts[0, :, 1].sum()) == int(body.sum())
+    batch = joint_loss.sample(graph, cfg, torch.Generator().manual_seed(23))
+    loss, terms = joint_loss.objective(graph, prediction, truth, ~wall, batch, cfg)
+    if not (torch.isfinite(terms).all() and terms.gt(0).all()):
+        raise ValueError("Joint geometry terms must be positive and finite")
+    counts = joint_loss.metrics(graph, prediction, truth, ~wall)
+    if not (counts.shape == (6, 4, 2) and torch.isfinite(counts).all()):
+        raise ValueError(
+            "Expected finite per-component geometry statistics with shape (6, 4, 2)"
+        )
+    if int(counts[0, :, 1].sum()) != int(body.sum()):
+        raise ValueError("The geometry statistics did not count each body node once")
     return loss
 
 
 def main():
     """Check quantized decoder fine-tuning on synthetic examples."""
     here = Path(__file__).resolve().parent
-    residual = here.parent / "residual"
-    if not residual.is_dir():
-        residual = here.parent / "src" / "residual"
-    sys.path.insert(0, str(residual))
     os.environ.setdefault("WORK11", str(here))
     os.environ.setdefault("VEHICLE_PARTITION", str(here))
-    from engine11 import Correction
-    from neural11 import create
+    from residual.branch_inference import Correction
+    from residual.residual_network import create
 
     torch.set_num_threads(1)
     torch.manual_seed(1234)
@@ -151,7 +153,8 @@ def main():
         for rank in range(world):
             for c, sl in blocks(list(range(cases)), rank, world, False):
                 coverage[c, sl] += 1
-        assert np.all(coverage == 1)
+        if not np.all(coverage == 1):
+            raise ValueError("Each case and frame must belong to exactly one worker")
 
     body = np.ones(123, dtype=bool)
     body[[20, 100, 109]] = False
@@ -164,7 +167,8 @@ def main():
             files = make_packages(folder, create, body, stage)
             old = [Correction(p, "cpu", "toy", body) for p in files]
             net = JointDecoder(old, body)
-            assert sum(p.numel() for p in net.parameters()) == 612480
+            if sum(p.numel() for p in net.parameters()) != 612480:
+                raise ValueError("Unexpected number of joint decoder parameters")
             before = parity(net, old, data, "cpu")
             z = torch.empty(15, *net.latent_shape)
             cache_latents(z, data.base, data.speeds["val"], old, slice(15, 30))
@@ -172,38 +176,63 @@ def main():
             oracle = sum(b(data.base, data.speeds["val"]) for b in old) / 3
             pred = net(data.base[t], z[t - 15])
             torch.testing.assert_close(pred, oracle[t], atol=0.0001, rtol=0.000001)
-            assert not pred[~body].count_nonzero()
+            if pred[~body].count_nonzero():
+                raise ValueError(
+                    "The joint decoder must return zero displacement outside the body"
+                )
             # One edge linking two distinct shards must backpropagate into both.
             source = int(old[0].shards[0][2][0, 0])
             target = int(old[0].shards[1][2][0, 0])
             (pred[source] - pred[target]).square().sum().backward()
-            assert net.biases[2].grad[:2].abs().sum(1).gt(0).all()
-            assert not net.biases[2].grad[2:8].count_nonzero()
+            if not net.biases[2].grad[:2].abs().sum(1).gt(0).all():
+                raise ValueError(
+                    "The cross-shard edge must update both participating biases"
+                )
+            if net.biases[2].grad[2:RESIDUAL_SHARDS].count_nonzero():
+                raise ValueError(
+                    "Unexpected gradients outside the two connected shards"
+                )
             opt = torch.optim.AdamW(net.parameters(), lr=0.001)
             opt.zero_grad(set_to_none=True)
             adjusted = net(data.base[t], z[t - 15])
             loss = geometry_terms(body, adjusted, data.base[t])
             loss.backward()
-            assert all(
+            if not all(
                 torch.isfinite(p.grad).all() and p.grad.abs().sum() > 0
                 for p in net.parameters()
-            )
+            ):
+                raise ValueError(
+                    "Expected finite nonzero gradients in every joint decoder parameter"
+                )
             opt.step()
-            assert not torch.equal(adjusted, net(data.base[t], z[t - 15]))
+            if torch.equal(adjusted, net(data.base[t], z[t - 15])):
+                raise ValueError("The joint update did not change the predicted field")
             net.export(files, folder / "trained")
             net.export(files, folder / "unchanged", original=True)
             for p in files:
-                assert p.read_bytes() == (folder / "unchanged" / p.name).read_bytes()
+                if p.read_bytes() != (folder / "unchanged" / p.name).read_bytes():
+                    raise ValueError(
+                        f"Original-mode export changed the source branch {p.name}"
+                    )
                 a = torch.load(p, weights_only=True)
                 b = torch.load(folder / "trained" / p.name, weights_only=True)
                 for prev, post in zip(a["shards"], b["shards"]):
                     for k in ("nodes", "scale", "state_scale"):
-                        assert torch.equal(prev[k], post[k])
+                        if not torch.equal(prev[k], post[k]):
+                            raise ValueError(
+                                f"Joint export changed the frozen shard metadata {k}"
+                            )
                     for k in prev["dy"]:
-                        assert torch.equal(prev["dy"][k], post["dy"][k])
+                        if not torch.equal(prev["dy"][k], post["dy"][k]):
+                            raise ValueError(
+                                f"Joint export changed the frozen dynamics parameter {k}"
+                            )
                     for k in prev["ae"]:
                         if k.startswith("encode_net."):
-                            assert torch.equal(prev["ae"][k], post["ae"][k])
+                            if not torch.equal(prev["ae"][k], post["ae"][k]):
+                                raise ValueError(
+                                    f"Joint export changed the frozen encoder parameter {k}"
+                                )
             new = [
                 Correction(folder / "trained" / p.name, "cpu", "toy", body)
                 for p in files

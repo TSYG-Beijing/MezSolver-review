@@ -21,9 +21,10 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from displacement.data import PartitionedDisplacementDataset, file_hash
-from displacement.objective import tensor_batch
-from displacement.part_decoder import bind_checkpoint, spatial_model
+
+from .displacement.data import PartitionedDisplacementDataset, file_hash
+from .displacement.objective import tensor_batch
+from .displacement.part_decoder import bind_checkpoint, spatial_model
 
 
 @torch.inference_mode()

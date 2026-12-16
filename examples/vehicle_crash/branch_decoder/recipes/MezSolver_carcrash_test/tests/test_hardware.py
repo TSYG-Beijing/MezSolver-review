@@ -25,15 +25,13 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import call, patch
 
 import torch
+import train
+from training.displacement import execution, hardware, recipe
 
 ROOT = Path(__file__).resolve().parents[1]
-with patch.object(sys, "path", [str(ROOT), *sys.path]):
-    import train
-    from training.displacement import execution, hardware, recipe
 
 
 class HardwareTest(unittest.TestCase):
@@ -167,9 +165,7 @@ class HardwareTest(unittest.TestCase):
             train.main(["preflight", "--global-batch-size", "workers"])
             self.assertEqual(run.call_count, 2)
             self.assertIn("--nproc-per-node=2", run.call_args.args[0])
-            self.assertIn(
-                "training/displacement/scan_backend.py", run.call_args.args[0]
-            )
+            self.assertIn("training.displacement.scan_backend", run.call_args.args[0])
             env = run.call_args.kwargs["env"]
             self.assertEqual(env["MEZSOLVER_GLOBAL_BATCH_SIZE"], "2")
             self.assertEqual(env["MEZSOLVER_PRECISION"], "fp32")
@@ -213,51 +209,28 @@ class HardwareTest(unittest.TestCase):
 
     def test_cache_entry(self):
         """Every layout must reach the residual protocol before reading vehicle data."""
-        # Stand in for the numerical imports. Exercise the actual worker and
-        # run() entry points up to their first dataset access.
-        deps = {
-            name: MagicMock()
-            for name in (
-                "displacement.data",
-                "displacement.part_decoder",
-                "displacement.scan_backend",
-                "displacement.stage1_validation",
-                "displacement.temporal_objective",
-                "physicsnemo.experimental.models.partitioned_mesh.model",
-            )
-        }
-        deps["displacement.execution"] = execution
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch.dict(
                 os.environ, {"WORK11": tmp, "VEHICLE_PARTITION": tmp}, clear=True
             ),
-            patch.object(sys, "path", [str(ROOT / "residual"), *sys.path]),
-            patch.dict(sys.modules, deps),
+            patch.dict(sys.modules),
             patch.object(torch.cuda, "set_device") as select,
             patch.object(torch, "set_num_threads"),
             patch.object(torch, "set_float32_matmul_precision"),
         ):
-            import cache11
+            from residual import cache_rollouts
 
             for world in (1, 2, 3, 4, 8, 9):
                 rank = world - 1
                 with patch.dict(os.environ, WORLD_SIZE=str(world), RANK=str(rank)):
                     with self.assertRaisesRegex(FileNotFoundError, "provenance.json"):
-                        cache11.run()
+                        cache_rollouts.run()
                     select.assert_called_with(torch.device("cuda", rank))
 
     def test_collective(self):
         """Probe the local device and clean up process groups on a scan failure."""
         with (
-            patch.dict(
-                sys.modules,
-                {
-                    "physicsnemo.experimental.models.partitioned_mesh.selective_scan": SimpleNamespace(
-                        SelectiveStateSpaceBlock=object
-                    ),
-                },
-            ),
             patch.dict(os.environ, LOCAL_RANK="1"),
             patch.object(torch.cuda, "set_device") as select,
             patch.object(torch.distributed, "init_process_group") as init,

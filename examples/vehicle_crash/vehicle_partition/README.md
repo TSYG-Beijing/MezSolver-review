@@ -19,6 +19,27 @@ the external inputs. Use the [model API][api] for another mesh.
 See [How the Toyota Yaris mesh is partitioned](PARTITIONING.md) for the
 original construction, verified merge algorithm and shell renderings.
 
+## Verify a local or external partition
+
+Fetch the Git LFS objects in this checkout or extract the
+[English inference bundle][bundle]. Run the following commands from the
+repository root with Python 3.11 or newer and NumPy. For the extracted
+bundle, set `DATA` to its `MezSolver_carcrash_test/vehicle_partition`
+directory instead.
+
+```bash
+P=examples/vehicle_crash/vehicle_partition
+DATA="$P"
+python "$P/verify_partition.py" --partition "$DATA"
+python "$P/replay_partition.py" --partition "$DATA"
+```
+
+The tools compare the partition metadata, split membership and all 13
+checksums in `$DATA` with this example before reading the mesh. Keep the
+example's `manifest.json` and `checksums.json` beside the scripts.
+
+## Partition files
+
 | File in `assets/` | Use |
 | --- | --- |
 | `mesh_5055.npz`, `region_sdf_5055.pt` | Reference coordinates, training topology, region features and signed-distance features |
@@ -32,17 +53,15 @@ original construction, verified merge algorithm and shell renderings.
 The manifest records the partition provenance, the train-only reference case used
 for the deformation-informed partition, asset hashes, simulation file identities
 and split membership. The included contact catalog has 4,690 pairs. To reproduce
-the pairs from the reference mesh, run the generator with a separate destination.
+the pairs from the reference mesh, choose a new output file. The generator
+refuses to overwrite an existing contact catalog.
 
 ```bash
-python examples/vehicle_crash/vehicle_partition/build_barrier_contacts.py \
+python "$P/build_barrier_contacts.py" --mesh "$DATA/assets/mesh_5055.npz" \
     --output barrier_contacts.regenerated.npz
 ```
 
-Run the verifier from the repository root after preparing the mesh files.
-It reads only the partition. Follow the [vehicle example](../README.md) to
-connect your simulation data and launch training.
+These checks read only the partition. Follow the [vehicle example](../README.md)
+to connect your simulation data and launch training.
 
-```bash
-python examples/vehicle_crash/vehicle_partition/verify_partition.py
-```
+[bundle]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip

@@ -16,6 +16,7 @@
 
 """PhysicsNeMo public API and module ownership contracts for the routed decoder."""
 
+from inspect import Parameter, signature
 from types import SimpleNamespace
 
 import numpy as np
@@ -24,9 +25,67 @@ import torch
 
 from physicsnemo.experimental.models.partitioned_mesh.model import (
     PartAutoencoder,
+    PartitionAutoencoder,
+    SpatialDetail,
     add_routes,
     geometry_slots,
 )
+
+
+def test_part_constructor_preserves_spatial_signature():
+    """Keep inherited names, positions, defaults and annotations in sync."""
+    spatial = tuple(signature(PartitionAutoencoder.__init__).parameters.values())
+    parts = tuple(signature(PartAutoencoder.__init__).parameters.values())
+    assert parts[:-2] == spatial
+    assert all(p.kind == Parameter.KEYWORD_ONLY for p in parts[-2:])
+    assert [(p.name, p.default) for p in parts[-2:]] == [
+        ("group_names", None),
+        ("detail", False),
+    ]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {},
+        dict(
+            node_static_dim=8,
+            patch_feature_dim=7,
+            part_count=4,
+            hidden_dim=12,
+            latent_dims=(12, 8, 4),
+            message_layers=1,
+            region_layers=2,
+            part_embedding_dim=4,
+            fourier_frequencies=2,
+            decoder_hidden_dim=16,
+            checkpoint_encoder=True,
+            edge_dim=4,
+            property_region_count=3,
+            topology_region_count=5,
+            membership_embedding_dim=4,
+            observed_mask=True,
+            token_attention_heads=2,
+            decoder_residual_layers=1,
+            decode_chunk_size=8,
+            region_attention_heads=2,
+            region_attention_width=8,
+        ),
+    ],
+)
+def test_part_constructor_preserves_spatial_checkpoints(overrides):
+    """Accept the complete positional API and the original recipe's keyword record."""
+    spatial = PartitionAutoencoder(**overrides)
+    params = signature(PartitionAutoencoder.__init__).parameters
+    args = [
+        overrides.get(name, p.default) for name, p in params.items() if name != "self"
+    ]
+    for model in (PartAutoencoder(*args), PartAutoencoder(**spatial.model_kwargs)):
+        assert model.model_kwargs == spatial.model_kwargs
+        assert model.latent_dim == spatial.latent_dim
+        assert model.checkpoint_encoder == spatial.checkpoint_encoder
+        model.load_state_dict(spatial.state_dict(), strict=True)
+        assert tuple(model.state_dict()) == tuple(spatial.state_dict())
 
 
 def test_part_autoencoder_shares_encoder_and_clones_only_decoder_heads():
@@ -94,3 +153,28 @@ def test_invalid_specialization_leaves_existing_heads_intact():
     with pytest.raises(ValueError, match="128"):
         model.extend()
     assert len(model.specialists) == 1
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float32, torch.float64])
+def test_detail_projection_respects_model_dtype(dtype):
+    """Keep pooling, projection and routed latents compatible after a dtype cast."""
+    detail = SpatialDetail(hidden=4).to(dtype)
+    nodes = torch.randn(4, 4, dtype=dtype, requires_grad=True)
+    batch = dict(
+        core_index=torch.arange(4),
+        core_patch=torch.zeros(4, dtype=torch.long),
+        core_slot=torch.arange(4),
+        observed=torch.ones(4, 3, dtype=torch.bool),
+        q=torch.zeros(4, 3, dtype=dtype),
+        large_patch=torch.tensor([True]),
+        detail_ids=torch.arange(4),
+    )
+    slots = detail(nodes, batch)
+    assert slots.dtype == dtype
+    coarse = torch.randn_like(slots)
+    latents = torch.cat((coarse, slots), dim=-1).unsqueeze(0)
+    routed = detail.routed_latents(latents, batch)
+    torch.testing.assert_close(routed, coarse.expand_as(routed), rtol=0, atol=0)
+    (slots.float().square().mean() + routed.float().mean()).backward()
+    assert torch.isfinite(nodes.grad).all()
+    assert torch.isfinite(detail.fuse.weight.grad).all()

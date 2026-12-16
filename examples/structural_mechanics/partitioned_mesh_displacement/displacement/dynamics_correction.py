@@ -18,6 +18,7 @@
 
 import numpy as np
 import torch
+
 from physicsnemo.experimental.models.partitioned_mesh.model import contact_gap_mm
 
 from .circular_assemblies import CircularAssemblyGroups

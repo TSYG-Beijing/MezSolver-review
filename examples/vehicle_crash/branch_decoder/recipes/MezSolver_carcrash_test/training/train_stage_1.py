@@ -31,22 +31,26 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.distributed as dist
-from displacement.config import (
+from torch.nn.parallel import DistributedDataParallel
+
+from physicsnemo.experimental.models import partitioned_mesh
+
+from .displacement.config import (
     epoch_learning_rate,
     parser,
     read_validation_patches,
     validate_training_args,
 )
-from displacement.config_loader import parse_args, recipe_config
-from displacement.data import PartitionedDisplacementDataset, file_hash, identity
-from displacement.execution import accumulation_plan, global_batch_size, worker_info
-from displacement.objective import VERSION, build_models, sampled_training_loss
-from displacement.part_decoder import build_grouped_models, share_routes
-from displacement.physical_objective import physical_weights
-from displacement.prefetch import Stage1GraphPrefetch
-from displacement.recipe import check_seed
-from displacement.spatial_update import accumulate_graphs, mean_metrics
-from displacement.training_runtime import (
+from .displacement.config_loader import parse_args, recipe_config
+from .displacement.data import PartitionedDisplacementDataset, file_hash, identity
+from .displacement.execution import accumulation_plan, global_batch_size, worker_info
+from .displacement.objective import VERSION, build_models, sampled_training_loss
+from .displacement.part_decoder import build_grouped_models, share_routes
+from .displacement.physical_objective import physical_weights
+from .displacement.prefetch import Stage1GraphPrefetch
+from .displacement.recipe import check_seed
+from .displacement.spatial_update import accumulate_graphs, mean_metrics
+from .displacement.training_runtime import (
     atomic_save,
     gather_objects,
     restore_outputs,
@@ -54,10 +58,7 @@ from displacement.training_runtime import (
     save_history,
     write_json,
 )
-from displacement.validation import evaluate_parallel
-from torch.nn.parallel import DistributedDataParallel
-
-from physicsnemo.experimental.models import partitioned_mesh
+from .displacement.validation import evaluate_parallel
 
 
 class Stage1Objective(torch.nn.Module):

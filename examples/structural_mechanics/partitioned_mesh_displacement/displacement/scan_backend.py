@@ -17,12 +17,12 @@
 """Connect the optional Mamba CUDA kernel to the portable model for this example."""
 
 import argparse
-from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 
 import torch
 from packaging.version import Version
-from physicsnemo.experimental.models.partitioned_mesh.selective_scan import (
+
+from physicsnemo.experimental.models.partitioned_mesh.model import (
     SelectiveStateSpaceBlock,
 )
 
@@ -48,15 +48,13 @@ def configure_scan_backend(model):
     if not Version("2.2.6.post3") <= installed < Version("3"):
         raise ImportError(f"{message} Found {installed}.")
     try:
-        fused_fn = import_module(
-            "mamba_ssm.ops.selective_scan_interface"
-        ).selective_scan_fn
+        from mamba_ssm.ops.selective_scan_interface import selective_scan_fn
     except (ImportError, OSError) as exc:
         raise ImportError(message) from exc
 
     def kernel(u, delta, a, b, c, skip):
         """Pass preprocessed time steps and the skip vector to the fused kernel."""
-        return fused_fn(u, delta, a, b, c, D=skip, delta_softplus=False)
+        return selective_scan_fn(u, delta, a, b, c, D=skip, delta_softplus=False)
 
     for block in fused:
         block.bind_scan_kernel(kernel)

@@ -21,7 +21,6 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
-
 from displacement.physical_losses import bind_physical_edges, rate_loss, spatial_losses
 
 

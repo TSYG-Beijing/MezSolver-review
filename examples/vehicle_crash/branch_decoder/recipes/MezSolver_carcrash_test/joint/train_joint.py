@@ -25,19 +25,15 @@ import datetime
 import json
 import math
 import os
-import sys
 import time
 from pathlib import Path
 
 import torch
 import torch.distributed as dist
-from joint_decoder import JointDecoder, cache_latents
+from geometry.data_geo import require
 from torch.nn.parallel import DistributedDataParallel as DDP
-
-HERE = Path(__file__).resolve().parent
-PROJECT = Path(os.environ.get("R11", HERE.parent)).resolve()
-from displacement.config_loader import load_yaml, parse_args, recipe_config
-from displacement.execution import (
+from training.displacement.config_loader import load_yaml, parse_args, recipe_config
+from training.displacement.execution import (
     RESIDUAL_SHARDS,
     frame_count,
     storage_device,
@@ -45,6 +41,12 @@ from displacement.execution import (
     worker_info,
 )
 
+from . import joint_loss as geo
+from . import joint_topology as geometry
+from .joint_decoder import JointDecoder, cache_latents
+
+HERE = Path(__file__).resolve().parent
+PROJECT = Path(os.environ.get("R11", HERE.parent)).resolve()
 CONFIG = load_yaml(recipe_config("joint.yaml"), "objective")
 
 
@@ -56,7 +58,7 @@ def arguments(argv=None):
         "--geometry-root",
         type=Path,
         default=HERE,
-        help="Directory containing the bundled loss12.py and model12.py",
+        help="Directory containing the bundled joint_loss.py and joint_topology.py",
     )
     p.add_argument("--out", type=Path, help="Default: WORK11/residual/joint")
     p.add_argument("--epochs", type=int, default=6)
@@ -75,6 +77,8 @@ def arguments(argv=None):
     args = parse_args(
         p, argv, default_config=recipe_config("joint.yaml"), section="training"
     )
+    if args.geometry_root.resolve() != HERE:
+        p.error("--geometry-root must point to the bundled joint package")
     CONFIG.clear()
     CONFIG.update(load_yaml(args.config, "objective"))
     if args.epochs < 1 or args.lr <= 0 or args.max_seconds < 1:
@@ -99,7 +103,10 @@ class Frames:
     def __init__(
         self, data, split, rank, world, device, branches, net, node_count, smoke
     ):
-        assert split in ("train", "val")
+        require(
+            split in ("train", "val"),
+            "Only training and validation frames can enter joint training",
+        )
         plan = list(blocks(data.cases[split], rank, world, smoke))
         self.size = sum(s.stop - s.start for _, s in plan)
         self.device = device
@@ -122,16 +129,23 @@ class Frames:
         pos = 0
         for case, frames in plan:
             stamp = data.read_json(data.cache / f"{case}.ok")
-            assert stamp == {
-                "sha": data.expected,
-                "case": case,
-                "split": split,
-                "observations": [0],
-            }
+            require(
+                stamp
+                == {
+                    "sha": data.expected,
+                    "case": case,
+                    "split": split,
+                    "observations": [0],
+                },
+                f"Residual cache provenance mismatch for {case}",
+            )
             dest = slice(pos, pos + frames.stop - frames.start)
             reference = torch.from_numpy(data.read(case, "ref"))
             base = reference.to(device)
-            assert base.shape == (30, node_count, 3) and base.dtype == torch.float32
+            require(
+                base.shape == (30, node_count, 3) and base.dtype == torch.float32,
+                f"Invalid backbone field shape or dtype for {case}",
+            )
             if self.fields is None:
                 self.base[dest].copy_(base[frames])
             cache_latents(self.z[dest], base, data.speeds[case], branches, frames)
@@ -139,8 +153,14 @@ class Frames:
             # Both arrays remain outside the model's forward signature.
             truth = torch.from_numpy(data.read(case, "true"))
             valid = torch.from_numpy(data.read(case, "mask"))
-            assert truth.shape == reference.shape and truth.dtype == reference.dtype
-            assert valid.shape == reference.shape[:2] and valid.dtype == torch.bool
+            require(
+                truth.shape == reference.shape and truth.dtype == reference.dtype,
+                f"Unexpected target field shape or dtype for {case}",
+            )
+            require(
+                valid.shape == reference.shape[:2] and valid.dtype == torch.bool,
+                f"Unexpected mask shape or dtype for {case}",
+            )
             if self.fields is None:
                 self.truth[dest].copy_(truth[frames])
                 self.valid[dest].copy_(valid[frames])
@@ -149,7 +169,9 @@ class Frames:
                     zip(reference[frames], truth[frames], valid[frames], strict=True)
                 )
             pos = dest.stop
-        assert pos == self.size
+        require(
+            pos == self.size, "Joint frame cache does not cover the full local plan"
+        )
 
     def __getitem__(self, i):
         if self.fields is not None:
@@ -205,8 +227,13 @@ def validate(net, graph, data, geo):
         relative[1] += 1
     dist.all_reduce(counts)
     dist.all_reduce(relative)
-    assert torch.isfinite(counts).all() and (counts[:, :, 1] > 0).all()
-    assert torch.isfinite(relative).all()
+    require(
+        torch.isfinite(counts).all() and (counts[:, :, 1] > 0).all(),
+        "Each joint metric needs finite values and valid samples in every group",
+    )
+    require(
+        torch.isfinite(relative).all(), "Nonfinite relative error in joint validation"
+    )
     groups = (counts[:, :, 0] / counts[:, :, 1]).sqrt().tolist()
     overall = (counts[:, :, 0].sum(1) / counts[:, :, 1].sum(1)).sqrt().tolist()
     result = {
@@ -225,7 +252,7 @@ def validate(net, graph, data, geo):
 
 @torch.no_grad()
 def parity(net, branches, data, device):
-    """Compare the vectorized decoder with normal engine11 replay on a full case."""
+    """Compare the vectorized decoder with normal branch_inference replay on a full case."""
     case = data.cases["val"][0]
     base = torch.from_numpy(data.read(case, "ref")).to(device)
     speed = data.speeds[case]
@@ -235,51 +262,92 @@ def parity(net, branches, data, device):
     delta = torch.stack([net(base[t], z[t]) - oracle[t] for t in range(30)])
     rms = delta.square().mean().mul(3).sqrt().item()
     peak = delta.abs().max().item()
-    assert rms < 0.0001 and peak < 0.005, (case, rms, peak)
+    require(
+        rms < 0.0001 and peak < 0.005,
+        f"Joint decoder parity failed for {case} with RMS {rms} mm and peak {peak} mm",
+    )
     return {"case": case, "frames": 30, "rms_mm": rms, "max_component_mm": peak}
 
 
-def configure(args, data, paths, graph, files, geo_dir, world):
+def configure(args, data, paths, graph, files, world):
     """Configure trainable decoder parameters and frozen modules."""
-    assert paths.digest(paths.trajectory) == data.expected
-    assert data.protocol["test_used"] is False and data.protocol["observations"] == [0]
-    assert graph["mesh"] == data.manifest["mesh_sha256"] == data.protocol["mesh_sha"]
+    require(
+        paths.digest(paths.trajectory) == data.expected,
+        "Backbone checksum differs from the cached trajectory",
+    )
+    require(
+        data.protocol["test_used"] is False and data.protocol["observations"] == [0],
+        "Expected a frame-zero training protocol with the test set held out",
+    )
+    require(
+        graph["mesh"] == data.manifest["mesh_sha256"] == data.protocol["mesh_sha"],
+        "Topology and residual cache have different mesh fingerprints",
+    )
     used = set(data.cases["train"] + data.cases["val"])
-    assert len(used) == 104 and not used.intersection(data.manifest["splits"]["test"])
+    require(
+        len(used) == 104 and not used.intersection(data.manifest["splits"]["test"]),
+        "Expected 104 training and validation cases disjoint from the test set",
+    )
     weights = {p.stem: paths.digest(p) for p in files}
     for p in files:
         obj = load(p)
-        assert obj["name"] + "s" + str(args.stage) == p.stem
-        assert obj["stage"] == args.stage and obj["parent_sha"] == data.expected
-        assert (
-            obj["train_cases"] == data.cases["train"]
-            and len(obj["shards"]) == RESIDUAL_SHARDS
+        require(
+            obj["name"] + "s" + str(args.stage) == p.stem,
+            f"Branch name or stage mismatch for {p.name}",
         )
-        assert obj["encoding"] == "symmetric_int8_per_state"
-        assert all(
-            sh["dy"]["state"].dtype == torch.int8 and "state_scale" in sh
-            for sh in obj["shards"]
+        require(
+            obj["stage"] == args.stage and obj["parent_sha"] == data.expected,
+            f"Wrong branch stage or backbone for {p.name}",
+        )
+        require(
+            obj["train_cases"] == data.cases["train"]
+            and len(obj["shards"]) == RESIDUAL_SHARDS,
+            f"Invalid training split or shard count in {p.name}",
+        )
+        require(
+            obj["encoding"] == "symmetric_int8_per_state",
+            f"Unexpected branch encoding in {p.name}",
+        )
+        require(
+            all(
+                sh["dy"]["state"].dtype == torch.int8 and "state_scale" in sh
+                for sh in obj["shards"]
+            ),
+            f"Missing INT8 state or scale in {p.name}",
         )
     selection = paths.runs / "candidates" / "selection_raw.json"
     reference = None
     if selection.is_file():
         chosen = paths.read_json(selection)
-        assert chosen["task"] == data.protocol["task"] == "MezSolver_carcrash_test"
-        assert chosen["test_used"] is False and chosen["val_only"] is True
-        assert chosen["weights"] == weights and chosen["stage"] == args.stage
-        assert (
+        require(
+            chosen["task"] == data.protocol["task"] == "MezSolver_carcrash_test",
+            "Candidate selection belongs to a different task",
+        )
+        require(
+            chosen["test_used"] is False and chosen["val_only"] is True,
+            "Branch selection must use only validation scores",
+        )
+        require(
+            chosen["weights"] == weights and chosen["stage"] == args.stage,
+            "Joint inputs differ from the selected branch weights or stage",
+        )
+        require(
             chosen["tag"] == f"qs{args.stage}"
-            and chosen["case_ids"] == data.cases["val"]
+            and chosen["case_ids"] == data.cases["val"],
+            "Candidate tag or validation case order changed",
         )
         reference = chosen["candidates"][chosen["tag"]]["rmse_mm"]
     sources = [
         HERE / "joint_decoder.py",
         HERE / "train_joint.py",
-        geo_dir / "loss12.py",
-        geo_dir / "model12.py",
-        paths.here / "engine11.py",
-        paths.here / "neural11.py",
-        paths.here / "data11.py",
+        HERE / "joint_loss.py",
+        HERE / "joint_topology.py",
+        HERE.parent / "geometry/data_geo.py",
+        HERE.parent / "geometry/loss_geo.py",
+        HERE.parent / "geometry/model_geo.py",
+        paths.here / "branch_inference.py",
+        paths.here / "residual_network.py",
+        paths.here / "residual_data.py",
     ]
     return {
         "version": "MezSolver_carcrash_test_joint_v1",
@@ -305,21 +373,21 @@ def configure(args, data, paths, graph, files, geo_dir, world):
 
 def run(args, start, rank, world, device):
     """Fit the joint decoder adapters and evaluate candidate updates."""
-    geo_dir = args.geometry_root.resolve()
-    sys.path[:0] = [str(PROJECT / "residual"), str(geo_dir)]
-    import data11 as data
-    import loss12 as geo
-    import model12 as geometry
-    import paths11 as paths
-    from engine11 import Correction
+    # Load run-dependent metadata only after parsing arguments.
+    from residual import recipe_paths as paths
+    from residual import residual_data as data
+    from residual.branch_inference import Correction
 
     out = (args.out or (paths.tmp / "joint")).resolve()
-    assert out != paths.tmp and out != paths.release
+    require(
+        out != paths.tmp and out != paths.release,
+        "Joint output cannot replace the residual workspace or release",
+    )
     out.mkdir(parents=True, exist_ok=True)
     files = [paths.tmp / (name + ".pt") for name in paths.group_names(args.stage)]
     topo = PROJECT / "geometry" / "topology"
     meta = paths.read_json(topo / "graph.json")
-    provenance = configure(args, data, paths, meta, files, geo_dir, world)
+    provenance = configure(args, data, paths, meta, files, world)
 
     def log(event, **kw):
         if rank != 0:
@@ -333,23 +401,33 @@ def run(args, start, rank, world, device):
     summary_path = out / "summary.json"
     if not args.smoke and summary_path.is_file():
         old = paths.read_json(summary_path)
-        assert old["provenance"] == provenance, "Different joint job in output folder"
-        assert old["weights"] == {p.stem: paths.digest(out / p.name) for p in files}
+        require(
+            old["provenance"] == provenance,
+            "Existing summary belongs to a different joint run",
+        )
+        require(
+            old["weights"] == {p.stem: paths.digest(out / p.name) for p in files},
+            "Published joint weights do not match the completed run",
+        )
         log("already_complete", best_epoch=old["best_epoch"])
         return
     if not args.smoke:
         prop = out / "provenance.json"
         if prop.exists():
-            assert paths.read_json(prop) == provenance, (
-                "Different joint job in output folder"
+            require(
+                paths.read_json(prop) == provenance,
+                "Existing output folder belongs to a different joint run",
             )
         elif rank == 0:
             paths.save_json(prop, provenance)
     log("loading", stage=args.stage, smoke=args.smoke)
     graph = geo.setup(geometry.topology(device, directory=topo))
-    assert graph["sha"] == meta["sha"] and graph["wall"].dtype == torch.bool
+    require(
+        graph["sha"] == meta["sha"] and graph["wall"].dtype == torch.bool,
+        "Invalid topology fingerprint or wall mask dtype",
+    )
     body = (~graph["wall"]).cpu().numpy()
-    assert body.sum() == 1488671
+    require(body.sum() == 1488671, "Unexpected vehicle node count for joint refinement")
 
     def adapters(folder):
         return [Correction(folder / p.name, device, data.expected, body) for p in files]
@@ -368,9 +446,15 @@ def run(args, start, rank, world, device):
     del branches
     frames = 2 * world if args.smoke else 2760
     steps = frame_count(frames, 0, world)
-    assert train.size == frame_count(frames, rank, world)
+    require(
+        train.size == frame_count(frames, rank, world),
+        f"Unexpected training frame count on rank {rank}",
+    )
     if not args.smoke:
-        assert val.size == frame_count(360, rank, world)
+        require(
+            val.size == frame_count(360, rank, world),
+            f"Unexpected validation frame count on rank {rank}",
+        )
     ddp = DDP(
         net, device_ids=[rank], broadcast_buffers=False, gradient_as_bucket_view=True
     )
@@ -385,23 +469,31 @@ def run(args, start, rank, world, device):
     best_score = 1.0
     if not args.smoke and last_path.exists():
         ck = load(last_path)
-        assert ck["provenance"] == provenance
+        require(
+            ck["provenance"] == provenance, "Cannot resume from a different joint run"
+        )
         net.load_state_dict(ck["decoder"])
         optimizer.load_state_dict(ck["optimizer"])
         first_epoch, baseline = ck["epoch"], ck["baseline"]
         best = load(best_path)
-        assert best["provenance"] == provenance
+        require(
+            best["provenance"] == provenance,
+            "Best joint checkpoint belongs to a different run",
+        )
         best_score, best_epoch = best["score"], best["epoch"]
         log("resumed", epoch=first_epoch, best_epoch=best_epoch)
     else:
         baseline = validate(net, graph, val, geo)
         if not args.smoke:
-            assert (
-                baseline["frames"] == 360 and baseline["valid_node_frames"] == 535913281
+            require(
+                baseline["frames"] == 360
+                and baseline["valid_node_frames"] == 535913281,
+                "Unexpected validation frame or valid node counts",
             )
             if provenance["reference_rmse_mm"] is not None:
-                assert (
-                    abs(provenance["reference_rmse_mm"] - baseline["rmse_mm"]) < 0.0002
+                require(
+                    abs(provenance["reference_rmse_mm"] - baseline["rmse_mm"]) < 0.0002,
+                    "Joint baseline RMSE differs from the selected ensemble",
                 )
             if rank == 0:
                 save(
@@ -456,7 +548,9 @@ def run(args, start, rank, world, device):
             if step == 1 or j % 50 == 0 or j == steps:
                 dist.all_reduce(stats)
                 mean = (stats / (count * world)).tolist()
-                assert all(map(math.isfinite, mean))
+                require(
+                    all(map(math.isfinite, mean)), "Nonfinite joint training statistics"
+                )
                 log(
                     "train",
                     step=step,
@@ -534,9 +628,15 @@ def run(args, start, rank, world, device):
             break
     if rank == 0 and not args.smoke:
         best = load(best_path)
-        assert best["provenance"] == provenance and best["epoch"] == best_epoch
+        require(
+            best["provenance"] == provenance and best["epoch"] == best_epoch,
+            "The saved best joint checkpoint disagrees with the selected run or epoch",
+        )
         net.load_state_dict(best["decoder"])
-        assert provenance["source_weights"] == {p.stem: paths.digest(p) for p in files}
+        require(
+            provenance["source_weights"] == {p.stem: paths.digest(p) for p in files},
+            "Source branch checksums changed during joint training",
+        )
         net.export(files, out, original=best_epoch == 0)
         packed_match = parity(net, adapters(out), data, device)
         weights = {p.stem: paths.digest(out / p.name) for p in files}

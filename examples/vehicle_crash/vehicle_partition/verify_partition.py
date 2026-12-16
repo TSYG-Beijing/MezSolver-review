@@ -16,11 +16,14 @@
 
 """Verify the training partition without opening any response fields."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
 
 import numpy as np
+
+REFERENCE_ASSETS = 13
 
 
 def digest(path):
@@ -35,15 +38,75 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def verify_assets(root: Path) -> dict:
+    """Check the external inventory against the example before using asset paths."""
+    reference = Path(__file__).resolve().parent
+    manifest = json.loads((root / "manifest.json").read_bytes())
+    inventory = json.loads((root / "checksums.json").read_bytes())
+    expected = json.loads((reference / "checksums.json").read_bytes())
+    require(
+        len(expected) == REFERENCE_ASSETS and inventory == expected,
+        f"Partition checksums must match all {REFERENCE_ASSETS} reference assets",
+    )
+    original = json.loads((reference / "manifest.json").read_bytes())
+    for key in (
+        "nodes",
+        "patches",
+        "partition",
+        "stage1_validation_panel",
+        "mesh_cache",
+        "sdf_cache",
+        "material_weights",
+        "seam_edges",
+        "wheel_groups",
+        "contact_pairs",
+        "mesh_sha256",
+        "sdf_sha256",
+        "material_weights_sha256",
+        "seam_edges_sha256",
+        "wheel_groups_sha256",
+        "contact_pairs_sha256",
+        "case_ids",
+        "speed_kmh",
+        "splits",
+    ):
+        require(
+            manifest.get(key) == original[key], f"Unexpected partition field: {key}"
+        )
+    # Cross-check the filename and digest recorded in the bundled manifest
+    # even when the supplied root is the example directory itself.
+    info = manifest["partition"]
+    panel = manifest["stage1_validation_panel"]
+    for section, key, digest_key in (
+        (manifest, "mesh_cache", "mesh_sha256"),
+        (manifest, "sdf_cache", "sdf_sha256"),
+        (manifest, "material_weights", "material_weights_sha256"),
+        (manifest, "seam_edges", "seam_edges_sha256"),
+        (manifest, "wheel_groups", "wheel_groups_sha256"),
+        (manifest, "contact_pairs", "contact_pairs_sha256"),
+        (info, "whole_parts", "whole_parts_sha256"),
+        (info, "training_region_ids", "training_region_ids_sha256"),
+        (info, "parent_core_overlaps", "parent_core_overlaps_sha256"),
+        (panel, "node_rows", "node_rows_sha256"),
+    ):
+        path = Path(section[key])
+        require(
+            path.parent == Path("assets")
+            and expected.get(path.name) == section[digest_key],
+            f"Stale manifest entry for {key}",
+        )
+    for name, expected_sha in expected.items():
+        require(
+            digest(root / "assets" / name) == expected_sha,
+            f"Checksum mismatch for {name}. Fetch Git LFS objects or restore the verified bundle.",
+        )
+    return manifest
+
+
 def verify(root):
     """Check mesh ownership, asset digests and fixed validation panels."""
-    manifest = json.loads((root / "manifest.json").read_text())
+    manifest = verify_assets(root)
     assets = root / "assets"
-    for name, expected in json.loads((root / "checksums.json").read_text()).items():
-        require(
-            digest(assets / name) == expected,
-            f"Checksum mismatch: {name}. Fetch Git LFS objects first.",
-        )
     with (
         np.load(root / manifest["mesh_cache"]) as mesh,
         np.load(assets / "solver_region_labels.npz") as labels,
@@ -63,6 +126,14 @@ def verify(root):
         )
         require(np.all((owners >= physical) == wall), "Wall partition mismatch")
         ptr, nodes = mesh["core_ptr"], mesh["core_indices"]
+        require(
+            ptr.shape == (count + 1,)
+            and ptr.dtype.kind in "iu"
+            and ptr[0] == 0
+            and ptr[-1] == len(owners)
+            and np.all(ptr[1:] > ptr[:-1]),
+            "Invalid core offsets",
+        )
         require(
             np.array_equal(np.sort(nodes), np.arange(len(owners))),
             "Core membership is incomplete",
@@ -141,6 +212,13 @@ def verify(root):
         panel = manifest["stage1_validation_panel"]
         validation_rows = np.load(root / panel["node_rows"])
         require(
+            validation_rows.shape == (panel["node_count"],)
+            and validation_rows.dtype.kind in "iu"
+            and np.all((validation_rows >= 0) & (validation_rows < len(owners)))
+            and np.all(validation_rows[1:] > validation_rows[:-1]),
+            "Invalid validation node rows",
+        )
+        require(
             np.array_equal(np.unique(owners[validation_rows]), panel["patches"]),
             "Validation nodes mapped to stale regions",
         )
@@ -163,4 +241,11 @@ def verify(root):
 
 
 if __name__ == "__main__":
-    verify(Path(__file__).resolve().parent)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--partition",
+        type=Path,
+        default=Path(__file__).resolve().parent,
+        help="Directory containing manifest.json, checksums.json and assets/",
+    )
+    verify(parser.parse_args().partition)

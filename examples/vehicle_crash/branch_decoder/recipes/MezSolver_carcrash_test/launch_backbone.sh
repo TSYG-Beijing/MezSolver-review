@@ -17,7 +17,7 @@
 
 set -eo pipefail
 cd "$(dirname "$0")"
-source env11.sh
+source environment.sh
 test "$(cat "$WORK11/.r11-run")" = "$R11"
 unset PYTHONOPTIMIZE
 exec 8>"$WORK11/backbone.lock"
@@ -33,8 +33,8 @@ run() {
  record "done $label"
 }
 trap 'echo $? >logs/backbone.status' EXIT
-parallel=("$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node="$NUM_GPUS" --max-restarts=0)
-run prepare bash prepare11.sh &
+parallel=("$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node="$NUM_GPUS" --max-restarts=0 --module)
+run prepare bash prepare_fields.sh &
 prep=$!
 run spatial bash stage1.sh
 wait "$prep"
@@ -43,7 +43,7 @@ test -s "$WORK11/spatial/best.pt"
 test "$(find "$WORK11/arrays" -name '*.ok' | wc -l)" = 104
 mkdir -p artifacts/spatial
 cp "$WORK11"/spatial/{best.pt,completion.json,config.json} artifacts/spatial/
-run encode "${parallel[@]}" backbone11.py
-run dynamics "${parallel[@]}" temporal11.py --config "$R11/conf/temporal.yaml"
+run encode "${parallel[@]}" encode_backbone
+run dynamics "${parallel[@]}" train_temporal --config "$R11/conf/temporal.yaml"
 test -s "$WORK11/trajectory/complete.json"
 record 'backbone complete'

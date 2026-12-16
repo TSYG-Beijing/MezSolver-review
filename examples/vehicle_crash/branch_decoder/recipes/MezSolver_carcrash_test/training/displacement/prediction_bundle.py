@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 
 import torch
+
 from physicsnemo.experimental.models.partitioned_mesh.model import (
     PartitionAutoencoder,
     TemporalPredictor,

@@ -135,6 +135,23 @@ def test_one_step_rejects_zero_and_negative_intervals():
             one(*args, dt_previous, dt_next, 0.01)
 
 
+def test_one_step_scalar_and_per_patch_time_arguments():
+    """Scalar and equivalent per-patch time tensors must produce identical updates."""
+    model = OneStepPredictor(latent_dim=4, part_count=2, hidden_dim=8)
+    batch = mesh_batch()
+    args = (
+        torch.zeros(2, 4),
+        torch.ones(2, 4),
+        batch["patch_features"],
+        batch["patch_part_index"],
+    )
+    expected = model(*args, 0.125, 0.25, 0.5, current_time=1.0)
+    times = (torch.full((2,), 0.125), torch.full((2,), 0.25), torch.tensor(0.5))
+    for predict in (model, model.forward_known):
+        actual = predict(*args, *times, current_time=torch.ones(2))
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
 def test_physicsnemo_fclayer_mlp_matches_equations_and_loads_legacy_keys():
     """Reuse FCLayer without changing the Linear-SiLU-Linear mapping."""
     generator = torch.Generator().manual_seed(681)
@@ -203,6 +220,13 @@ def test_routed_decoder_order_masking_and_checkpoint(tmp_path):
     torch.testing.assert_close(output["prediction"], baseline["prediction"])
     torch.testing.assert_close(output["latent"][:, :128], baseline["latent"])
     assert output["latent"].shape == (2, 256)
+    # The recipe stores the base configuration and routing options separately.
+    direct = PartAutoencoder(
+        **model.model_kwargs, group_names=("left", "right"), detail=True
+    )
+    direct.load_state_dict(model.state_dict(), strict=True)
+    for name, value in direct(batch).items():
+        torch.testing.assert_close(value, output[name], rtol=0, atol=0)
     altered = batch["q"].clone()
     altered[0, 1] = float("nan")
     torch.testing.assert_close(model.encode(dict(batch, q=altered)), output["latent"])
@@ -228,6 +252,57 @@ def test_routed_decoder_order_masking_and_checkpoint(tmp_path):
     assert restored.group_names == ("left", "right")
     assert restored.latent_dim == 256
     torch.testing.assert_close(restored(batch)["prediction"], expected)
+
+
+def test_encoder_only_graph_needs_no_decoder_inputs():
+    """Validate just the fields that contribute to encoding."""
+    batch = mesh_batch()
+    model = PartitionAutoencoder(part_count=2, hidden_dim=8, latent_dims=(4, 2, 2))
+    expected = model(batch)["latent"]
+    del batch["decode_index"], batch["decode_patch"]
+    torch.testing.assert_close(model.encode(batch), expected)
+    with pytest.raises(ValueError, match="patch_features"):
+        model.encode(dict(batch, patch_features=batch["patch_features"][:, :-1]))
+    with pytest.raises(ValueError, match="edge_attr"):
+        model.encode(dict(batch, edge_attr=batch["edge_attr"][:-1]))
+
+
+def test_routed_decoder_validates_cached_and_uncached_inputs():
+    """Reject routes that would drop output rows or broadcast slot labels."""
+    model = PartAutoencoder(
+        part_count=2,
+        hidden_dim=8,
+        decoder_hidden_dim=16,
+        group_names=("body",),
+        detail=True,
+    )
+    batch = dict(
+        mesh_batch(),
+        part_order=torch.arange(4),
+        part_reverse=torch.arange(4),
+        part_segments=((0, 4),),
+        detail_route=torch.arange(4),
+        detail_ids=torch.arange(4),
+    )
+    spatial = model.prepare_decoder(batch)
+    for key, bad in (("part_reverse", torch.arange(3)), ("part_segments", ((0, 3),))):
+        with pytest.raises(ValueError, match=key):
+            model.prepare_decoder(dict(batch, **{key: bad}))
+    with pytest.raises(ValueError, match="detail_route"):
+        model.prepare_decoder_context(
+            dict(batch, detail_route=torch.arange(1)), spatial=spatial
+        )
+    with pytest.raises(ValueError, match="spatial"):
+        model.prepare_decoder_context(batch, spatial=spatial[:-1])
+    with pytest.raises(ValueError, match="core_slot"):
+        model.detail(
+            torch.randn(6, 8),
+            dict(batch, core_patch=torch.arange(4), core_slot=torch.zeros(1)),
+        )
+    with pytest.raises(ValueError, match="large_patch"):
+        model.detail.routed_latents(
+            torch.randn(3, 2, 256), dict(batch, large_patch=torch.ones(1))
+        )
 
 
 def test_frame_cache_consistency_and_input_checks():

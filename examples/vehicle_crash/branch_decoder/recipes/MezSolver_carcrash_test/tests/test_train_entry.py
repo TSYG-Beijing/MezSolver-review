@@ -19,7 +19,6 @@
 import json
 import os
 import subprocess
-import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -27,10 +26,10 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+import pipeline
+import train
+
 ROOT = Path(__file__).resolve().parents[1]
-with patch.object(sys, "path", [str(ROOT), *sys.path]):
-    import pipeline
-    import train
 
 
 class TrainEntryTest(unittest.TestCase):
@@ -62,7 +61,7 @@ class TrainEntryTest(unittest.TestCase):
             train.workers(None)
 
     def test_dry_run(self):
-        """All distributed commands use the same CLI override and actual script paths."""
+        """All distributed commands use the same CLI override and resolvable module names."""
         for n in (1, 2, 3, 4, 5, 6, 7, 8, 12):
             with (
                 self.subTest(workers=n),
@@ -78,10 +77,10 @@ class TrainEntryTest(unittest.TestCase):
             for line in distributed:
                 self.assertIn(f"--nproc-per-node={n} ", line)
             for line in calls:
-                script = next(
-                    x for x in line.split(" -B ", 1)[1].split() if x.endswith(".py")
-                )
-                self.assertTrue((ROOT / script).is_file(), script)
+                flag = "--module" if line in distributed else "-m"
+                module = line.split(f" {flag} ", 1)[1].split()[0]
+                path = ROOT.joinpath(*module.split(".")).with_suffix(".py")
+                self.assertTrue(path.is_file(), module)
                 self.assertNotIn(".sh ", line)
             self.assertEqual(calls[-1].split()[0], "publish")
 
@@ -98,6 +97,7 @@ class TrainEntryTest(unittest.TestCase):
         ):
             env = train.environment(ROOT, ROOT, ROOT, 2)
             self.assertEqual(env["CUDA_VISIBLE_DEVICES"], "GPU-a,GPU-b")
+            self.assertNotIn("PYTHONPATH", env)
             self.assertNotIn("PARTS_WARM_START", env)
             self.assertEqual(env["NUM_GPUS"], "2")
             self.assertEqual(os.environ["NUM_GPUS"], "1")
@@ -139,6 +139,29 @@ class TrainEntryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "graph.npz"):
                 train.resume(run, 3)
 
+    def test_relocated_module_launch(self):
+        """Resolve the saved packages without relying on the run directory name."""
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            base = Path(tmp).resolve()
+            run, work = base / "relocated run.1", base / "work"
+            for name in ("graph.json", "graph.npz"):
+                (base / name).write_bytes(b"fixture")
+            train.snapshot(ROOT, run, work, base, base, 1)
+            files = json.loads((run / "logs/launcher.json").read_bytes())["files"]
+            for package in (
+                "training",
+                "training/displacement",
+                "joint",
+                "residual",
+                "geometry",
+            ):
+                self.assertIn(f"{package}/__init__.py", files)
+            env = train.environment(run, work, base, 1)
+            pipeline.Pipeline(run, work, env).step(
+                "config", "training.displacement.recipe", "check"
+            )
+            self.assertIn("Validated all seven", (run / "logs/config.log").read_text())
+
     def test_failure_then_retry(self):
         """Skip completed commands and retry only the failed step."""
         with (
@@ -155,10 +178,10 @@ class TrainEntryTest(unittest.TestCase):
                 side_effect=[subprocess.CalledProcessError(9, "test"), None],
             ) as run:
                 with self.assertRaises(subprocess.CalledProcessError):
-                    p.step("cache", "example.py", distributed=True)
+                    p.step("cache", "residual.cache_rollouts", distributed=True)
                 self.assertEqual((base / "logs/cache.status").read_text().strip(), "9")
-                p.step("cache", "example.py", distributed=True)
-                p.step("cache", "example.py", distributed=True)
+                p.step("cache", "residual.cache_rollouts", distributed=True)
+                p.step("cache", "residual.cache_rollouts", distributed=True)
                 self.assertEqual(run.call_count, 2)
                 self.assertEqual((base / "logs/cache.status").read_text().strip(), "0")
                 self.assertNotIn("shell", run.call_args.kwargs)

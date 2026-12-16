@@ -17,7 +17,7 @@
 """Validate the named reference checkpoint and recompute held-out metrics on CPU.
 
 No pickle deserialization, model imports or access to the training dataset is
-needed. The trusted manifest pins both the weights and their original sources.
+needed. The trained model and each supported runtime have separate identities.
 """
 
 import argparse
@@ -40,10 +40,74 @@ def _check(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
+BUNDLE_SHA256 = "acb94a13e6fa68881b52bbf34dc4d52878adb5b59ef9feb12b1d27088f8953f9"
+# The packaged imports change source bytes but retain the original training lock.
+PACKAGED_BUNDLE_SHA256 = (
+    "449e314f1cb5eede749794f4a09f68493c0208614ab297744db228a9c68858b1"
+)
+CORE_MANIFEST_SHA256 = (
+    "7c52cb9d2773cedd82870a39df2608a54bf0707ef31aeabe68721a71c77c404b"
+)
+CORE_BUNDLE_SHA256 = "6c83df04e5ef2e56959dcb07a8cd9a539148087ee90e60bc39fdf014d2f44f8b"
+PACKAGED_MANIFEST_SHA256 = (
+    "b96aaf686cfbb775efab086e98934318d7554d6d515a48e4398cedc6bbbd0012"
+)
+
+
+def verify_bundle(root: Path) -> int:
+    """Check the full inventory and reject importable files outside the inventory."""
+    root = root.resolve(strict=True)
+    manifest = root / "SHA256SUMS"
+    inventory = _digest(manifest)
+    offline = {
+        PACKAGED_BUNDLE_SHA256: PACKAGED_MANIFEST_SHA256,
+        CORE_BUNDLE_SHA256: CORE_MANIFEST_SHA256,
+    }
+    _check(inventory == BUNDLE_SHA256 or inventory in offline, "Wrong bundle inventory")
+    expected = {}
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        digest, name = line.split("  ", maxsplit=1)
+        file = (root / name).resolve()
+        _check(
+            file.is_relative_to(root) and name not in expected,
+            f"Invalid package path {name}",
+        )
+        _check(_digest(file) == digest, f"Package checksum mismatch for {name}")
+        expected[name] = digest
+    if inventory in offline:
+        _check(
+            expected.get("model/SHA256SUMS") == offline[inventory],
+            "Wrong model inventory",
+        )
+        runtime = json.loads((root / "model/runtime.json").read_bytes())
+        for name, digest in runtime["entrypoints"].items():
+            _check(expected.get(name) == digest, f"Unexpected entry point {name}")
+
+    # The script directory is on the import path. Even with -B the interpreter
+    # can read existing bytecode, so include bytecode in the checks.
+    extensions = {".py", ".pyc", ".pyo", ".pyd", ".so", ".dll"}
+    for file in root.rglob("*"):
+        _check(file.resolve() == file, f"Unexpected link {file.name}")
+        if file.is_file() and (
+            file.is_relative_to(root / "model/source")
+            or file.suffix.lower() in extensions
+        ):
+            _check(
+                file.relative_to(root).as_posix() in expected,
+                f"Unlisted source {file.name}",
+            )
+    return len(expected) + 1
+
+
 def verify_model(model: Path, record: dict) -> int:
     """Verify every file in the frozen manifest, including the five weights."""
     manifest = model / "SHA256SUMS"
-    _check(_digest(manifest) == record["manifest_sha256"], "Wrong SHA256SUMS")
+    inventory = _digest(manifest)
+    _check(
+        inventory
+        in (record["manifest_sha256"], PACKAGED_MANIFEST_SHA256, CORE_MANIFEST_SHA256),
+        "Wrong SHA256SUMS",
+    )
     hashes = {}
     for line in manifest.read_text(encoding="utf-8").splitlines():
         expected, name = line.split("  ", maxsplit=1)
@@ -59,12 +123,58 @@ def verify_model(model: Path, record: dict) -> int:
     _check(hashes["geometry.pt"] == lock["corrector"]["sha256"], "Wrong corrector")
     for branch, digest in lock["weights"].items():
         _check(hashes[f"{branch}.pt"] == digest, f"Wrong weights for {branch}")
-    for source, digest in lock["source"].items():
-        _check(hashes[f"source/{source}"] == digest, f"Source mismatch for {source}")
+    if inventory in (PACKAGED_MANIFEST_SHA256, CORE_MANIFEST_SHA256):
+        _check("runtime.json" in hashes, "Missing runtime metadata")
+        runtime = json.loads((model / "runtime.json").read_bytes())
+        _check(runtime["release_sha256"] == hashes["model.json"], "Wrong runtime model")
+        sources = {
+            name.removeprefix("source/"): digest
+            for name, digest in hashes.items()
+            if name.startswith("source/")
+        }
+        _check(
+            runtime["format"] == "mezsolver_runtime_v1"
+            and lock["source"].keys() <= sources.keys()
+            and runtime["source"] == sources,
+            "Wrong runtime sources",
+        )
+    else:
+        for source, digest in lock["source"].items():
+            _check(
+                hashes[f"source/{source}"] == digest, f"Source mismatch for {source}"
+            )
     return len(hashes)
 
 
-def verify_benchmark(benchmark: Path, record: dict) -> dict:
+def _metrics(frames: list[dict], final_ms: int) -> dict:
+    """Aggregate raw counts and energies for one speed or the entire split."""
+    n = sum(int(f["valid_nodes"]) for f in frames)
+
+    def total(key, rows=frames):
+        return math.fsum(float(f[key]) for f in rows)
+
+    def mean_l2(sse, energy):
+        return (
+            100
+            * math.fsum(math.sqrt(float(f[sse]) / float(f[energy])) for f in frames)
+            / len(frames)
+        )
+
+    last = [f for f in frames if int(f["ms"]) == final_ms]
+    return {
+        "pos_rmse_mm": math.sqrt(total("u_sse_mm2") / n),
+        "mag_rmse_mm": math.sqrt(total("mag_sse_mm2") / n),
+        "pos_mean_rel_pct": mean_l2("u_sse_mm2", "pos_energy_mm2"),
+        "mag_mean_rel_pct": mean_l2("mag_sse_mm2", "u_energy_mm2"),
+        "u_mean_rel_pct": mean_l2("u_sse_mm2", "u_energy_mm2"),
+        "u_pooled_rel_pct": 100 * math.sqrt(total("u_sse_mm2") / total("u_energy_mm2")),
+        "last_pos_rmse_mm": math.sqrt(
+            total("u_sse_mm2", last) / total("valid_nodes", last)
+        ),
+    }
+
+
+def _verify_totals(benchmark: Path, record: dict) -> tuple[dict, list[dict]]:
     """Recompute seven metrics from per-frame sums and compare both summaries."""
 
     def load(name):
@@ -77,36 +187,28 @@ def verify_benchmark(benchmark: Path, record: dict) -> dict:
     points = {(row["speed_kmh"], int(row["ms"])) for row in frames}
     speeds = {speed for speed, _ in points}
     expected = {(speed, ms) for speed in speeds for ms in record["prediction_ms"]}
-    _check(len(speeds) == record["test_cases"], "Missing test speed")
+    reference = {f"{speed:.1f}" for speed in record["test_speeds_kmh"]}
+    _check(
+        speeds == reference and len(speeds) == record["test_cases"],
+        "Unexpected test speeds",
+    )
     _check(
         points == expected and len(frames) == len(points) == record["frame_count"],
         "Duplicate, missing or unexpected frame",
     )
+    for row in frames:
+        _check(int(row["valid_nodes"]) > 0, "Invalid frame node count")
+        for key in ("u_sse_mm2", "mag_sse_mm2", "u_energy_mm2", "pos_energy_mm2"):
+            value = float(row[key])
+            _check(math.isfinite(value) and value >= 0, f"Invalid frame {key}")
+        _check(
+            float(row["u_energy_mm2"]) > 0 and float(row["pos_energy_mm2"]) > 0,
+            "Invalid frame energy",
+        )
     n = sum(int(f["valid_nodes"]) for f in frames)
     _check(n == record["node_frames"], "Wrong valid node count")
 
-    def total(key, rows=frames):
-        return math.fsum(float(f[key]) for f in rows)
-
-    def mean_l2(sse, energy):
-        return (
-            100
-            * math.fsum(math.sqrt(float(f[sse]) / float(f[energy])) for f in frames)
-            / len(frames)
-        )
-
-    last = [f for f in frames if int(f["ms"]) == max(record["prediction_ms"])]
-    values = {
-        "pos_rmse_mm": math.sqrt(total("u_sse_mm2") / n),
-        "mag_rmse_mm": math.sqrt(total("mag_sse_mm2") / n),
-        "pos_mean_rel_pct": mean_l2("u_sse_mm2", "pos_energy_mm2"),
-        "mag_mean_rel_pct": mean_l2("mag_sse_mm2", "u_energy_mm2"),
-        "u_mean_rel_pct": mean_l2("u_sse_mm2", "u_energy_mm2"),
-        "u_pooled_rel_pct": 100 * math.sqrt(total("u_sse_mm2") / total("u_energy_mm2")),
-        "last_pos_rmse_mm": math.sqrt(
-            total("u_sse_mm2", last) / total("valid_nodes", last)
-        ),
-    }
+    values = _metrics(frames, max(record["prediction_ms"]))
     (summary,) = load("overall.csv")
     _check(
         int(summary["frames"]) == len(frames)
@@ -120,27 +222,94 @@ def verify_benchmark(benchmark: Path, record: dict) -> dict:
                 math.isclose(value, reference, rel_tol=1e-9),
                 f"{key} differs: {value} vs {reference}",
             )
+    return values, frames
+
+
+def verify_benchmark(benchmark: Path, record: dict) -> dict:
+    """Check the held-out frame grid and recompute all seven aggregate metrics."""
+    values, _ = _verify_totals(benchmark, record)
+    return values
+
+
+def verify_gpu_replay(root: Path, record: dict) -> dict:
+    """Verify a separate replay without changing the precision of the archive check."""
+    comparison = json.loads((root / "comparison.json").read_bytes())
+    _check(
+        comparison["model_sha256"] == record["release_sha256"],
+        "Unexpected replay model",
+    )
+    _check(
+        comparison["original_model_sha256"] == record["reference_release_sha256"],
+        "Wrong historical model",
+    )
+    _check(
+        comparison["input_frames"] == record["input_frames"] == [0],
+        "Unexpected replay inputs",
+    )
+    _check(
+        comparison["test_speeds"] == record["test_cases"]
+        and comparison["frames"] == record["frame_count"]
+        and comparison["valid_node_frames"] == record["node_frames"],
+        "Wrong replay counts",
+    )
+    values, frames = _verify_totals(
+        root, {**record, "test_metrics": comparison["metrics"]}
+    )
+    with (root / "per_speed.csv").open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    _check(
+        len(rows) == record["test_cases"]
+        and {row["speed_kmh"] for row in rows} == {f["speed_kmh"] for f in frames},
+        "Wrong per-speed replay coverage",
+    )
+    for row in rows:
+        speed = row["speed_kmh"]
+        subset = [f for f in frames if f["speed_kmh"] == speed]
+        for key, value in _metrics(subset, max(record["prediction_ms"])).items():
+            _check(
+                math.isclose(value, float(row[key]), rel_tol=1e-9),
+                f"Wrong per-speed {key} at {speed} km/h",
+            )
+    for key, value in values.items():
+        difference = abs(value - record["test_metrics"][key])
+        _check(
+            math.isclose(difference, comparison["absolute_delta"][key], abs_tol=1e-12),
+            f"Wrong replay delta for {key}",
+        )
     return values
 
 
 def main() -> None:
     """Verify the selected local artifacts against the reference identity."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--bundle", type=Path, help="Extracted English inference package"
+    )
     parser.add_argument("--model", type=Path, help="Directory containing SHA256SUMS")
     parser.add_argument(
         "--benchmark", type=Path, help="Directory with frames.csv and overall.csv"
     )
+    parser.add_argument(
+        "--gpu-replay",
+        type=Path,
+        metavar="DIRECTORY",
+        help="Verify local replay totals in comparison.json, frames.csv, overall.csv and per_speed.csv",
+    )
     args = parser.parse_args()
-    if not (args.model or args.benchmark):
-        parser.error("Provide --model, --benchmark or both")
+    if not (args.bundle or args.model or args.benchmark or args.gpu_replay):
+        parser.error("Provide --bundle, --model, --benchmark or --gpu-replay")
     record = json.loads(Path(__file__).with_name(f"{MODEL_NAME}.json").read_bytes())
     _check(record["name"] == MODEL_NAME, "Wrong model alias")
     results = {"name": MODEL_NAME}
+    if args.bundle:
+        results["bundle_files"] = verify_bundle(args.bundle)
     if args.model:
         results["verified_files"] = verify_model(args.model, record)
     if args.benchmark:
         results["test_metrics"] = verify_benchmark(args.benchmark, record)
         results["verified_frames"] = record["frame_count"]
+    if args.gpu_replay:
+        results["gpu_replay"] = verify_gpu_replay(args.gpu_replay, record)
     print(json.dumps(results, indent=2, allow_nan=False))
 
 

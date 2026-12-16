@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Learn local residual displacements on physical edges and unilateral contacts."""
+r"""Learn local residual displacements on physical edges and unilateral contacts."""
 
 from __future__ import annotations
 
@@ -23,8 +23,9 @@ from numbers import Integral
 
 import torch
 from jaxtyping import Bool, Float, Int
-from physicsnemo.core import Module
 from torch import Tensor, nn
+
+from physicsnemo.core import Module
 
 from ._metadata import PartitionedMeshMetaData
 
@@ -156,30 +157,39 @@ class DynamicsCorrectionNetwork(Module):
         node_valid: Bool[Tensor, "*mask_frames node"],
         fixed_nodes: Bool[Tensor, "node"],  # noqa: F821 - jaxtyping dimension name
     ) -> Float[Tensor, "*frames node 3"]:
-        """Correct one frame or an entire trajectory using a fixed topology."""
+        r"""Correct one frame or an entire trajectory using a fixed topology."""
         single = displacement_mm.ndim == 2
         u = displacement_mm.unsqueeze(0) if single else displacement_mm
-        if u.ndim != 3 or u.shape[-1] != 3 or reference_xyz_mm.shape != u.shape[1:]:
-            raise ValueError(
-                "Expected displacements [T,N,3] and reference positions [N,3]"
-            )
-        for name, indices in (("mesh_edges", mesh_edges), ("contact_pairs", contact_pairs)):
-            if indices.ndim != 2 or indices.shape[0] != 2:
-                raise ValueError(f"{name} must have shape [2, count]")
-        contacts = contact_pairs.shape[1]
-        for name, tensor, shape in (
-            ("edge_types", edge_types, (mesh_edges.shape[1],)),
-            ("contact_normals", contact_normals, (contacts, 3)),
-            ("contact_clearance_mm", contact_clearance_mm, (contacts,)),
-            ("fixed_master", fixed_master, (contacts,)),
-            ("fixed_nodes", fixed_nodes, (u.shape[1],)),
-        ):
-            if tensor.shape != shape:
-                raise ValueError(f"{name} must have shape {shape}")
-        if node_valid.shape not in ((u.shape[1],), (1, u.shape[1]), u.shape[:2]):
-            raise ValueError("node_valid must have shape [N] or [T,N]")
-        if any(mask.dtype != torch.bool for mask in (node_valid, fixed_master, fixed_nodes)):
-            raise ValueError("node_valid, fixed_master and fixed_nodes must be Boolean")
+        if not torch.compiler.is_compiling():
+            if u.ndim != 3 or u.shape[-1] != 3 or reference_xyz_mm.shape != u.shape[1:]:
+                raise ValueError(
+                    "Expected displacements [T,N,3] and reference positions [N,3]"
+                )
+            for name, indices in (
+                ("mesh_edges", mesh_edges),
+                ("contact_pairs", contact_pairs),
+            ):
+                if indices.ndim != 2 or indices.shape[0] != 2:
+                    raise ValueError(f"{name} must have shape [2, count]")
+            contacts = contact_pairs.shape[1]
+            for name, tensor, shape in (
+                ("edge_types", edge_types, (mesh_edges.shape[1],)),
+                ("contact_normals", contact_normals, (contacts, 3)),
+                ("contact_clearance_mm", contact_clearance_mm, (contacts,)),
+                ("fixed_master", fixed_master, (contacts,)),
+                ("fixed_nodes", fixed_nodes, (u.shape[1],)),
+            ):
+                if tensor.shape != shape:
+                    raise ValueError(f"{name} must have shape {shape}")
+            if node_valid.shape not in ((u.shape[1],), (1, u.shape[1]), u.shape[:2]):
+                raise ValueError("node_valid must have shape [N] or [T,N]")
+            if any(
+                mask.dtype != torch.bool
+                for mask in (node_valid, fixed_master, fixed_nodes)
+            ):
+                raise ValueError(
+                    "node_valid, fixed_master and fixed_nodes must be Boolean"
+                )
         valid = node_valid.expand(u.shape[:2])
         movable = ~fixed_nodes
         usable = valid | fixed_nodes

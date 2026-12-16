@@ -26,10 +26,12 @@ from physicsnemo.experimental.models.partitioned_mesh.model import (
 )
 
 
-def test_parallel_affine_scan_matches_recurrence():
+@pytest.mark.parametrize("steps", [1, 7])
+def test_parallel_affine_scan_matches_recurrence(steps):
+    """Compare the recurrence and both gradients on single and uneven grids."""
     generator = torch.Generator().manual_seed(247)
-    decay = torch.rand(2, 7, 3, 4, generator=generator, requires_grad=True)
-    drive = torch.randn(2, 7, 3, 4, generator=generator, requires_grad=True)
+    decay = torch.rand(2, steps, 3, 4, generator=generator, requires_grad=True)
+    drive = torch.randn(2, steps, 3, 4, generator=generator, requires_grad=True)
     state = torch.zeros_like(drive[:, 0])
     serial = []
     for a, b in zip(decay.unbind(1), drive.unbind(1)):

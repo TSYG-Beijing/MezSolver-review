@@ -26,7 +26,6 @@ from pathlib import Path
 
 import pytest
 import torch
-
 from displacement.config_loader import parse_args
 from displacement.data import file_hash
 from make_synthetic_data import generate

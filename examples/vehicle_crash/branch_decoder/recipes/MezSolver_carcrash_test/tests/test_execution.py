@@ -19,33 +19,21 @@
 import json
 import os
 import shutil
-import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import torch
+from geometry import data_geo, loss_geo, model_geo
+from joint import joint_loss, joint_topology, train_joint
+from training.displacement import execution, recipe
 
 ROOT = Path(__file__).resolve().parents[1]
-with patch.object(sys, "path", [str(ROOT), str(ROOT / "joint"), *sys.path]):
-    from training import displacement
-    from training.displacement import config_loader, execution, recipe
-
-    # The executable stages use short imports in separate processes. Isolate
-    # those names when a synthetic example is already loaded in this pytest run.
-    with patch.dict(
-        sys.modules,
-        {
-            "displacement": displacement,
-            "displacement.config_loader": config_loader,
-            "displacement.execution": execution,
-        },
-    ):
-        from geometry import data_geo
-        import train_joint
 
 
 class ExecutionTest(unittest.TestCase):
@@ -108,6 +96,24 @@ class ExecutionTest(unittest.TestCase):
             ]
             self.assertEqual(sorted(shards), list(range(8)))
         self.assertEqual(list(execution.residual_shards(1, 3)), [1, 4, 7])
+
+    def test_joint_geometry_package(self):
+        """Reject mismatches between the loaded geometry code and its provenance."""
+        with redirect_stderr(StringIO()) as log, self.assertRaises(SystemExit):
+            train_joint.arguments(
+                ["--stage", "2", "--geometry-root", str(ROOT / "geometry")]
+            )
+        self.assertIn("bundled joint package", log.getvalue())
+
+    def test_legacy_geometry_imports(self):
+        """Keep the review package's historical names bound to the shared code."""
+        self.assertIs(joint_topology.R12, model_geo.GeometryCorrector)
+        self.assertIs(joint_topology.context, model_geo.context)
+        self.assertIs(joint_topology.gather, model_geo.gather)
+        self.assertIs(joint_topology.predict, model_geo.predict)
+        self.assertIs(joint_loss.setup, loss_geo.setup)
+        self.assertIs(joint_loss.sample, loss_geo.sample)
+        self.assertIs(joint_loss.objective, loss_geo.objective)
 
     def test_joint_partition(self):
         """Cover every frame once with contiguous blocks, including split cases."""

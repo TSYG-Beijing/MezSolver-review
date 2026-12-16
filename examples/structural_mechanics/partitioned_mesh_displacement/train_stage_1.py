@@ -32,9 +32,6 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.distributed as dist
-from physicsnemo.experimental.models import partitioned_mesh
-from torch.nn.parallel import DistributedDataParallel
-
 from displacement.config import (
     epoch_learning_rate,
     parser,
@@ -55,6 +52,9 @@ from displacement.training_runtime import (
     write_json,
 )
 from displacement.validation import evaluate_parallel
+from torch.nn.parallel import DistributedDataParallel
+
+from physicsnemo.experimental.models import partitioned_mesh
 
 
 class Stage1Objective(torch.nn.Module):

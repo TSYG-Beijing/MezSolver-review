@@ -23,17 +23,10 @@ from pathlib import Path
 
 import numpy as np
 
-
-def require(condition, message):
-    """Raise an error even when Python runs with optimization enabled."""
-    if not condition:
-        raise ValueError(message)
-
-
-def digest(path):
-    """Hash an asset without loading it into memory."""
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+if __package__:
+    from .verify_partition import REFERENCE_ASSETS, digest, require, verify_assets
+else:
+    from verify_partition import REFERENCE_ASSETS, digest, require, verify_assets
 
 
 def rebuild(parts, details=None):
@@ -79,7 +72,7 @@ def rebuild(parts, details=None):
 
 def replay(root, parent=None):
     """Rebuild the map before reading the overlap table, then verify mesh ownership."""
-    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    manifest = verify_assets(root)
     info = manifest["partition"]
     parts = json.loads((root / info["whole_parts"]).read_text(encoding="utf-8"))[
         "parts"
@@ -87,22 +80,7 @@ def replay(root, parent=None):
     mapping = rebuild(parts, info)
     count = info["node_training_regions"]
     physical_count = info["physical_regions"]
-    checks = json.loads((root / "checksums.json").read_text(encoding="utf-8"))
     assets = root / "assets"
-    for name, expected in checks.items():
-        require(digest(assets / name) == expected, f"Asset hash mismatch for {name}")
-    for section, key in (
-        (manifest, "mesh_cache"),
-        (info, "whole_parts"),
-        (info, "training_region_ids"),
-        (info, "parent_core_overlaps"),
-    ):
-        field = "mesh_sha256" if key == "mesh_cache" else f"{key}_sha256"
-        require(
-            checks[Path(section[key]).name] == section[field],
-            f"Stale manifest hash for {key}",
-        )
-
     with np.load(root / info["parent_core_overlaps"], allow_pickle=False) as table:
         np.testing.assert_array_equal(table["old_core"], np.arange(len(mapping)))
         np.testing.assert_array_equal(table["new_core"], mapping)
@@ -158,7 +136,7 @@ def replay(root, parent=None):
         np.testing.assert_array_equal(mapping[old], owners)
         print(f"Parent mesh verified for all {len(ids):,} nodes.")
     print(
-        f"Verified {len(checks)} assets and {len(ids):,} nodes in {physical_count:,} physical and {count - physical_count:,} barrier regions."
+        f"Verified {REFERENCE_ASSETS} assets and {len(ids):,} nodes in {physical_count:,} physical and {count - physical_count:,} barrier regions."
     )
     print(
         f"Rebuilt {count:,} regions from {len(mapping):,} with {len(parts)} whole parts."

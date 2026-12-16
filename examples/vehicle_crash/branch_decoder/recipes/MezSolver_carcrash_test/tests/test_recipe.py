@@ -20,18 +20,16 @@ import hashlib
 import json
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+from training.displacement import recipe
+from training.displacement.focus_sampling import target_labels
 
 ROOT = Path(__file__).resolve().parents[1]
-with patch.object(sys, "path", [str(ROOT), *sys.path]):
-    from training.displacement import recipe
-    from training.displacement.focus_sampling import target_labels
 
 
 class RecipeTest(unittest.TestCase):
@@ -119,13 +117,15 @@ class RecipeTest(unittest.TestCase):
 
     def test_model_names_and_ensemble_scope(self):
         """Check model names and ensemble scope."""
-        with (
-            patch.object(sys, "path", [str(ROOT), *sys.path]),
-            patch.dict(
-                os.environ, WORK11=str(self.root), VEHICLE_PARTITION=str(self.root)
-            ),
+        with patch.dict(
+            os.environ, WORK11=str(self.root), VEHICLE_PARTITION=str(self.root)
         ):
-            from residual.paths11 import TASK, check_release, group_names, model_label
+            from residual.recipe_paths import (
+                TASK,
+                check_release,
+                group_names,
+                model_label,
+            )
 
         self.assertEqual(TASK, "MezSolver_carcrash_test")
         for scope, stage in (("vehicle", 2), ("vehicle", 3), ("residual", 2)):

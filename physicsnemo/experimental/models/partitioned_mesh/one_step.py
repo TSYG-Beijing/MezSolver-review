@@ -27,7 +27,7 @@ from __future__ import annotations
 from numbers import Integral
 
 import torch
-from jaxtyping import Float, Int
+from jaxtyping import Float, Int, Real
 from torch import Tensor, nn
 
 from physicsnemo.core import Module
@@ -171,10 +171,10 @@ class OneStepPredictor(Module):
         z_current: Float[Tensor, "patch latent"],
         patch_features: Float[Tensor, "patch feature"],
         patch_part_index: Int[Tensor, "patch"],  # noqa: F821 - jaxtyping dimension name
-        dt_previous: float | Tensor,
-        dt_next: float | Tensor,
-        time_reference: float | Tensor,
-        current_time: float | Tensor | None = None,
+        dt_previous: float | Real[Tensor, ""] | Real[Tensor, "patch"],  # noqa: F821 - jaxtyping dimension name
+        dt_next: float | Real[Tensor, ""] | Real[Tensor, "patch"],  # noqa: F821 - jaxtyping dimension name
+        time_reference: float | Real[Tensor, ""],
+        current_time: float | Real[Tensor, ""] | Real[Tensor, "patch"] | None = None,  # noqa: F821 - jaxtyping dimension name
     ) -> Float[Tensor, "patch latent"]:
         r"""Validate arbitrary inputs before predicting the next latent frame."""
         return self._forward(
@@ -195,10 +195,10 @@ class OneStepPredictor(Module):
         z_current: Float[Tensor, "patch latent"],
         patch_features: Float[Tensor, "patch feature"],
         patch_part_index: Int[Tensor, "patch"],  # noqa: F821 - jaxtyping dimension name
-        dt_previous: float | Tensor,
-        dt_next: float | Tensor,
-        time_reference: float | Tensor,
-        current_time: float | Tensor | None = None,
+        dt_previous: float | Real[Tensor, ""] | Real[Tensor, "patch"],  # noqa: F821 - jaxtyping dimension name
+        dt_next: float | Real[Tensor, ""] | Real[Tensor, "patch"],  # noqa: F821 - jaxtyping dimension name
+        time_reference: float | Real[Tensor, ""],
+        current_time: float | Real[Tensor, ""] | Real[Tensor, "patch"] | None = None,  # noqa: F821 - jaxtyping dimension name
     ) -> Float[Tensor, "patch latent"]:
         r"""Fast path for inputs already validated by the CPU dataset loader.
 
@@ -217,11 +217,11 @@ class OneStepPredictor(Module):
         patch_part_index : torch.Tensor
             Categorical labels of shape :math:`(P,)`.
         dt_previous, dt_next : float or torch.Tensor
-            Positive physical intervals before and after the current observation.
+            Positive physical intervals, each a scalar or a vector of shape :math:`(P,)`.
         time_reference : float or torch.Tensor
             Positive reference step in the same physical units.
-        current_time : float or torch.Tensor, optional
-            Physical observation time relative to the case origin.
+        current_time : float or torch.Tensor, optional, default=None
+            Time relative to the case origin, a scalar or vector of shape :math:`(P,)`.
 
         Returns
         -------

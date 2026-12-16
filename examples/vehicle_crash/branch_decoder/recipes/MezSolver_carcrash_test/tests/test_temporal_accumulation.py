@@ -16,32 +16,21 @@
 
 """CPU checks for the vehicle temporal optimizer's effective batch."""
 
+import json
 import os
-import sys
+import tempfile
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import torch
+from training.displacement import execution
 
-ROOT = Path(__file__).resolve().parents[1]
-with patch.object(sys, "path", [str(ROOT), *sys.path]):
-    from training import displacement
-    from training.displacement import config_loader, execution, training_runtime
-
-    with patch.dict(
-        sys.modules,
-        {
-            "displacement": displacement,
-            "displacement.config_loader": config_loader,
-            "displacement.execution": execution,
-            "displacement.training_runtime": training_runtime,
-        },
-    ):
-        from temporal11 import Panels, allocate_targets, backward_cases
+with patch.dict(os.environ, WORK11=".", VEHICLE_PARTITION="."):
+    import train_temporal
+    from train_temporal import Panels, allocate_targets, backward_cases
 
 
 class Rank:
@@ -115,19 +104,34 @@ class TemporalAccumulationTest(unittest.TestCase):
         panel.rows = [(0, np.array([3, 0])), (1, np.array([2, 1]))]
         fields = np.arange(31 * 5 * 3, dtype=np.float32).reshape(31, 5, 3)
         mask = fields[..., 0] % 2 == 0
-        source = SimpleNamespace(get_arrays=lambda _: (fields, mask))
-        with patch.dict(sys.modules, {"backbone11": source}):
-            panel.targets(["train"])
+        panel.node_count = 5
+        panel.mesh_sha = "synthetic"
+        panel.val = False
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(train_temporal, "work", Path(tmp)),
+        ):
+            arrays = Path(tmp) / "arrays"
+            arrays.mkdir()
+            stamp = {"case": "test_field", "split": "train", "mesh": panel.mesh_sha}
+            (arrays / "test_field.ok").write_text(json.dumps(stamp), encoding="utf-8")
+            np.save(arrays / "test_field_u.npy", fields)
+            np.save(arrays / "test_field_m.npy", mask)
+            panel.targets(["test_field"])
             self.assertEqual(panel.y.device.type, "cpu")
-            ids = panel.columns[0]
+            ids = panel.host_columns[0]
             self.assertEqual(ids.device.type, "cpu")
             panel.dev = torch.device("cpu")
             y, valid = panel.selected_targets(0, ids)
             np.testing.assert_array_equal(y.numpy(), fields[1:, [3, 4]])
             np.testing.assert_array_equal(valid.numpy(), mask[1:, [3, 4]])
             fields[2, 3, 1] = np.nan
+            np.save(arrays / "test_field_u.npy", fields)
             with self.assertRaises(FloatingPointError):
-                panel.targets(["bad"])
+                panel.targets(["test_field"])
+            panel.val = True
+            with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                panel.targets(["test_field"])
 
     @patch.dict(os.environ, MEZSOLVER_CACHE_DEVICE="auto")
     def test_latent_cache_budget(self):

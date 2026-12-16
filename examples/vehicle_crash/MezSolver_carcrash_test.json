@@ -39,6 +39,7 @@
     150
   ],
   "test_cases": 12,
+  "test_speeds_kmh": [40.2, 42.9, 44.8, 46.0, 47.8, 50.2, 50.5, 52.9, 53.5, 54.9, 57.6, 59.8],
   "node_frames": 535915751,
   "frame_count": 360,
   "test_metrics": {

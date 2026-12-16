@@ -22,11 +22,6 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 import torch
-from physicsnemo.experimental.models.partitioned_mesh.model import (
-    DynamicsCorrectionNetwork,
-    TemporalPredictor,
-)
-
 from displacement import objective, physical_objective, temporal_objective
 from displacement.config import parser as spatial_parser
 from displacement.data import PartitionedDisplacementDataset
@@ -34,6 +29,11 @@ from displacement.dynamics_correction import CorrectionTopology
 from displacement.temporal_config import parser as temporal_parser
 from displacement.temporal_seams import enable_seams
 from make_synthetic_data import generate
+
+from physicsnemo.experimental.models.partitioned_mesh.model import (
+    DynamicsCorrectionNetwork,
+    TemporalPredictor,
+)
 
 
 @pytest.mark.parametrize("stage", [1, 2, 3])

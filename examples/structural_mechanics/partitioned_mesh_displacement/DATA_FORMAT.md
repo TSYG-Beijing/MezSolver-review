@@ -21,8 +21,14 @@ Relative paths below are resolved against the manifest's directory.
 | `normalization` | `mean` and positive `std` for the response channels, scalar `speed_mean` and positive `speed_std`, and `fit_cases` listing the training split. Store response means and standard deviations in mm. |
 | `dataset_files` (optional) | Map of filenames relative to `dataset_dir` to SHA-256 values. |
 | `material_weights`, `material_weights_sha256` (optional) | JSON material calibration and its digest for weighted training. |
-| `stage1_validation_panel` (optional) | `patches`, `node_count`, `node_rows` and `node_rows_sha256`. The NPY file holds strictly increasing zero-based global node rows. Its patch membership must equal the supplied list. The fixed-node score is active when the selected validation patch IDs match this list. To reproduce it, pass the same patch IDs as a JSON array to `--val-patch-ids-file`. |
+| `stage1_validation_panel` (optional) | `patches`, `node_count`, `node_rows` and `node_rows_sha256`. The NPY file holds a one-dimensional, strictly increasing array of zero-based integer node rows. Its patch membership must equal the sorted, unique `patches` list. |
 | `seam_edges`, `seam_edges_sha256` (optional) | Catalog of supported shell edges crossing a partition, and its file digest. Used by the Stage 2 and Stage 3 seam losses. |
+
+Stage 1 training uses the fixed panel when the validation patch IDs supplied
+through `--val-patch-ids-file` match the panel. The standalone Stage 1
+evaluator uses the same verified rows by default for `--split val`.
+Pass `--full-mesh` to score the entire mesh. The test split and trajectory
+stages always use the complete mesh in the standalone evaluator.
 
 Use `temporal_reference_time` for new datasets. This finite positive scalar
 has the same units as `times` and is shared by every case, split and inference

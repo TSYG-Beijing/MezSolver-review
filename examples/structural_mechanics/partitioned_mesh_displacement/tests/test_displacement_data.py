@@ -19,7 +19,6 @@
 import numpy as np
 import pytest
 import torch
-
 from displacement.data import PartitionedDisplacementDataset
 from displacement.losses import (
     circular_assembly_edge_displacement_mses,

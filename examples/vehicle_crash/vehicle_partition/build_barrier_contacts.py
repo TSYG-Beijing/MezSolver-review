@@ -144,7 +144,7 @@ def write_catalog(
         )
     normals = np.zeros((len(pairs), 3), dtype=np.float32)
     normals[:, 0] = -1.0
-    with output.open("wb") as handle:
+    with output.open("xb") as handle:
         np.savez_compressed(
             handle,
             format=np.array("oriented_node_contacts_v1"),

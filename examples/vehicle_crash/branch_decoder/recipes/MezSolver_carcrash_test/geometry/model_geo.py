@@ -131,7 +131,8 @@ def context(mesh, u, prev, clock, speed):
         ),
         1,
     )
-    assert inp.shape == (n, 48)
+    if inp.shape != (n, 48):
+        raise ValueError(f"Expected 48 geometry features for each of {n} nodes")
     return inp, inc
 
 

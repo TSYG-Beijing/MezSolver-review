@@ -17,6 +17,29 @@ validation and 12 test trajectories.
 
 ## Run the released model
 
+From the repository root, use [download_assets.py](download_assets.py)
+to verify and extract the pinned English release into a new directory.
+Follow the bundle's `ENVIRONMENT.md` to install the inference dependencies.
+
+```bash
+V=examples/vehicle_crash
+BUNDLE="$PWD/MezSolver_carcrash_test"
+python "$V/download_assets.py" --output "$BUNDLE"
+python "$V/verify_release.py" --bundle "$BUNDLE" --model "$BUNDLE/model" --benchmark "$BUNDLE/benchmark"
+python "$V/inference.py" --bundle "$BUNDLE" --device cpu --check
+python "$V/inference.py" --bundle "$BUNDLE" --device cpu --out prediction.npz
+```
+
+For offline setup, add `--archive /path/to/MezSolver_carcrash.zip` to the
+download command. [inference.py](inference.py) verifies the entire package
+before running its matching predictor. The separate `--gpu-replay DIRECTORY`
+option of [verify_release.py](verify_release.py) checks an existing local
+replay against the release hashes and all 12 test speeds. Supply
+`comparison.json`, `frames.csv`, `overall.csv` and `per_speed.csv` in that
+directory. The verifier reads aggregate records and runs on CPU.
+
+### Manual setup
+
 [Download the English inference package][zip] (1.11 GB) or open the
 [release page][release]. Extract the ZIP and enter `MezSolver_carcrash_test`.
 It includes the backbone, three residual branches, the geometry corrector,
@@ -33,12 +56,21 @@ python -B predict.py --device cpu --check
 python -B predict.py --device cpu --out prediction.npz
 ```
 
-The first command checks 98 model files and recomputes the seven archived
+For the published ZIP, the first command checks 98 model files and recomputes the seven archived
 test metrics. The second loads the networks and verifies the mesh and node
 assignments. The third writes a new NPZ file of about 542 MB. Its
 `displacement_mm` array has shape `(30, 1488757, 3)` and follows `node_ids`
 in solver order. The first prediction is at 5 ms and the last at 150 ms.
 For GPU inference, see the CUDA and Mamba requirements in `ENVIRONMENT.md`.
+
+The local `MezSolver_carcrash_core.zip` export uses the same commands and
+keeps all five weight files and the training record intact. Its 108-file
+model inventory includes `model/runtime.json` for the active sources. The
+vehicle adapter supplies the saved slot map to the shared PhysicsNeMo model.
+The predictor loads the installed `physicsnemo.experimental.models.partitioned_mesh.model`
+or its byte-identical export on stock versions that predate this module.
+The repository verifier also supports the published release and the earlier
+105-file model inventory, each with its own SHA-256 digest.
 
 To verify the download before extraction, save the [SHA-256 file][checksum]
 beside the ZIP and run `sha256sum -c MezSolver_carcrash.zip.sha256`.
@@ -200,7 +232,7 @@ or simulation histories are required.
 [preprocess]: ../../docs/api/models/partitioned_mesh.rst#build-a-finite-element-graph-on-cpu
 
 [patch]: branch_decoder/recipes/MezSolver_carcrash_test/training/displacement/graph.py
-[joint]: branch_decoder/recipes/MezSolver_carcrash_test/joint/model12.py
+[joint]: branch_decoder/recipes/MezSolver_carcrash_test/joint/joint_topology.py
 [geo]: branch_decoder/recipes/MezSolver_carcrash_test/geometry/model_geo.py
 
 ## Launch

@@ -30,7 +30,6 @@ def test_parallel_backend_needs_no_mamba(monkeypatch):
         pytest.fail("Portable scan queried the optional CUDA extension")
 
     monkeypatch.setattr(scan_backend, "version", unexpected_probe)
-    monkeypatch.setattr(scan_backend, "import_module", unexpected_probe)
     block = scan_backend.SelectiveStateSpaceBlock(8, state_dim=4)
     assert scan_backend.configure_scan_backend(block) is block
     sequence = torch.randn(2, 3, 8, requires_grad=True)

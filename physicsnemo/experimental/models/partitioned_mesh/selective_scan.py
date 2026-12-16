@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Input-selective diagonal dynamics with a parallel affine scan.
+r"""Input-selective diagonal dynamics with a parallel affine scan.
 
 The portable backend composes affine transitions in logarithmic-depth tensor
 passes. An optional caller-provided CUDA scan uses the same discretization. Neither backend feeds predicted output latents back in.
@@ -53,10 +53,16 @@ def affine_scan(
     torch.Tensor
         Hidden states for every time step with the same shape as the inputs.
     """
-    if decay.shape != drive.shape or decay.ndim != 4 or decay.shape[1] < 1:
+    if not torch.compiler.is_compiling() and (
+        decay.shape != drive.shape or decay.ndim != 4 or decay.shape[1] < 1
+    ):
         raise ValueError(
             "Scan arrays must share a nonempty [patch,time,channel,state] shape"
         )
+    if decay.shape[1] == 1:
+        # Keep the zero derivative with respect to the first transition in
+        # the autograd graph, even when there are no subsequent time steps.
+        return decay * 0.0 + drive
     transition, state = decay, drive
     offset = 1
     while offset < state.shape[1]:
@@ -165,11 +171,16 @@ class SelectiveStateSpaceBlock(nn.Module):
         sequence: Float[Tensor, "patch time hidden"],
         time_deltas: Float[Tensor, "time"],  # noqa: F821 - jaxtyping dimension name
     ) -> Float[Tensor, "patch time hidden"]:
-        """Read the complete query sequence and return all causal outputs."""
-        if sequence.ndim != 3 or sequence.shape[-1] != self.width:
-            raise ValueError("sequence must have shape [patch,time,width]")
-        if time_deltas.shape != (sequence.shape[1],):
-            raise ValueError("time_deltas must match the query sequence length")
+        r"""Read the complete query sequence and return all causal outputs."""
+        if not torch.compiler.is_compiling():
+            if sequence.ndim != 3 or sequence.shape[-1] != self.width:
+                raise ValueError(
+                    f"Expected sequence of shape (P, T, {self.width}) but got tensor of shape {tuple(sequence.shape)}"
+                )
+            if time_deltas.shape != (sequence.shape[1],):
+                raise ValueError(
+                    f"Expected time_deltas of shape ({sequence.shape[1]},) but got tensor of shape {tuple(time_deltas.shape)}"
+                )
         projected, gate = self.in_projection(self.norm(sequence)).chunk(2, dim=-1)
         u = F.silu(projected)
         # Physical spacing multiplies the input-selective learned step; t=0

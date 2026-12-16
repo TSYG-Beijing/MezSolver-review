@@ -27,13 +27,14 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.distributed as dist
+from torch.nn.parallel import DistributedDataParallel
+
+from displacement.config_loader import parse_args as parse_configured_args
 from physicsnemo.experimental.models import partitioned_mesh
 from physicsnemo.experimental.models.partitioned_mesh.model import (
     PartitionAutoencoder,
     TemporalPredictor,
 )
-from displacement.config_loader import parse_args as parse_configured_args
-from torch.nn.parallel import DistributedDataParallel
 
 from .config import epoch_learning_rate, read_validation_patches
 from .data import PartitionedDisplacementDataset, file_hash, identity

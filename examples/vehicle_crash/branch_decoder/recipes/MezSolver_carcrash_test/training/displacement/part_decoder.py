@@ -14,35 +14,53 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Per-node automotive part routing, shared mesh encoder and latent dynamics."""
+"""Adapt vehicle part routing and checkpoints to the partitioned mesh models."""
 
-import copy
 import json
 import os
 from pathlib import Path
 
 import numpy as np
 import torch
-from physicsnemo.experimental.models.partitioned_mesh.model import PartitionAutoencoder
-from torch import nn
 
-from .data import file_hash, resolve_path
-from .enhanced_step import restore_step
-from .part_sampling import PartGroupSampler
-from .spatial_detail import (
+from physicsnemo.experimental.models.partitioned_mesh.model import (
     LARGE_CORE,
     SLOTS,
     WIDTH,
-    SpatialDetail,
+    PartAutoencoder,
+    PartitionAutoencoder,
     add_routes,
     geometry_slots,
 )
 
+from .data import file_hash, resolve_path
+from .enhanced_step import restore_step
+from .part_sampling import PartGroupSampler
+from .spatial_detail import validate_reference_slots
+
 FORMAT = "vehicle_part_specialists_v2"
 
 
-def bind_groups(data, spec, train=False):
-    """Use physical node ownership, including mixed-PID cores. Never sample the wall."""
+def bind_groups(
+    data,
+    spec,
+    train=False,
+    *,
+    reference_slots: tuple[np.ndarray, np.ndarray] | None = None,
+):
+    """Bind physical node ownership and optional frozen routing to this dataset."""
+    if reference_slots is not None:
+        if spec["format"] != FORMAT or spec.get("slots", SLOTS) != SLOTS:
+            raise ValueError(
+                "Reference slots require a compatible specialist checkpoint"
+            )
+        reference_slots = validate_reference_slots(
+            reference_slots,
+            data.mesh["core_ptr"],
+            len(data.mesh["core_indices"]),
+            data.node_count,
+            spec["large_core"],
+        )
     group = {name: i for i, name in enumerate(spec["names"])}
     table = json.loads(
         resolve_path(data.manifest["material_weights"], data.path.parent).read_text()
@@ -66,7 +84,9 @@ def bind_groups(data, spec, train=False):
         len(unique),
         len(group),
     )
-    if spec["format"] == FORMAT:
+    if reference_slots is not None:
+        data.large_patch, data.detail_slot = reference_slots
+    elif spec["format"] == FORMAT:
         data.large_patch, data.detail_slot = geometry_slots(
             data.mesh, spec["large_core"]
         )
@@ -96,140 +116,6 @@ def route_graph(data, graph):
     graph["part_segments"] = tuple(zip(active.tolist(), sizes.tolist()))
 
 
-class DecoderHead(nn.Module):
-    """Reuse the installed PhysicsNeMo decoder implementation without cloning encoders."""
-
-    prepare_decoder_context = PartitionAutoencoder.prepare_decoder_context
-    _decode_frame_chunk = PartitionAutoencoder._decode_frame_chunk
-
-    def __init__(self, ae):
-        super().__init__()
-        for key in (
-            "latent_dim",
-            "latent_dims",
-            "attention_heads",
-            "decode_chunk_size",
-            "model_kwargs",
-        ):
-            setattr(self, key, getattr(ae, key))
-        for name in list(ae._modules):
-            if name.startswith("decoder_"):
-                self.add_module(name, getattr(ae, name))
-                delattr(ae, name)
-
-
-class PartAutoencoder(PartitionAutoencoder):
-    """Decode shared spatial features with part-specific output heads."""
-
-    def specialize(self, names):
-        """Initialize each part-specific head from the shared decoder."""
-        head = DecoderHead(self)
-        self.specialists = nn.ModuleList(
-            [head] + [copy.deepcopy(head) for _ in names[1:]]
-        )
-        return self
-
-    def extend(self):
-        """Append spatial detail slots to the base latent representation."""
-        if self.latent_dim != 128:
-            raise ValueError("Expected 128 original channels")
-        self.detail = SpatialDetail(self.model_kwargs["hidden_dim"])
-        self.latent_dim += SLOTS * WIDTH
-        return self
-
-    def _encode(self, batch):
-        condition = self._patch_condition(batch)
-        nodes = self.encode_nodes(batch)
-        local = self.pool(
-            nodes,
-            batch["node_patch"],
-            batch["core_mask"],
-            batch["pool_coordinate"],
-            condition.shape[0],
-            batch.get("core_index"),
-        )
-        local = self.latent_norm(local + self.latent_condition(condition))
-        latent = local
-        if self.region_blocks:
-            source, target = batch["region_edge_index"]
-            centroid = batch["patch_features"][:, :3]
-            delta = centroid[source] - centroid[target]
-            edge_attr = torch.cat(
-                (delta, delta.float().norm(dim=-1, keepdim=True).to(delta.dtype)), -1
-            )
-            for block in self.region_blocks:
-                latent = block(
-                    latent,
-                    batch["region_edge_index"],
-                    edge_attr,
-                    batch.get("region_in_degree"),
-                )
-        if hasattr(self, "detail"):
-            extra = self.detail(nodes, batch)
-            latent = torch.cat((latent, extra), -1)
-            local = torch.cat((local, extra), -1)
-        return latent, local
-
-    def prepare_decoder(self, batch):
-        """Build decoder features for the requested mesh nodes."""
-        idx, patch = batch["decode_index"], batch["decode_patch"]
-        static = self.known_features(batch)[idx]
-        phase = static[:, 3:6, None] * self.fourier_bands[None, None, :]
-        fourier = torch.cat((phase.sin(), phase.cos()), -1).flatten(1)
-        part = self.part_embedding(batch["patch_part_index"])[patch]
-        raw = torch.cat((static, part, fourier), -1).index_select(
-            0, batch["part_order"]
-        )
-        return torch.cat(
-            [
-                self.specialists[i].decoder_spatial(x)
-                for (i, _), x in zip(
-                    batch["part_segments"],
-                    raw.split([n for _, n in batch["part_segments"]]),
-                )
-            ],
-            0,
-        ).index_select(0, batch["part_reverse"])
-
-    def prepare_decoder_context(self, batch, *, spatial=None):
-        """Arrange decoder features by part for grouped execution."""
-        if spatial is None:
-            spatial = self.prepare_decoder(batch)
-        order = batch["part_order"]
-        spatial = spatial.index_select(0, order)
-        features = batch["patch_features"]
-        patch = batch["decode_patch"]
-        if hasattr(self, "detail"):
-            features = features[batch["detail_ids"] // SLOTS]
-            patch = batch["detail_route"]
-        patch = patch.index_select(0, order)
-        index = batch["decode_index"].index_select(0, order)
-        contexts = []
-        start = 0
-        for i, n in batch["part_segments"]:
-            s = slice(start, start + n)
-            sub = {
-                "decode_patch": patch[s],
-                "decode_index": index[s],
-                "patch_features": features,
-            }
-            if "pool_coordinate" in batch:
-                sub["pool_coordinate"] = batch["pool_coordinate"]
-            ctx = self.specialists[i].prepare_decoder_context(sub, spatial=spatial[s])
-            contexts.append((i, sub, ctx))
-            start += n
-        return contexts
-
-    def _decode_frame_chunk(self, batch, latents, context):
-        if hasattr(self, "detail"):
-            latents = self.detail.routed_latents(latents, batch)
-        outputs = [
-            self.specialists[i]._decode_frame_chunk(sub, latents, ctx)
-            for i, sub, ctx in context
-        ]
-        return torch.cat(outputs, dim=1).index_select(1, batch["part_reverse"])
-
-
 def share_routes(data, validation):
     """Reuse the training mesh routing tables for validation."""
     for key in (
@@ -253,7 +139,6 @@ def spatial_model(ck):
     if spec is None:
         ae = PartitionAutoencoder(**ck["ae_kwargs"])
     else:
-        ae = PartAutoencoder(**ck["ae_kwargs"]).specialize(spec["names"])
         if spec["format"] == FORMAT:
             if (spec["slots"], spec["width"], spec["large_core"]) != (
                 SLOTS,
@@ -261,19 +146,34 @@ def spatial_model(ck):
                 LARGE_CORE,
             ):
                 raise ValueError("Unsupported geometry or detail shape")
-            ae.extend()
         elif spec["format"] != "vehicle_part_specialists_v1":
             raise ValueError("Unknown specialist version")
+        ae = PartAutoencoder(
+            **ck["ae_kwargs"],
+            group_names=spec["names"],
+            detail=spec["format"] == FORMAT,
+        )
     ae.load_state_dict(ck["ae_state"], strict=True)
     return ae
 
 
-def bind_checkpoint(ck, data, train=False):
-    """Check dataset routing against the spatial checkpoint."""
+def bind_checkpoint(
+    ck,
+    data,
+    train=False,
+    *,
+    reference_slots: tuple[np.ndarray, np.ndarray] | None = None,
+):
+    """Bind a spatial checkpoint, deriving slots from geometry unless supplied."""
     if ck["manifest_signature"] != data.signature:
         raise ValueError("Different dataset identity")
     spec = ck.get("specialist_spec")
-    if spec and bind_groups(data, spec, train) != spec["node_counts"]:
+    if not spec:
+        if reference_slots is not None:
+            raise ValueError("Reference slots require a specialist checkpoint")
+        return
+    counts = bind_groups(data, spec, train, reference_slots=reference_slots)
+    if counts != spec["node_counts"]:
         raise ValueError("Part ownership changed")
 
 
@@ -315,21 +215,19 @@ def build_grouped_models(args, data, device):
         )
     from .enhanced_step import EnhancedOneStepPredictor
 
-    ae = (
-        PartAutoencoder(
-            **data.model_kwargs(
-                hidden_dim=args.hidden_dim,
-                latent_dims=(args.coarse_dim, args.fine_dim, args.fine_dim),
-                message_layers=args.message_layers,
-                region_layers=args.region_layers,
-                decoder_hidden_dim=args.decoder_hidden_dim,
-                decoder_residual_layers=args.decoder_residual_layers,
-                region_attention_heads=args.region_attention_heads,
-                region_attention_width=args.region_attention_width,
-            )
-        )
-        .specialize(names)
-        .extend()
+    ae = PartAutoencoder(
+        **data.model_kwargs(
+            hidden_dim=args.hidden_dim,
+            latent_dims=(args.coarse_dim, args.fine_dim, args.fine_dim),
+            message_layers=args.message_layers,
+            region_layers=args.region_layers,
+            decoder_hidden_dim=args.decoder_hidden_dim,
+            decoder_residual_layers=args.decoder_residual_layers,
+            region_attention_heads=args.region_attention_heads,
+            region_attention_width=args.region_attention_width,
+        ),
+        group_names=names,
+        detail=True,
     )
     one = EnhancedOneStepPredictor(
         dict(
@@ -344,5 +242,8 @@ def build_grouped_models(args, data, device):
     data.cfg.region_layers = ae.region_layers + 1
     spec["node_counts"] = bind_groups(data, spec, train=True)
     spec["large_patch_count"] = int(data.large_patch.sum())
-    assert len(names) == 36 and len(mapping) == 918 and spec["large_patch_count"] == 158
+    if len(names) != 36 or len(mapping) != 918 or spec["large_patch_count"] != 158:
+        raise ValueError(
+            "Expected 36 decoder groups, 918 part labels and 158 large patches"
+        )
     return ae.to(device), one.to(device), None, spec

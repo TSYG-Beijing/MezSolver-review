@@ -21,39 +21,25 @@ from tempfile import TemporaryDirectory
 
 import torch
 
-if __package__:
-    from .loss_geo import metrics, objective, sample, setup
-    from .model_geo import (
-        GRAPH_SHA,
-        MESH_SHA,
-        ROOT,
-        VERSION,
-        GeometryCorrector,
-        digest,
-        load_best,
-        predict,
-    )
-    from .train_geo import check_replay, score, summarize, write_best
-else:
-    from loss_geo import metrics, objective, sample, setup
-    from model_geo import (
-        GRAPH_SHA,
-        MESH_SHA,
-        ROOT,
-        VERSION,
-        GeometryCorrector,
-        digest,
-        load_best,
-        predict,
-    )
-    from train_geo import check_replay, score, summarize, write_best
+from .loss_geo import metrics, objective, sample, setup
+from .model_geo import (
+    GRAPH_SHA,
+    MESH_SHA,
+    ROOT,
+    VERSION,
+    GeometryCorrector,
+    digest,
+    load_best,
+    predict,
+)
+from .train_geo import check_replay, score, summarize, write_best
 
 
 def main():
     """Check the geometry objective and checkpoint replay on a tiny CPU mesh."""
     torch.manual_seed(1234)
     torch.set_num_threads(1)
-    from displacement.config_loader import load_yaml, recipe_config
+    from training.displacement.config_loader import load_yaml, recipe_config
 
     cfg = load_yaml(recipe_config("geometry.yaml"), "objective")
     cfg["samples"] = {k: 128 for k in cfg["samples"]}
@@ -91,32 +77,45 @@ def main():
     y = torch.randn_like(u) * 0.02
     valid = torch.ones(16, dtype=torch.bool)
     ids = sample(mesh, cfg, torch.Generator().manual_seed(111))
-    assert torch.equal(predict(net, mesh, u, 50), u)
+    if not torch.equal(predict(net, mesh, u, 50), u):
+        raise ValueError("Initial geometry correction must preserve all displacements")
     zero, _ = objective(mesh, y[0], y[0], valid, ids, cfg)
-    assert zero.item() == 0.0
+    if zero.item() != 0.0:
+        raise ValueError(
+            "Matching predictions and targets must have zero geometry loss"
+        )
     noisy = y[0].clone()
     noisy[::4] += 1.0
     noisy.requires_grad_()
     _, terms = objective(mesh, noisy, y[0], valid, ids, cfg)
     for term in terms:
         (grad,) = torch.autograd.grad(term, noisy, retain_graph=True)
-        assert term.item() > 0 and grad.norm() > 0 and torch.isfinite(grad).all()
+        if not (term.item() > 0 and grad.norm() > 0 and torch.isfinite(grad).all()):
+            raise ValueError(
+                "Expected a positive geometry term with a finite nonzero gradient"
+            )
     masked, _ = objective(mesh, noisy, y[0], torch.arange(16) % 4 != 0, ids, cfg)
-    assert masked.item() == 0.0
+    if masked.item() != 0.0:
+        raise ValueError("Masked nodes must not affect the geometry objective")
     res = net(mesh, u[1], u[0], torch.tensor(2.0 / 30), torch.tensor(0.0))
     loss, _ = objective(mesh, res, y[1], valid, ids, cfg)
     loss.backward()
-    assert net.out.weight.grad.norm() > 0
+    if not (net.out.weight.grad.norm() > 0):
+        raise ValueError("Geometry loss did not propagate to the output projection")
     s = summarize(metrics(mesh, u[0], y[0], valid))
-    assert abs(score(s, s) - 1.0) < 1.0e-12
+    if not (abs(score(s, s) - 1.0) < 1.0e-12):
+        raise ValueError("An identical geometry baseline must have unit score")
     full = dict(s, by_case={"synthetic": s})
-    assert check_replay(full, full) == 0.0
+    if check_replay(full, full) != 0.0:
+        raise ValueError("Identical validation records must have zero replay error")
     with torch.no_grad():
         net.out.weight.normal_(0.0, 1.0)
         net.out.bias.fill_(3.0)
     result = predict(net, mesh, u, 50)
-    assert torch.equal(result[:, wall], u[:, wall])
-    assert 0 < (result - u).norm(dim=-1).max() < 6.001
+    if not torch.equal(result[:, wall], u[:, wall]):
+        raise ValueError("Geometry correction changed wall displacements")
+    if not (0 < (result - u).norm(dim=-1).max() < 6.001):
+        raise ValueError("Expected a nonzero geometry adjustment bounded by 6 mm")
     info = dict(
         cfg=cfg,
         bf16=net.bf16,
@@ -136,7 +135,8 @@ def main():
         )
         if reloaded.bf16:
             raise ValueError("Geometry replay did not restore FP32 training precision")
-        assert torch.equal(predict(reloaded, mesh, u, 50), result)
+        if not torch.equal(predict(reloaded, mesh, u, 50), result):
+            raise ValueError("Geometry predictions changed after saving and reloading")
         try:
             load_best(path, "cpu", release_sha="incorrect")
         except ValueError:

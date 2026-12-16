@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Reference-geometry slots and trainable detail channels for mesh patches."""
+r"""Reference-geometry slots and trainable detail channels for mesh patches."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ def geometry_slots(
 
 
 def add_routes(data: _DetailRoutes, graph: MutableMapping[str, np.ndarray]) -> None:
-    """Add local detail routes to a NumPy graph batch in place.
+    r"""Add local detail routes to a NumPy graph batch in place.
 
     Parameters
     ----------
@@ -94,6 +94,21 @@ def add_routes(data: _DetailRoutes, graph: MutableMapping[str, np.ndarray]) -> N
     unique, inverse = np.unique(code, return_inverse=True)
     graph["detail_ids"] = unique
     graph["detail_route"] = inverse.ravel()
+
+
+def _route_length(
+    batch: Mapping[str, Tensor], key: str, size: int | None = None
+) -> int:
+    r"""Check a route vector's shape without reading any device-side values."""
+    route = batch.get(key)
+    if not isinstance(route, Tensor):
+        raise ValueError(f"Expected a tensor for {key}")
+    if route.ndim != 1 or (size is not None and len(route) != size):
+        expected = "(N,)" if size is None else f"({size},)"
+        raise ValueError(
+            f"Expected {key} of shape {expected} but got tensor of shape {tuple(route.shape)}"
+        )
+    return len(route)
 
 
 class SpatialDetail(nn.Module):
@@ -136,15 +151,33 @@ class SpatialDetail(nn.Module):
     def forward(
         self, nodes: Float[Tensor, "node hidden"], batch: Mapping[str, Tensor]
     ) -> Float[Tensor, "patch 128"]:
-        """Pool and center observed detail features within each patch."""
+        r"""Pool and center observed detail features within each patch."""
+        if not torch.compiler.is_compiling():
+            hidden = self.readout[0].normalized_shape[0] - 3
+            if nodes.ndim != 2 or nodes.shape[1] != hidden:
+                raise ValueError(
+                    f"Expected nodes of shape (V, {hidden}) but got tensor of shape {tuple(nodes.shape)}"
+                )
+            for name in ("q", "observed"):
+                value = batch.get(name)
+                if not isinstance(value, Tensor) or value.shape != (len(nodes), 3):
+                    raise ValueError(f"Expected {name} of shape ({len(nodes)}, 3)")
+            count = _route_length(batch, "core_index")
+            _route_length(batch, "core_patch", count)
+            _route_length(batch, "core_slot", count)
+            _route_length(batch, "large_patch")
         core, patch = batch["core_index"], batch["core_patch"]
         labels = SLOTS * patch + batch["core_slot"]
         mask = batch["observed"][core].bool()
-        observed = mask.any(-1, keepdim=True).float()
+        # Accumulate in at least FP32, then respect the dtype of the learned
+        # projections when a caller explicitly casts the whole model.
+        dtype = self.readout[0].weight.dtype
+        accumulation = torch.promote_types(dtype, torch.float32)
+        observed = mask.any(-1, keepdim=True).to(accumulation)
         # Mask components before pooling. Multiplication alone cannot remove
         # NaNs in missing components of a partially observed node.
         q = torch.where(mask, batch["q"][core], 0.0)
-        features = torch.cat((nodes[core].float(), q.float()), -1)
+        features = torch.cat((nodes[core].to(accumulation), q.to(accumulation)), -1)
         count = len(batch["large_patch"]) * SLOTS
         mass = features.new_zeros(count, 1).index_add_(0, labels, observed)
         sums = features.new_zeros(count, features.shape[-1]).index_add_(
@@ -152,9 +185,9 @@ class SpatialDetail(nn.Module):
         )
         pooled = (sums / mass.clamp_min(1)).reshape(-1, SLOTS, features.shape[-1])
         valid = (mass.reshape(-1, SLOTS, 1) > 0) & batch["large_patch"][:, None, None]
-        detail = self.readout(pooled).float() * valid
+        detail = self.readout(pooled.to(dtype)).to(accumulation) * valid
         mean = detail.sum(1, keepdim=True) / valid.sum(1, keepdim=True).clamp_min(1)
-        return ((detail - mean) * valid).flatten(1)
+        return ((detail - mean) * valid).flatten(1).to(self.fuse.weight.dtype)
 
     def routed_latents(
         self, latents: Float[Tensor, "time patch 256"], batch: Mapping[str, Tensor]
@@ -173,13 +206,18 @@ class SpatialDetail(nn.Module):
         torch.Tensor
             One 128-channel token per time and unique patch-slot code.
         """
+        if not torch.compiler.is_compiling():
+            if latents.ndim != 3 or latents.shape[2] != 256:
+                raise ValueError(
+                    f"Expected latents of shape (T, P, 256) but got tensor of shape {tuple(latents.shape)}"
+                )
+            _route_length(batch, "large_patch", latents.shape[1])
+            _route_length(batch, "detail_ids")
         ids = batch["detail_ids"]
         patches = ids // SLOTS
         coarse = latents[..., :128].index_select(1, patches)
         fine = (
-            latents[..., 128:]
-            .reshape(latents.shape[0], -1, WIDTH)
-            .index_select(1, ids)
+            latents[..., 128:].reshape(latents.shape[0], -1, WIDTH).index_select(1, ids)
         )
         residual = self.fuse(fine)
         return coarse + residual * batch["large_patch"][patches][None, :, None]

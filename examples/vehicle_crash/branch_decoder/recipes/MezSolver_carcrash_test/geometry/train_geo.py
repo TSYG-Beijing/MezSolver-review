@@ -31,32 +31,20 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.distributed as dist
-from displacement.config_loader import parse_args, recipe_config
-from displacement.execution import frame_count, training_order, worker_info
 from torch.nn.parallel import DistributedDataParallel as DDP
+from training.displacement.config_loader import parse_args, recipe_config
+from training.displacement.execution import frame_count, training_order, worker_info
 
-if __package__:
-    from .data_geo import Shard, arrays, protocol, read_json, require, save_json
-    from .loss_geo import GROUPS, NAMES, metrics, objective, sample, setup
-    from .model_geo import (
-        GRAPH_PATH,
-        GeometryCorrector,
-        digest,
-        load_best,
-        predict,
-        topology,
-    )
-else:
-    from data_geo import Shard, arrays, protocol, read_json, require, save_json
-    from loss_geo import GROUPS, NAMES, metrics, objective, sample, setup
-    from model_geo import (
-        GRAPH_PATH,
-        GeometryCorrector,
-        digest,
-        load_best,
-        predict,
-        topology,
-    )
+from .data_geo import Shard, arrays, protocol, read_json, require, save_json
+from .loss_geo import GROUPS, NAMES, metrics, objective, sample, setup
+from .model_geo import (
+    GRAPH_PATH,
+    GeometryCorrector,
+    digest,
+    load_best,
+    predict,
+    topology,
+)
 
 # Reporting only. The selection guard below uses THIS run's raw fusion.
 HISTORICAL_MM = 4.2374745
@@ -432,8 +420,6 @@ def verify(args, info, graph, device, rank, world):
 
 def main():
     """Run geometry training and checkpoint replay under distributed execution."""
-    if not __debug__:
-        raise RuntimeError("Run without -O to keep validation checks active")
     args = arguments()
     start = time.monotonic()
     rank, world = worker_info()

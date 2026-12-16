@@ -20,10 +20,8 @@ The shared-node term compares residuals on each material side separately.
 
 import torch
 
-if __package__:
-    from .model_geo import gather
-else:
-    from model_geo import gather
+from .model_geo import gather
+
 NAMES = ("node", "length", "normal", "gradient", "shared")
 GROUPS = ("other", "headrest", "front_back", "other_seat")
 
@@ -46,7 +44,8 @@ def setup(g):
             if key == "node":
                 good = good & ~g["wall"]
             idx = torch.where(good)[0].int()
-            assert idx.numel() > 0
+            if not idx.numel():
+                raise ValueError(f"No eligible {key} entries for material group {i}")
             pools.append(idx)
         g["pool"][key] = pools
     return g
@@ -177,10 +176,12 @@ def objective(g, p, y, valid, idx, cfg):
 
 
 @torch.no_grad()
-def metrics(g, p, y, valid):
-    # Complete validation, not a resampling of training minibatches.
-    # Every row reports pooled SSE and count for each of four material groups.
-    """Accumulate double-precision error sums and counts for validation."""
+def metrics(g, p, y, valid, *, exact_nodes=True):
+    """Accumulate validation sums and counts for each material group in FP64.
+
+    Geometry selection and release scoring subtract nodal fields in FP64.
+    Joint training keeps the input dtype for this subtraction.
+    """
     out = torch.zeros((6, 4, 2), device=p.device, dtype=torch.float64)
     for key, tag, fn, targets in [
         ("node", "group", node_terms, [0]),
@@ -191,9 +192,8 @@ def metrics(g, p, y, valid):
         ids = torch.arange(len(g[tag]), device=p.device, dtype=torch.int32)
         for ix in ids.split(600000):
             groups = gather(g[tag], ix)
-            # Match the released MezSolver_carcrash_test score: subtract the two float32 fields in float64.
             values = (
-                fn(g, p, y, valid, ix, exact=True)
+                fn(g, p, y, valid, ix, exact=exact_nodes)
                 if key == "node"
                 else fn(g, p, y, valid, ix)
             )

@@ -44,8 +44,10 @@ cd examples/structural_mechanics/partitioned_mesh_displacement
 ```
 
 Run the following commands from the example directory. The generator
-writes four annular meshes with irregular time steps and separate training,
-validation and test cases. Use a new or empty directory for `demo_data`.
+writes one shared mesh of four annuli with 192 nodes and 24 patches. The
+four cases use the same five irregularly spaced times. Two cases train the
+model, one selects checkpoints and one tests the selected model. Use a new
+or empty directory for `demo_data` and fresh output directories for each stage.
 Each YAML recipe runs two optimizer steps in one epoch on CPU.
 
 ```bash
@@ -61,17 +63,28 @@ to update neighboring regions at the same time between the first two
 state-space blocks. Stage 3 inherits the temporal architecture and weights
 from the Stage 2 checkpoint.
 
-Explicit command-line flags override YAML values. For example, use
-`python train_stage_1.py --config conf/stage1.yaml --epochs 2` to extend
-the first stage. Paths in a recipe resolve from the working directory.
+Explicit command-line flags override YAML values. To start an independent
+two-epoch experiment after running the demo, use
+`python train_stage_1.py --config conf/stage1.yaml --epochs 2 --output runs/stage1_long`.
+Paths in a recipe resolve from the working directory.
 For a longer run, copy the recipes and adjust the schedule, input paths
 and output directories for your dataset.
 
-To check the example with temporary synthetic inputs, run the test suite.
+Each stage writes resolved settings to `config.json` and source hashes to
+`source_manifest.json`. Check `history.jsonl` for the validation score and
+cumulative optimizer steps at each epoch. The best epoch and its score are
+in `completion.json`. The latest validation report in `validation.json` can
+refer to a later epoch. For Stages 2 and 3, `parent_checkpoint.json` records
+the SHA-256 of the selected input checkpoint. Keep the same device, precision
+and CPU thread count when checking numerical reproducibility.
+
+To check the example with temporary synthetic inputs, run the following
+commands from the example directory. The directory boundary keeps the
+standalone run independent of PhysicsNeMo's repository-wide pytest plugin.
 
 ```bash
 python -m pip install pytest
-python -m pytest -q tests
+python -m pytest -q --confcutdir=. tests
 ```
 
 Import the model classes from the package's public entry point.
@@ -130,7 +143,10 @@ and dimensionless relative L2 for U1, U2 and U3. Stage 1 compares
 reconstruction with a one-step forecast from the previous two observations.
 For Stage 2 or 3 it compares reconstruction with the trajectory predicted
 from the initial field. Use the same mesh scope and target frames when
-comparing stages. A held-out test split is only evaluated on request.
+comparing stages. The two commands above illustrate different evaluation
+scopes. The first uses the fixed 20-node validation panel at three times.
+The second uses all 192 nodes on the held-out test case at four times.
+Only the explicit `--split test` evaluation uses that case.
 
 With dynamics correction enabled, export also writes `dynamics_correction.mdlus`
 and `correction_topology.pt`. Load the exported bundle with
@@ -145,6 +161,10 @@ For Stage 2 and Stage 3 the export also writes `trajectory_clock.json`. Pass
 its `temporal_reference_time` as the predictor's `time_scale` argument when
 querying a full trajectory or its prefix. A null clock identifies historical
 per-case normalization and requires the original full case duration at inference.
+The clock file preserves the training checkpoint's `manifest_signature` when
+available. `load_trajectory_bundle` checks it against the dataset before loading
+weights. Older exports without a signature cannot verify dataset identity.
+Exporting a correction topology requires the corresponding manifest signature.
 
 ## Optional fused selective scan on CUDA
 
@@ -166,7 +186,7 @@ Both the run configuration and checkpoint record the effective scan backend.
 Resuming Stage 2 and starting Stage 3 restore the checkpoint backend. A
 conflicting Stage 2 `--scan-backend` on resume raises an error. To compare
 the CUDA kernel's output and gradients with the PyTorch reference, run
-`python -m pytest -q tests/test_temporal_recipe.py -k cuda_selective_scan`
+`python -m pytest -q --confcutdir=. tests/test_temporal_recipe.py -k cuda_selective_scan`
 in the same environment.
 To run an exported fused model, call
 `displacement.scan_backend.configure_scan_backend(model)` after loading its

@@ -20,15 +20,38 @@ import json
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import torch
 from displacement.config import parser
-from displacement.data import PartitionedDisplacementDataset
+from displacement.data import PartitionedDisplacementDataset, file_hash
 from displacement.temporal_config import parser as temporal_parser
+from displacement.validation import fixed_validation_mask
 from evaluate_components import evaluate
 from make_synthetic_data import generate
 from train_stage_1 import train
 
 from physicsnemo.experimental.models.partitioned_mesh.model import OneStepPredictor
+
+
+@pytest.mark.parametrize("rows", [[-1, 1], [0, 4], [1, 0], [1, 1], [0, 1], [0.5, 2]])
+def test_fixed_validation_rows_match_mesh_and_declared_patches(tmp_path, rows):
+    """Reject invalid rows even if the panel digest and node count are correct."""
+    path = tmp_path / "rows.npy"
+    np.save(path, rows)
+    panel = dict(
+        patches=[0, 1],
+        node_rows=path.name,
+        node_rows_sha256=file_hash(path),
+        node_count=len(rows),
+    )
+    data = SimpleNamespace(
+        path=tmp_path / "manifest.json",
+        manifest={"stage1_validation_panel": panel},
+        node_count=4,
+        mesh={"node_patch": np.array([0, 0, 1, 1])},
+    )
+    with pytest.raises(ValueError, match="validation node rows|declared patches"):
+        fixed_validation_mask(data)
 
 
 def test_circular_assembly_cli_aliases():

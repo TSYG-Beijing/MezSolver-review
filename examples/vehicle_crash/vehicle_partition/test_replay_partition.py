@@ -16,9 +16,13 @@
 
 """Check the fixed-layout replay without the historical parent mesh."""
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 from replay_partition import rebuild
+from verify_partition import verify_assets
 
 
 def parts():
@@ -28,6 +32,17 @@ def parts():
         {"pid": i + 100, "region_id": i + 4697, "old_region_ids": rows.tolist()}
         for i, rows in enumerate(groups)
     ]
+
+
+def test_replay_respects_metadata():
+    """Use the catalog and wheel metadata even when the example counts change."""
+    details = {
+        "parent_ring_ids_by_wheel": {"wheel": [4, 3]},
+        "physical_regions": 4,
+        "auxiliary_wall_groups": 1,
+    }
+    catalog = [{"pid": 300, "region_id": 1, "old_region_ids": [0, 2]}]
+    np.testing.assert_array_equal(rebuild(catalog, details), [1, 0, 1, 3, 2, 4])
 
 
 def test_replay_preserves_order():
@@ -61,3 +76,25 @@ def test_replay_rejects_duplicate_identifiers(key):
     catalog[1][key] = catalog[0][key]
     with pytest.raises(ValueError):
         rebuild(catalog)
+
+
+@pytest.mark.parametrize("change", ["missing", "replaced", "redirected", "split"])
+def test_partition_inventory_is_bound_to_reference(tmp_path, change):
+    """Reject incomplete catalogs, swapped hashes, paths and split changes before scanning."""
+    root = Path(__file__).resolve().parent
+    checks = json.loads((root / "checksums.json").read_bytes())
+    manifest = json.loads((root / "manifest.json").read_bytes())
+    if change == "missing":
+        del checks["region_sdf_5055.pt"]
+    elif change == "replaced":
+        checks["mesh_5055.npz"] = "0" * 64
+    elif change == "redirected":
+        manifest["mesh_cache"] = "elsewhere/mesh_5055.npz"
+    else:
+        manifest["splits"]["train"][0] = manifest["splits"]["test"][0]
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (tmp_path / "checksums.json").write_text(json.dumps(checks), encoding="utf-8")
+    with pytest.raises(
+        ValueError, match="13 reference assets|Unexpected partition field"
+    ):
+        verify_assets(tmp_path)

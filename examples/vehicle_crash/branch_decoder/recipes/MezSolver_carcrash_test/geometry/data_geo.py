@@ -22,13 +22,15 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from displacement.config_loader import load_yaml
-from displacement.execution import frame_count, geometry_world, storage_device, use_bf16
+from training.displacement.config_loader import load_yaml
+from training.displacement.execution import (
+    frame_count,
+    geometry_world,
+    storage_device,
+    use_bf16,
+)
 
-if __package__:
-    from .model_geo import GRAPH_SHA, MESH_SHA, ROOT, VERSION, N, digest
-else:
-    from model_geo import GRAPH_SHA, MESH_SHA, ROOT, VERSION, N, digest
+from .model_geo import GRAPH_SHA, MESH_SHA, ROOT, VERSION, N, digest
 
 
 def read_json(path):

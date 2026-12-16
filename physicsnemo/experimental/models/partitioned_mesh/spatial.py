@@ -44,17 +44,37 @@ from .layers import MeshBlock, MultiscaleCorePooling, _mlp
 
 
 class DecoderContext(NamedTuple):
-    """Geometry projections for one ordered graph and one set of model weights."""
+    r"""Geometry projections for one ordered graph and one set of model weights."""
 
-    spatial: Tensor
-    query: Tensor
-    coordinate_bias: Tensor | None
+    spatial: Float[Tensor, "decoded hidden"]
+    query: Float[Tensor, "decoded heads head_dim"]
+    coordinate_bias: Float[Tensor, "decoded 3 1"] | None
 
 
 class DecoderResidual(nn.Module):
-    """Region-conditioned FiLM residual block with neutral initialization."""
+    r"""Apply a region-conditioned residual update with neutral initialization.
 
-    def __init__(self, width, condition_dim):
+    Parameters
+    ----------
+    width : int
+        Number of channels per decoded node.
+    condition_dim : int
+        Feature count for the concatenated latent and patch features.
+
+    Forward
+    -------
+    hidden : torch.Tensor
+        Decoder activations of shape :math:`(T,D,H)`.
+    scale, bias : torch.Tensor
+        Per-node modulation parameters of shape :math:`(T,D,H)`.
+
+    Outputs
+    -------
+    torch.Tensor
+        Updated decoder activations of shape :math:`(T,D,H)`.
+    """
+
+    def __init__(self, width: int, condition_dim: int) -> None:
         super().__init__()
         self.norm = nn.LayerNorm(width)
         self.film = _mlp(condition_dim, width, 2 * width)
@@ -62,7 +82,13 @@ class DecoderResidual(nn.Module):
         nn.init.zeros_(self.network[-1].weight)
         nn.init.zeros_(self.network[-1].bias)
 
-    def forward(self, hidden, scale, bias):
+    def forward(
+        self,
+        hidden: Float[Tensor, "time decoded hidden"],
+        scale: Float[Tensor, "time decoded hidden"],
+        bias: Float[Tensor, "time decoded hidden"],
+    ) -> Float[Tensor, "time decoded hidden"]:
+        r"""Modulate normalized decoder features and add the residual."""
         return hidden + self.network(
             F.silu(self.norm(hidden) * (1 + scale.tanh()) + bias)
         )
@@ -120,20 +146,20 @@ class PartitionAutoencoder(Module):
     -------
     batch : Mapping[str, torch.Tensor]
         Encoder arrays: ``node_static`` :math:`(V,S)`, ``q`` :math:`(V,3)`,
-        ``edge_index`` :math:`(2,E)`, ``edge_attr`` :math:`(E,6)`,
+        ``edge_index`` :math:`(2,E)`, ``edge_attr`` :math:`(E,C_e)`,
         ``node_patch``, ``core_mask`` and ``pool_coordinate`` :math:`(V,)`,
         ``patch_features`` :math:`(P,C)`, ``patch_part_index`` :math:`(P,)`,
         and ``region_edge_index`` :math:`(2,E_r)`. Decoder selectors
         ``decode_index`` and ``decode_patch`` have shape :math:`(D,)`.
         Optional ``core_index``, ``node_in_degree`` and ``region_in_degree``
         reuse caller-computed indices or degrees. With ``observed_mask=True``,
-        supply an ``observed`` tensor of shape (V,3). Enabled property and topology
+        supply an ``observed`` tensor of shape :math:`(V,3)`. Enabled property and topology
         embeddings use CSR arrays ``property_ptr``, ``property_indices``,
         ``topology_ptr``, and ``topology_indices`` for the corresponding vocabulary.
     decoder_spatial : torch.Tensor | None, optional, default=None
         Shared decoder geometry embedding of shape :math:`(D,H_d)`, valid only
         while the model weights and geometry remain unchanged.
-    decoder_context : DecoderContext | None, optional
+    decoder_context : DecoderContext | None, optional, default=None
         Shared geometry, attention queries and coordinate bias from
         :meth:`prepare_decoder_context`. Supply this or ``decoder_spatial``.
 
@@ -424,8 +450,10 @@ class PartitionAutoencoder(Module):
                 )
         return nodes
 
-    def _encode_patches(self, batch: Mapping[str, Tensor]) -> tuple[Tensor, Tensor, Tensor]:
-        """Return regional, pooled and node features for the shared encoder."""
+    def _encode_patches(
+        self, batch: Mapping[str, Tensor]
+    ) -> tuple[Tensor, Tensor, Tensor]:
+        r"""Return regional, pooled and node features for the shared encoder."""
         condition = self._patch_condition(batch)
         nodes = self.encode_nodes(batch)
         local = self.pool(
@@ -471,10 +499,12 @@ class PartitionAutoencoder(Module):
         torch.Tensor
             Context patch embeddings of shape :math:`(P,L)`.
         """
+        if not torch.compiler.is_compiling():
+            self._validate_graph(batch, decode=False)
         return self._encode(batch)[0]
 
     def _decoder_inputs(self, batch: Mapping[str, Tensor]) -> Tensor:
-        """Combine static, categorical and Fourier features in decode order."""
+        r"""Combine static, categorical and Fourier features in decode order."""
         index, patch = batch["decode_index"], batch["decode_patch"]
         static = self.known_features(batch)[index]
         local_xyz = static[:, 3:6]
@@ -508,7 +538,10 @@ class PartitionAutoencoder(Module):
         return self._decoder_spatial_features(batch)
 
     def prepare_decoder_context(
-        self, batch: Mapping[str, Tensor], *, spatial: Tensor | None = None
+        self,
+        batch: Mapping[str, Tensor],
+        *,
+        spatial: Float[Tensor, "decoded hidden"] | None = None,
     ) -> DecoderContext:
         r"""Project shared geometry and node queries once for the current graph.
 
@@ -519,7 +552,7 @@ class PartitionAutoencoder(Module):
         ----------
         batch : Mapping[str, torch.Tensor]
             Ordered graph and decoder selectors.
-        spatial : torch.Tensor, optional
+        spatial : torch.Tensor, optional, default=None
             Geometry features of shape :math:`(D,H_d)` from :meth:`prepare_decoder`.
 
         Returns
@@ -529,7 +562,7 @@ class PartitionAutoencoder(Module):
         """
         if spatial is None:
             spatial = self.prepare_decoder(batch)
-        elif spatial.shape != (
+        elif not torch.compiler.is_compiling() and spatial.shape != (
             len(batch["decode_patch"]),
             self.model_kwargs["decoder_hidden_dim"],
         ):
@@ -565,9 +598,9 @@ class PartitionAutoencoder(Module):
             Graph containing the target node and patch selectors.
         latent : torch.Tensor
             Encoded or predicted patch tokens of shape :math:`(P,L)`.
-        spatial : torch.Tensor, optional
+        spatial : torch.Tensor, optional, default=None
             Geometry features from :meth:`prepare_decoder`.
-        context : DecoderContext, optional
+        context : DecoderContext, optional, default=None
             Cached projections from :meth:`prepare_decoder_context`. Omit
             ``spatial`` when supplying this argument.
 
@@ -588,7 +621,7 @@ class PartitionAutoencoder(Module):
     def _decode_frame_chunk(
         self, batch: Mapping[str, Tensor], latents: Tensor, context: DecoderContext
     ) -> Tensor:
-        """Project region tokens for F frames, then gather bounded node tiles."""
+        r"""Project region tokens for F frames, then gather bounded node tiles."""
         frames = latents.shape[0]
         patch_features = batch["patch_features"].expand(frames, -1, -1)
         condition = torch.cat((latents, patch_features), dim=-1)
@@ -646,9 +679,9 @@ class PartitionAutoencoder(Module):
             Patch tokens of shape :math:`(T,P,L)` with at least one frame.
         frame_batch_size : int, optional, default=4
             Maximum frames per region projection. Use zero for all frames.
-        spatial : torch.Tensor, optional
+        spatial : torch.Tensor, optional, default=None
             Geometry features from :meth:`prepare_decoder`.
-        context : DecoderContext, optional
+        context : DecoderContext, optional, default=None
             Cached projections from :meth:`prepare_decoder_context`. Omit
             ``spatial`` when supplying this argument.
 
@@ -657,17 +690,32 @@ class PartitionAutoencoder(Module):
         torch.Tensor
             Normalized displacement of shape :math:`(T,D,3)` in decode order.
         """
-        if latents.ndim != 3 or latents.shape[1:] != (
-            batch["patch_features"].shape[0],
-            self.latent_dim,
-        ):
-            raise ValueError("latents must be [frame_count, patch_count, latent_dim]")
-        if frame_batch_size < 0:
-            raise ValueError("frame_batch_size must be nonnegative; 0 means all frames")
-        if latents.shape[0] == 0:
-            raise ValueError("decode_frames requires at least one frame")
-        if context is not None and spatial is not None:
-            raise ValueError("supply either context or spatial")
+        if not torch.compiler.is_compiling():
+            features = batch.get("patch_features")
+            if (
+                not isinstance(features, Tensor)
+                or features.ndim != 2
+                or features.shape[1] != self.patch_feature_dim
+            ):
+                raise ValueError(
+                    f"Expected patch_features of shape (P, {self.patch_feature_dim})"
+                )
+            if latents.ndim != 3 or latents.shape[1:] != (
+                len(features),
+                self.latent_dim,
+            ):
+                raise ValueError(
+                    f"Expected latents of shape (T, {len(features)}, {self.latent_dim}) "
+                    f"but got tensor of shape {tuple(latents.shape)}"
+                )
+            if frame_batch_size < 0:
+                raise ValueError(
+                    "frame_batch_size must be nonnegative; 0 means all frames"
+                )
+            if latents.shape[0] == 0:
+                raise ValueError("decode_frames requires at least one frame")
+            if context is not None and spatial is not None:
+                raise ValueError("supply either context or spatial")
         if context is None:
             context = self.prepare_decoder_context(batch, spatial=spatial)
         step = frame_batch_size or len(latents)
@@ -676,21 +724,23 @@ class PartitionAutoencoder(Module):
         ]
         return torch.cat(chunks, dim=0) if len(chunks) > 1 else chunks[0]
 
-    def _validate_graph(self, batch: Mapping[str, Tensor]) -> None:
-        """Check graph metadata without reducing CUDA tensors on the host."""
+    def _validate_graph(
+        self, batch: Mapping[str, Tensor], *, decode: bool = True
+    ) -> None:
+        r"""Check graph metadata without reducing CUDA tensors on the host."""
         required = {
             "node_static",
             "q",
-            "edge_index",
-            "edge_attr",
             "node_patch",
             "core_mask",
             "pool_coordinate",
             "patch_features",
             "patch_part_index",
-            "decode_index",
-            "decode_patch",
         }
+        if self.local_blocks or decode:
+            required.update(("edge_index", "edge_attr"))
+        if decode:
+            required.update(("decode_index", "decode_patch"))
         if self.region_blocks:
             required.add("region_edge_index")
         if self.observed_mask:
@@ -713,9 +763,6 @@ class PartitionAutoencoder(Module):
         if static.ndim != 2 or features.ndim != 2:
             raise ValueError("node_static and patch_features must be matrices")
         n, p = len(static), len(features)
-        index = batch["decode_index"]
-        if index.ndim != 1 or not index.numel():
-            raise ValueError("decode_index must be a nonempty vector")
         shapes = {
             "node_static": (n, self.node_static_dim),
             "q": (n, self.response_dim),
@@ -724,15 +771,14 @@ class PartitionAutoencoder(Module):
             "node_patch": (n,),
             "core_mask": (n,),
             "pool_coordinate": (n,),
-            "decode_patch": index.shape,
         }
-        integer = {
-            "node_patch",
-            "patch_part_index",
-            "decode_index",
-            "decode_patch",
-            "edge_index",
-        }
+        integer = {"node_patch", "patch_part_index"}
+        if decode:
+            index = batch["decode_index"]
+            if index.ndim != 1 or not index.numel():
+                raise ValueError("decode_index must be a nonempty vector")
+            integer.update(("decode_index", "decode_patch"))
+            shapes["decode_patch"] = index.shape
         masks = {"core_mask"}
         for key in ("edge_index", "region_edge_index"):
             if key in required:
@@ -740,10 +786,11 @@ class PartitionAutoencoder(Module):
                 if edge.ndim != 2 or edge.shape[0] != 2:
                     raise ValueError(f"{key} must have shape [2, edge_count]")
                 integer.add(key)
-        shapes["edge_attr"] = (
-            batch["edge_index"].shape[1],
-            self.model_kwargs["edge_dim"],
-        )
+        if "edge_index" in required:
+            shapes["edge_attr"] = (
+                batch["edge_index"].shape[1],
+                self.model_kwargs["edge_dim"],
+            )
         if self.observed_mask:
             shapes["observed"] = (n, self.response_dim)
             masks.add("observed")
@@ -762,7 +809,9 @@ class PartitionAutoencoder(Module):
                 raise ValueError(f"{values} must be a vector")
         for key, shape in shapes.items():
             if batch[key].shape != shape:
-                raise ValueError(f"{key} must have shape {tuple(shape)}")
+                raise ValueError(
+                    f"Expected {key} of shape {tuple(shape)} but got tensor of shape {tuple(batch[key].shape)}"
+                )
         if any(batch[key].dtype != torch.long for key in integer):
             raise ValueError("Graph indices and membership pointers must be int64")
         if batch["core_mask"].dtype != torch.bool:

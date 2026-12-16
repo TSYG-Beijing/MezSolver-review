@@ -44,7 +44,7 @@ def distributed_command(workers):
 
 
 SCAN_ARGS = (
-    "training/displacement/scan_backend.py",
+    "training.displacement.scan_backend",
     "--width",
     "192",
     "--state-dim",
@@ -116,11 +116,12 @@ class Pipeline:
         stamp = self.logs / f"{tag}.status"
         return stamp.is_file() and stamp.read_text().strip() == "0"
 
-    def step(self, tag, *args, distributed=False):
+    def step(self, tag, module, *args, distributed=False):
         """Run a named Python step and keep failed output available for inspection."""
         cmd = (
             distributed_command(self.workers) if distributed else [sys.executable, "-B"]
         )
+        cmd.extend(["--module" if distributed else "-m", module])
         cmd.extend(map(str, args))
         if self.preview:
             print(tag, *cmd)
@@ -177,7 +178,7 @@ class Pipeline:
         for mode in ("parent", "part", "oblique"):
             self.step(
                 f"route_{mode}",
-                "residual/partition11.py",
+                "residual.build_routes",
                 "--size",
                 16,
                 "--mode",
@@ -185,7 +186,7 @@ class Pipeline:
                 "--output",
                 routes / f"{mode}16.npz",
             )
-        self.step("route_seams", "residual/routes_seam.py")
+        self.step("route_seams", "residual.routes_seam")
         self.collect(routes, "provenance", "*.json")
 
     def keep_interrupted(self, tag, path):
@@ -217,7 +218,7 @@ class Pipeline:
                 )
             self.step(
                 "spatial",
-                "training/train_stage_1.py",
+                "training.train_stage_1",
                 "--manifest",
                 self.partition / "manifest.json",
                 "--circular-assembly-groups",
@@ -233,22 +234,22 @@ class Pipeline:
             )
 
         if self.preview:
-            self.step("prepare", "prepare11.py")
+            self.step("prepare", "prepare_fields")
             spatial_step()
         else:
             with ThreadPoolExecutor(max_workers=1) as pool:
-                preparation = pool.submit(self.step, "prepare", "prepare11.py")
+                preparation = pool.submit(self.step, "prepare", "prepare_fields")
                 spatial_step()
                 preparation.result()
         self.check_count(self.work / "arrays", "*.ok")
         self.collect(
             spatial, "artifacts/spatial", "best.pt", "completion.json", "config.json"
         )
-        self.step("encode", "backbone11.py", distributed=True)
+        self.step("encode", "encode_backbone", distributed=True)
         self.keep_interrupted("dynamics", self.work / "trajectory")
         self.step(
             "dynamics",
-            "temporal11.py",
+            "train_temporal",
             "--config",
             self.output / "conf/temporal.yaml",
             distributed=True,
@@ -269,16 +270,16 @@ class Pipeline:
         runs = tmp / "runs"
         if not self.preview:
             runs.mkdir(exist_ok=True, parents=True)
-        self.step("protocol", "residual/protocol11.py")
+        self.step("protocol", "residual.record_protocol")
         if not self.preview:
             shutil.copy2(
                 runs / "provenance.json", self.output / "provenance/residual.json"
             )
-        self.step("cache", "residual/cache11.py", distributed=True)
-        self.step("cache_check", "residual/protocol11.py", "--check-cache")
+        self.step("cache", "residual.cache_rollouts", distributed=True)
+        self.step("cache_check", "residual.record_protocol", "--check-cache")
         self.step(
             "baseval",
-            "residual/metrics11.py",
+            "residual.branch_metrics",
             runs / "backbone",
             "--expected-cases",
             12,
@@ -291,18 +292,21 @@ class Pipeline:
         for name in ("fullA", "fullB", "fullC"):
             self.step(
                 name,
-                "residual/train11.py",
+                "residual.train_branch",
                 self.output / f"conf/{name}.yaml",
                 distributed=True,
             )
-            self.step(f"{name}-pack", "residual/engine11.py", name)
+            self.step(f"{name}-pack", "residual.branch_inference", name)
             self.step(
-                f"{name}-compress", "residual/quantize11.py", f"{name}s2", f"{name}s3"
+                f"{name}-compress",
+                "residual.quantize_branches",
+                f"{name}s2",
+                f"{name}s3",
             )
             self.collect(runs / name, f"artifacts/residual/{name}", "*.jsonl")
             self.collect(tmp, "artifacts/residual", f"{name}qs2.pt", f"{name}qs3.pt")
-        self.step("candidates", "candidates1214.py", "raw", distributed=True)
-        self.step("select", "candidates1214.py", "select")
+        self.step("candidates", "select_candidates", "raw", distributed=True)
+        self.step("select", "select_candidates", "select")
         stage = "<selected-stage>"
         if not self.preview:
             stage = json.loads((runs / "candidates/selection_raw.json").read_bytes())[
@@ -312,7 +316,7 @@ class Pipeline:
                 raise ValueError(f"Invalid validation selection: {stage}")
         self.step(
             "joint",
-            "joint/train_joint.py",
+            "joint.train_joint",
             "--stage",
             stage,
             "--config",
@@ -327,8 +331,8 @@ class Pipeline:
             "best.pt",
             "full*.pt",
         )
-        self.step("jointval", "candidates1214.py", "joint", distributed=True)
-        self.step("fusion", "candidates1214.py", "choose")
+        self.step("jointval", "select_candidates", "joint", distributed=True)
+        self.step("fusion", "select_candidates", "choose")
         if not self.preview:
             shutil.copytree(
                 runs / "candidates",
@@ -342,12 +346,12 @@ class Pipeline:
     def geometry(self):
         """Train the geometry head and verify the selected model in a fresh process."""
         cache = self.work / "fusion_cache"
-        self.step("fusioncache", "candidates1214.py", "cache", distributed=True)
+        self.step("fusioncache", "select_candidates", "cache", distributed=True)
         self.check_count(cache, "*.json")
         self.keep_interrupted("geometry", self.output / "artifacts/geometry")
         self.step(
             "geometry",
-            "geometry/train_geo.py",
+            "geometry.train_geo",
             "--cache",
             cache,
             "--targets",
@@ -362,9 +366,9 @@ class Pipeline:
             self.output / "conf/geometry.yaml",
             distributed=True,
         )
-        self.step("stage_model", "publish1214.py", "stage")
+        self.step("stage_model", "export_release", "stage")
         args = [
-            "inference1214.py",
+            "predict_release",
             "--release",
             self.output / "release_staging",
             "--out",
@@ -372,7 +376,7 @@ class Pipeline:
         ]
         self.step("verify", *args, distributed=True)
         self.step("aggregate", *args, "--aggregate")
-        self.step("publish", "publish1214.py", "commit")
+        self.step("publish", "export_release", "commit")
         if not self.preview:
             verify_release(self.output / "release")
 

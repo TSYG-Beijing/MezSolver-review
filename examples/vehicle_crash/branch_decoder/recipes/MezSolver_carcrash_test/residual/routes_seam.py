@@ -17,10 +17,10 @@
 """Build physical edge sampling tables for MezSolver_carcrash_test. No displacement fields are read."""
 
 import numpy as np
-from pathlib import Path
-from paths11 import tmp, assets, project, read_json, save_json, digest
-from partition11 import morton
-from displacement.execution import RESIDUAL_SHARDS
+from training.displacement.execution import RESIDUAL_SHARDS
+
+from .build_routes import morton
+from .recipe_paths import assets, digest, project, read_json, save_json, tmp
 
 
 def shard(nodes, x):
@@ -41,7 +41,8 @@ def shard(nodes, x):
     for r, idx in enumerate(ranks):
         which[idx] = r
         offset[idx] = np.arange(len(idx))
-    assert (which >= 0).all() and len(np.unique(all_idx)) == len(nodes)
+    if not ((which >= 0).all() and len(np.unique(all_idx)) == len(nodes)):
+        raise RuntimeError("Every route tile must belong to exactly one shard")
     return ranks, which, offset
 
 
@@ -51,7 +52,12 @@ def main():
     g = project / "geometry/topology/graph.npz"
     definition = read_json(g.with_suffix(".json"))
     man = read_json(assets / "manifest.json")
-    assert definition["mesh"] == man["mesh_sha256"] and definition["sha"] == digest(g)
+    if not (
+        definition["mesh"] == man["mesh_sha256"] and definition["sha"] == digest(g)
+    ):
+        raise ValueError(
+            "Seam graph checksum or source mesh does not match the manifest"
+        )
     with np.load(g, allow_pickle=False) as data:
         x = data["x"]
         edges = data["edges"][data["internal"].astype(bool)]
@@ -59,7 +65,8 @@ def main():
     with np.load(assets / man["mesh_cache"]) as m:
         np.testing.assert_array_equal(m["xyz"], x)
         np.testing.assert_array_equal(~m["wall"].astype(bool), body)
-    assert body[edges].all() and (edges >= 0).all()
+    if (edges < 0).any() or (edges >= len(body)).any() or not body[edges].all():
+        raise ValueError("Internal seam edges must reference valid body nodes")
     length = np.linalg.norm(x[edges[:, 1]] - x[edges[:, 0]], axis=-1)
     ok = length > 1e-5
     edges, length = edges[ok], length[ok]
@@ -111,7 +118,10 @@ def main():
             group = np.where(abc[sel], 2, cross[sel].astype(np.uint8)).astype(np.uint8)
             order = np.argsort(group, kind="stable")
             count = np.bincount(group, minlength=3)
-            assert count.min() > 0
+            if count.min() <= 0:
+                raise ValueError(
+                    f"Expected all three seam categories for route {tag}, rank {r}"
+                )
             a["per_rank"].append(
                 {
                     "rank": r,

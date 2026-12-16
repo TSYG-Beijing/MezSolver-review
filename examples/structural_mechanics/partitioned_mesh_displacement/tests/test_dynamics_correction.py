@@ -21,16 +21,16 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
-from physicsnemo.experimental.models.partitioned_mesh.model import (
-    DynamicsCorrectionNetwork,
-)
-
 from displacement.data import PartitionedDisplacementDataset
 from displacement.dynamics_correction import (
     CorrectionTopology,
     apply_dynamics_correction,
 )
 from make_synthetic_data import generate
+
+from physicsnemo.experimental.models.partitioned_mesh.model import (
+    DynamicsCorrectionNetwork,
+)
 
 
 def line_mesh():
