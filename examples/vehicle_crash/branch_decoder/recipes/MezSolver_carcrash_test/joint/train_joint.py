@@ -16,7 +16,7 @@
 
 """Optional full-vehicle joint fine-tuning of this run's MezSolver_carcrash_test INT8 ensemble.
 
-After source env11.sh, launch with torch.distributed.run --nproc-per-node=8.
+Run under torchrun on one host with one process per selected GPU.
 Each rank owns complete vehicle frames. No input weights or caches are changed.
 """
 
@@ -29,7 +29,6 @@ import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import torch
 import torch.distributed as dist
 from joint_decoder import JointDecoder, cache_latents
@@ -38,6 +37,13 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 HERE = Path(__file__).resolve().parent
 PROJECT = Path(os.environ.get("R11", HERE.parent)).resolve()
 from displacement.config_loader import load_yaml, parse_args, recipe_config
+from displacement.execution import (
+    RESIDUAL_SHARDS,
+    frame_count,
+    storage_device,
+    training_order,
+    worker_info,
+)
 
 CONFIG = load_yaml(recipe_config("joint.yaml"), "objective")
 
@@ -77,17 +83,17 @@ def arguments(argv=None):
 
 
 def blocks(cases, rank, world, smoke):
-    """Contiguous disjoint case-time slices. Each rank loads at most one split case twice globally."""
+    """Cover every case-time pair exactly once, assigning remainder frames first."""
     size, rem = divmod(len(cases) * 30, world)
-    assert rem == 0
-    start = rank * size
-    end = start + (2 if smoke else size)
+    start = rank * size + min(rank, rem)
+    size += int(rank < rem)
+    end = start + (min(2, size) if smoke else size)
     for i in range(start // 30, (end - 1) // 30 + 1):
         yield cases[i], slice(max(0, start - 30 * i), min(30, end - 30 * i))
 
 
 class Frames:
-    """GPU-resident FP32 latent cache, indexed by local frame and original tile."""
+    """Cache FP32 latents, staging large shards on the host for smaller jobs."""
 
     @torch.no_grad()
     def __init__(
@@ -96,12 +102,23 @@ class Frames:
         assert split in ("train", "val")
         plan = list(blocks(data.cases[split], rank, world, smoke))
         self.size = sum(s.stop - s.start for _, s in plan)
-        self.base = torch.empty((self.size, node_count, 3), device=device)
-        self.truth = torch.empty_like(self.base)
-        self.valid = torch.empty(
-            (self.size, node_count), dtype=torch.bool, device=device
+        self.device = device
+        # Two vector fields, one byte mask and one FP32 latent tensor per frame.
+        cache = storage_device(
+            device, self.size * (25 * node_count + 4 * math.prod(net.latent_shape))
         )
-        self.z = torch.empty((self.size, *net.latent_shape), device=device)
+        self.fields = [] if cache.type == "cpu" else None
+        if self.fields is not None:
+            # Keep the existing memory-mapped fields instead of duplicating them
+            # in host RAM. Only the latent tensor requires new storage.
+            cache = storage_device(device, self.size * 4 * math.prod(net.latent_shape))
+        else:
+            self.base = torch.empty((self.size, node_count, 3), device=cache)
+            self.truth = torch.empty_like(self.base)
+            self.valid = torch.empty(
+                (self.size, node_count), dtype=torch.bool, device=cache
+            )
+        self.z = torch.empty((self.size, *net.latent_shape), device=cache)
         pos = 0
         for case, frames in plan:
             stamp = data.read_json(data.cache / f"{case}.ok")
@@ -112,22 +129,32 @@ class Frames:
                 "observations": [0],
             }
             dest = slice(pos, pos + frames.stop - frames.start)
-            base = torch.from_numpy(data.read(case, "ref")).to(device)
+            reference = torch.from_numpy(data.read(case, "ref"))
+            base = reference.to(device)
             assert base.shape == (30, node_count, 3) and base.dtype == torch.float32
-            self.base[dest].copy_(base[frames])
+            if self.fields is None:
+                self.base[dest].copy_(base[frames])
             cache_latents(self.z[dest], base, data.speeds[case], branches, frames)
             del base
             # Both arrays remain outside the model's forward signature.
-            for name, target in (("true", self.truth), ("mask", self.valid)):
-                source = torch.from_numpy(data.read(case, name)[frames])
-                assert (
-                    source.dtype == target.dtype and source.shape == target[dest].shape
+            truth = torch.from_numpy(data.read(case, "true"))
+            valid = torch.from_numpy(data.read(case, "mask"))
+            assert truth.shape == reference.shape and truth.dtype == reference.dtype
+            assert valid.shape == reference.shape[:2] and valid.dtype == torch.bool
+            if self.fields is None:
+                self.truth[dest].copy_(truth[frames])
+                self.valid[dest].copy_(valid[frames])
+            else:
+                self.fields.extend(
+                    zip(reference[frames], truth[frames], valid[frames], strict=True)
                 )
-                target[dest].copy_(source)
             pos = dest.stop
         assert pos == self.size
 
     def __getitem__(self, i):
+        if self.fields is not None:
+            base, y, valid = self.fields[i]
+            return tuple(field.to(self.device) for field in (base, self.z[i], y, valid))
         return self.base[i], self.z[i], self.truth[i], self.valid[i]
 
 
@@ -165,7 +192,7 @@ def scores(val, base):
 def validate(net, graph, data, geo):
     """Evaluate the current model on held-out validation cases."""
     net.eval()
-    dev = data.base.device
+    dev = data.device
     counts = torch.zeros((6, 4, 2), dtype=torch.float64, device=dev)
     relative = torch.zeros(2, dtype=torch.float64, device=dev)
     for idx in range(data.size):
@@ -224,7 +251,10 @@ def configure(args, data, paths, graph, files, geo_dir, world):
         obj = load(p)
         assert obj["name"] + "s" + str(args.stage) == p.stem
         assert obj["stage"] == args.stage and obj["parent_sha"] == data.expected
-        assert obj["train_cases"] == data.cases["train"] and len(obj["shards"]) == 8
+        assert (
+            obj["train_cases"] == data.cases["train"]
+            and len(obj["shards"]) == RESIDUAL_SHARDS
+        )
         assert obj["encoding"] == "symmetric_int8_per_state"
         assert all(
             sh["dy"]["state"].dtype == torch.int8 and "state_scale" in sh
@@ -336,8 +366,11 @@ def run(args, start, rank, world, device):
         data, "val", rank, world, device, branches, net, geometry.N, args.smoke
     )
     del branches
+    frames = 2 * world if args.smoke else 2760
+    steps = frame_count(frames, 0, world)
+    assert train.size == frame_count(frames, rank, world)
     if not args.smoke:
-        assert (train.size, val.size) == (345, 45)
+        assert val.size == frame_count(360, rank, world)
     ddp = DDP(
         net, device_ids=[rank], broadcast_buffers=False, gradient_as_bucket_view=True
     )
@@ -346,7 +379,7 @@ def run(args, start, rank, world, device):
     )
     params = sum(p.numel() for p in net.parameters())
     epochs = 1 if args.smoke else args.epochs
-    total = epochs * train.size
+    total = epochs * steps
     last_path, best_path = out / "last.pt", out / "best.pt"
     first_epoch = best_epoch = 0
     best_score = 1.0
@@ -386,15 +419,15 @@ def run(args, start, rank, world, device):
 
     stop = torch.zeros((), device=device, dtype=torch.int32)
     completed = first_epoch
-    trained_steps = first_epoch * train.size
+    trained_steps = first_epoch * steps
     for epoch in range(first_epoch + 1, epochs + 1):
         seed = CONFIG["seed"] + epoch * world + rank
-        order = np.random.default_rng(seed).permutation(train.size)
+        order = training_order(frames, rank, world, seed)
         rng = torch.Generator(device=device).manual_seed(seed)
         stats = torch.zeros(7, device=device)
         count = 0
-        for j, index in enumerate(order, 1):
-            step = (epoch - 1) * train.size + j
+        for j, (index, scale) in enumerate(order, 1):
+            step = (epoch - 1) * steps + j
             warm = min(CONFIG["warmup"], max(total // 8, 1))
             progress = max(0.0, (step - warm) / (total - warm))
             lr = (
@@ -408,6 +441,8 @@ def run(args, start, rank, world, device):
             pred = ddp(u, z)
             sample = geo.sample(graph, CONFIG, rng)
             loss, terms = geo.objective(graph, pred, y, valid, sample, CONFIG)
+            if scale != 1.0:
+                loss, terms = loss * scale, terms * scale
             loss.backward()
             norm = torch.nn.utils.clip_grad_norm_(
                 net.parameters(), CONFIG["clip"], error_if_nonfinite=True
@@ -418,7 +453,7 @@ def run(args, start, rank, world, device):
             stats[6] += norm.detach()
             count += 1
             trained_steps = step
-            if step == 1 or j % 50 == 0 or j == train.size:
+            if step == 1 or j % 50 == 0 or j == steps:
                 dist.all_reduce(stats)
                 mean = (stats / (count * world)).tolist()
                 assert all(map(math.isfinite, mean))
@@ -449,7 +484,7 @@ def run(args, start, rank, world, device):
         chosen = eligible and score < best_score
         if chosen:
             best_epoch, best_score = epoch, score
-        completed = epoch if j == train.size else epoch - 1
+        completed = epoch if j == steps else epoch - 1
         log(
             "validation",
             epoch=epoch,
@@ -485,7 +520,7 @@ def run(args, start, rank, world, device):
                 }
                 if chosen:
                     save(best_path, snapshot)
-                if j == train.size:
+                if j == steps:
                     save(
                         last_path,
                         dict(
@@ -533,9 +568,7 @@ def main():
     """Start the distributed decoder fine-tuning stage."""
     start = time.monotonic()
     args = arguments()
-    rank = int(os.environ["LOCAL_RANK"])
-    world = int(os.environ["WORLD_SIZE"])
-    assert world == 8 and rank == int(os.environ["RANK"])
+    rank, world = worker_info()
     device = torch.device("cuda", rank)
     torch.cuda.set_device(device)
     torch.set_num_threads(3)

@@ -6,6 +6,8 @@
 
 | 入口 | 用途 |
 | --- | --- |
+| [模型 API 与实际调用位置](docs/api/models/partitioned_mesh.rst) | [可运行的 CPU 示例](docs/api/predict_partitioned_mesh.py) · 从编码、时序预测到节点解码的调用路径 |
+| [整车训练入口](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.py) | [Python 启动与卡数设置](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md) · [下载或校验静态图](examples/vehicle_crash/README.md#static-topology) |
 | [下载英文权重与推理包](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip) | 1.11 GB，包含五个权重文件、网格、拓扑和 46.7 km/h 初始帧样例 · [推理说明](examples/vehicle_crash/README.md#run-the-released-model) |
 | [共享模型](physicsnemo/experimental/models/partitioned_mesh/model.py) | 分区自编码器、时序预测器和网格修正网络 |
 | [合成数据示例](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | 在 CPU 上运行三阶段训练、评估与导出 |
@@ -144,11 +146,12 @@ python -c "from physicsnemo.experimental.models.partitioned_mesh.model import Pa
 
 ## 运行检查
 
-前两条命令使用合成数据，最后一条从 12 个车速的 360 帧统计复算基准指标。无需车辆原始响应数据或 GPU。
+前三条命令检查模型、API 调用和训练配置，最后一条从 12 个车速的 360 帧统计复算基准指标。无需车辆原始响应数据或 GPU。
 
 ```bash
 python -m pytest -q test/experimental/models/partitioned_mesh "$GEN/tests" examples/vehicle_crash
-bash examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.sh check
+python docs/api/predict_partitioned_mesh.py
+python examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.py check
 python examples/vehicle_crash/verify_release.py --benchmark docs/benchmarks/yaris-1214
 ```
 

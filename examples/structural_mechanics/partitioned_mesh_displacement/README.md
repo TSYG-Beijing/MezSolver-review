@@ -11,6 +11,12 @@ The included generator creates all the files needed for a small CPU run.
 The [data specification](DATA_FORMAT.md) covers prepared meshes with mixed
 elements and overlapping physical memberships.
 
+See the [model API and call sites][api] for the exact encoder, predictor and
+decoder calls, including inference with the exported models. This synthetic
+example generates its own mesh and needs no vehicle topology files.
+
+[api]: ../../../docs/api/models/partitioned_mesh.rst
+
 ## Training order and checkpoint handoff
 
 | Order | Entry point | Input | Parameters updated |

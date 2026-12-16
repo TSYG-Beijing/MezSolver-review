@@ -20,6 +20,7 @@ import csv
 import json
 import math
 import numpy as np
+from displacement.execution import RESIDUAL_SHARDS
 from paths11 import (
     branches,
     check_release,
@@ -142,7 +143,7 @@ def main():
     for name in branches:
         config = None
         counts = 0
-        for rank in range(8):
+        for rank in range(RESIDUAL_SHARDS):
             records = [
                 json.loads(s)
                 for s in (runs / name / f"{rank}.jsonl").read_text().splitlines()

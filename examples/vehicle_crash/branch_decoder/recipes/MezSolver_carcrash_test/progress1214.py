@@ -20,7 +20,6 @@ import json, os, time, sys
 from pathlib import Path
 
 P = Path(__file__).resolve().parent
-W = Path(os.getenv("WORK11", "/dev/shm/MezSolver_carcrash_test"))
 
 
 def read(p):
@@ -57,7 +56,11 @@ def rows(p):
 
 
 logs = P / "logs"
+launcher = J(logs / "launcher.json")
+W = Path(os.getenv("WORK11", launcher.get("work", "/dev/shm/MezSolver_carcrash_test")))
 print(time.strftime("%F %T %Z"))
+if "num_gpus" in launcher:
+    print("GPU workers", launcher["num_gpus"])
 active = tail(logs / "run.log", 4)
 print(*active, sep="\n")
 failed = []
@@ -102,9 +105,10 @@ r = W / "residual"
 if (r / "cache").exists():
     print("rollouts", len(list((r / "cache").glob("*.ok"))))
 for name in ("fullA", "fullB", "fullC"):
-    d = rows(r / "runs" / name / "0.jsonl")
-    if d:
-        print(name, "rank0 stage,step", d[-1]["stage"], d[-1]["step"])
+    for path in sorted((r / "runs" / name).glob("[0-9]*.jsonl")):
+        d = rows(path)
+        if d:
+            print(name, "shard", path.stem, "stage,step", d[-1]["stage"], d[-1]["step"])
 for name in ("select", "fusion"):
     log = logs / (name + ".log")
     if log.exists():

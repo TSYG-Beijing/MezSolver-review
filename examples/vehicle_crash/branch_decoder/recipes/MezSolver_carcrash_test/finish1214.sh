@@ -51,7 +51,7 @@ mkdir -p artifacts/trajectory artifacts/residual
 cp "$WORK11"/trajectory/{config.json,history.jsonl,complete.json,best.pt} artifacts/trajectory/
 cp "$WORK11"/spatial/{*.json,history.jsonl} artifacts/spatial/
 PY=("$PYTHON" -B)
-M=("$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node=8 --max-restarts=0)
+M=("$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node="$NUM_GPUS" --max-restarts=0)
 tmp="$WORK11/residual"
 runs="$tmp/runs"
 mkdir -p "$runs"

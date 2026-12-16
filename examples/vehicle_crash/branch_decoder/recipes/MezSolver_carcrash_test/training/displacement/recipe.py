@@ -25,6 +25,7 @@ import shutil
 from pathlib import Path
 
 from .config_loader import RECIPE_ROOT, load_yaml, parse_args
+from .execution import configured_world, geometry_world
 
 FIXED_SEED = 20261214
 ROUTES = {"fullA": "parent16", "fullB": "part16", "fullC": "oblique16"}
@@ -46,13 +47,13 @@ def _keys(mapping, label, required, optional=""):
         raise ValueError(f"{label} missing {sorted(missing)}, unknown {sorted(extra)}")
 
 
-def check_configs(root=RECIPE_ROOT):
+def check_configs(root=RECIPE_ROOT, *, world=None):
     """Check all seven configs before creating a run or starting workers."""
     from .config import parser
 
     configs = {name: load_yaml(root / "conf" / f"{name}.yaml") for name in CONFIG_NAMES}
     check_seed(configs["stage1"].get("seed"), "stage1.yaml")
-    # Use the real preset with placeholders for the paths supplied by stage1.sh.
+    # Use the real preset with placeholders for paths supplied by the launcher.
     args = parse_args(
         parser(),
         ["--manifest", ".", "--output", "."],
@@ -132,8 +133,10 @@ def check_configs(root=RECIPE_ROOT):
                 f"{name}.{group}",
                 "node length normal gradient shared",
             )
-    if configs["geometry"]["objective"]["world"] != 8:
-        raise ValueError("The geometry stage requires eight workers")
+    objective = configs["geometry"]["objective"]
+    objective["world"] = geometry_world(
+        objective["world"], configured_world() if world is None else world
+    )
     return configs
 
 
@@ -167,6 +170,7 @@ def archive_runtime(root=RECIPE_ROOT):
         shutil.copyfile(path, snapshot / path.name)
     record = {
         "configs": configs,
+        "num_gpus": configs["geometry"]["objective"]["world"],
         "yaml_sha256": _hashes((root / "conf").glob("*.yaml")),
         "model_sha256": _hashes(snapshot.glob("*.py")),
     }
@@ -176,13 +180,17 @@ def archive_runtime(root=RECIPE_ROOT):
     verify_runtime(root)
 
 
-def verify_runtime(root=RECIPE_ROOT):
+def verify_runtime(root=RECIPE_ROOT, *, training=False):
     """Reject changes to YAML or the imported model before using a run or release."""
     runtime = root / "runtime"
     record = json.loads((runtime / "recipe.json").read_text(encoding="utf-8"))
     if record["yaml_sha256"] != _hashes((root / "conf").glob("*.yaml")):
         raise ValueError("Recipe YAML changed since the start of training")
-    if record["configs"] != check_configs(root):
+    # Inference is portable. Training resumes must retain the original layout.
+    world = record.get("num_gpus", record["configs"]["geometry"]["objective"]["world"])
+    if training and world != configured_world():
+        raise ValueError(f"Resume requires NUM_GPUS={world} from this run")
+    if record["configs"] != check_configs(root, world=world):
         raise ValueError("Resolved configuration changed since the start of training")
     expected = record["model_sha256"]
     if "model.py" not in expected or expected != _hashes(

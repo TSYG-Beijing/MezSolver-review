@@ -33,7 +33,7 @@ run() {
  record "done $label"
 }
 trap 'echo $? >logs/backbone.status' EXIT
-parallel=("$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node=8 --max-restarts=0)
+parallel=("$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node="$NUM_GPUS" --max-restarts=0)
 run prepare bash prepare11.sh &
 prep=$!
 run spatial bash stage1.sh

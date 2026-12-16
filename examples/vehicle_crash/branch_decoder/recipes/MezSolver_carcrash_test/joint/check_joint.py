@@ -26,6 +26,7 @@ import numpy as np
 import torch
 from joint_decoder import JointDecoder, cache_latents
 from train_joint import CONFIG, blocks, parity
+from displacement.execution import RESIDUAL_SHARDS, configured_world
 
 
 def make_packages(folder, create, body, stage):
@@ -43,8 +44,8 @@ def make_packages(folder, create, body, stage):
             rows[2:6], rows[128:132] = rows[128:132].clone(), rows[2:6].clone()
         rows = rows.view(-1, 16)
         shards = []
-        for i in range(8):
-            ids = rows[i::8].clone()
+        for i in range(RESIDUAL_SHARDS):
+            ids = rows[i::RESIDUAL_SHARDS].clone()
             ae, dy = create(cfg, len(ids), 16, "cpu")
             state = dy.state_dict()
             scale = state["state"].abs().amax(-1, keepdim=True).div(127).half()
@@ -144,10 +145,11 @@ def main():
 
     torch.set_num_threads(1)
     torch.manual_seed(1234)
+    world = configured_world()
     for cases in (12, 92):
         coverage = np.zeros((cases, 30), int)
-        for rank in range(8):
-            for c, sl in blocks(list(range(cases)), rank, 8, False):
+        for rank in range(world):
+            for c, sl in blocks(list(range(cases)), rank, world, False):
                 coverage[c, sl] += 1
         assert np.all(coverage == 1)
 

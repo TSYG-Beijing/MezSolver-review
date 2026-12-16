@@ -16,7 +16,7 @@
 
 """MezSolver_carcrash_test Stage 2. Full mesh latents, full time axis, sampled physical decoder supervision."""
 
-import os, sys, time, json, argparse, math, hashlib
+import sys, time, json, argparse, math, hashlib
 from pathlib import Path
 import numpy as np
 import torch
@@ -508,8 +508,9 @@ def arguments(argv=None):
 
 if __name__ == "__main__":
     args = arguments()
-    rank = int(os.getenv("LOCAL_RANK", 0))
-    world = int(os.getenv("LOCAL_WORLD_SIZE", 1))
+    from displacement.execution import worker_info
+
+    rank, world = worker_info()
     dev = torch.device("cuda", rank)
     torch.cuda.set_device(dev)
     torch.set_num_threads(4)

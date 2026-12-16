@@ -19,7 +19,8 @@ training:
 objective:
   width: 64
   seed: 20261214
-  world: 8
+  # Use the launcher's NUM_GPUS. An explicit integer pins the worker count.
+  world: auto
   lr: 0.0016
   warmup: 120
   weight_decay: 0.0001

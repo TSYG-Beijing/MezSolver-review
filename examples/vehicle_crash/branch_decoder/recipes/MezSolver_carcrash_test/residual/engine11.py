@@ -22,6 +22,7 @@ import torch
 import numpy as np
 from neural11 import create, trajectory
 from displacement.config_loader import load_yaml, recipe_config
+from displacement.execution import RESIDUAL_SHARDS
 
 from paths11 import digest, tmp, here
 
@@ -35,7 +36,7 @@ def package(name, stage, where):
     routed = route("routes/" + cfg["route"] + ".npz")
     seen = np.zeros(len(routed), np.uint8)
     shards = []
-    for r in range(8):
+    for r in range(RESIDUAL_SHARDS):
         ck = torch.load(
             tmp / name / f"s{stage}_r{r}.pt",
             weights_only=True,

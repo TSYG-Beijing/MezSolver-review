@@ -30,7 +30,6 @@ from paths11 import digest, group_names, model_label, read_json, runs, save_json
 def main():
     """Evaluate residual candidates and collect validation statistics."""
     rank, world, dev = worker()
-    assert world == 8
     with mesh() as ge:
         body = ~ge["wall"].astype(bool)
         key = torch.as_tensor(ge["node_patch"], device=dev, dtype=torch.long)

@@ -16,7 +16,7 @@
 
 """Frozen nonlinear parent simulation and full-vehicle metrics. Never feed target data to rollout."""
 
-import os, time, hashlib
+import time, hashlib
 import numpy as np
 import torch
 from displacement.data import PartitionedDisplacementDataset
@@ -167,8 +167,9 @@ def rollout(ds, c, dev, ae, dy):
 
 def worker():
     """Resolve the local rank and initialize its CUDA device."""
-    rank = int(os.getenv("LOCAL_RANK", 0))
-    world = int(os.getenv("LOCAL_WORLD_SIZE", 1))
+    from displacement.execution import worker_info
+
+    rank, world = worker_info()
     dev = torch.device("cuda", rank)
     torch.cuda.set_device(dev)
     torch.set_num_threads(3)
@@ -180,7 +181,6 @@ def worker():
 def run():
     """Compute this rank's frozen predictions for residual training."""
     rank, world, dev = worker()
-    assert world == 8
     protocol = read_json(runs / "provenance.json")
     ck, ae, dy = load_backbone(trajectory, protocol, dev)
     cache = tmp / "cache"

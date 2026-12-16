@@ -131,7 +131,7 @@ def commit():
         shutil.copyfile(p, target)
     for k, h in model["source"].items():
         assert digest(src / "source" / k) == h, k
-    # A complete project-specific inference environment is provided by env11.sh.
+    # Bind all packaged inference sources and the runtime metadata to this release.
     lines = [
         digest(p) + "  " + p.relative_to(src).as_posix()
         for p in sorted(src.rglob("*"))

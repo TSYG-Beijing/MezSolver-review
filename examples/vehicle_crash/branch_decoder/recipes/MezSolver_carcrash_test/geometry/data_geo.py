@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from displacement.config_loader import load_yaml, recipe_config
+from displacement.execution import frame_count, geometry_world, storage_device
 
 if __package__:
     from .model_geo import GRAPH_SHA, MESH_SHA, N, ROOT, VERSION, digest
@@ -50,9 +51,13 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def protocol(args):
+def protocol(args, world):
     """Read metadata only. The training program never opens base model weights."""
     cfg = load_yaml(args.config, "objective")
+    if args.verify_only:
+        # Validate the recorded training layout independently of the replay host.
+        world = read_json(args.out / "summary.json")["provenance"]["cfg"]["world"]
+    cfg["world"] = geometry_world(cfg["world"], world)
     manifest = read_json(args.manifest)
     lock = read_json(args.release)
     release = digest(args.release)
@@ -155,28 +160,43 @@ def arrays(args, info, case, split):
 
 
 class Shard:
-    """Keep one rank's disjoint frame subset on-device; no duplicated frames."""
+    """Cache disjoint strided frames, moving one frame at a time if host-backed."""
 
     def __init__(self, args, info, split, rank, world, device):
         cases = info["cases"][split]
         frames = 30 * len(cases)
-        require(frames % world == 0, "Unequal frame counts across ranks")
-        self.size = frames // world
-        raw = torch.empty((self.size, N, 3), device=device, dtype=torch.float32)
-        y = torch.empty_like(raw)
-        prev = torch.empty_like(raw)
-        valid = torch.empty((self.size, N), device=device, dtype=torch.bool)
+        self.size = frame_count(frames, rank, world)
+        self.device = device
+        # Three FP32 vector fields plus one byte of validity per node.
+        cache = storage_device(device, self.size * N * 37)
+        mapped = cache.type == "cpu"
+        if mapped:
+            # Each row references the existing memory map, without a full CPU copy.
+            raw, prev, y, valid = [], [], [], []
+            zero = torch.zeros((N, 3), dtype=torch.float32)
+        else:
+            raw = torch.empty((self.size, N, 3), device=cache, dtype=torch.float32)
+            y = torch.empty_like(raw)
+            prev = torch.empty_like(raw)
+            valid = torch.empty((self.size, N), device=cache, dtype=torch.bool)
         speed, clock, self.case_idx = [], [], []
         for i, case in enumerate(cases):
             u, truth, mask = arrays(args, info, case, split)
             ids = np.arange((rank - i * 30) % world, 30, world, dtype=np.int64)
             sl = slice(len(speed), len(speed) + len(ids))
-            for z, out in ((u, raw), (truth, y), (mask, valid)):
-                out[sl].copy_(torch.from_numpy(z[ids]))
             # Previous frame of this same trajectory, including at shard boundaries.
-            before = u[np.maximum(0, ids - 1)]
-            before[ids == 0] = 0.0
-            prev[sl].copy_(torch.from_numpy(before))
+            if mapped:
+                for t in ids:
+                    raw.append(torch.from_numpy(u[t]))
+                    prev.append(torch.from_numpy(u[t - 1]) if t else zero)
+                    y.append(torch.from_numpy(truth[t]))
+                    valid.append(torch.from_numpy(mask[t]))
+            else:
+                for z, out in ((u, raw), (truth, y), (mask, valid)):
+                    out[sl].copy_(torch.from_numpy(z[ids]))
+                before = u[np.maximum(0, ids - 1)]
+                before[ids == 0] = 0.0
+                prev[sl].copy_(torch.from_numpy(before))
             speed.extend([(info["speed"][case] - 50.0) / 10.0] * len(ids))
             clock.extend(((ids + 1) / 30.0).tolist())
             self.case_idx.extend([i] * len(ids))
@@ -184,7 +204,10 @@ class Shard:
         # Chunk the finite checks to avoid allocating a multi-GB temporary mask.
         for field in (raw, prev, y):
             require(
-                all(torch.isfinite(part).all() for part in field.split(30)),
+                all(
+                    torch.isfinite(part).all()
+                    for part in (field if mapped else field.split(30))
+                ),
                 "Invalid cached field",
             )
         self.data = (
@@ -197,4 +220,4 @@ class Shard:
         )
 
     def __getitem__(self, i):
-        return tuple(v[i] for v in self.data)
+        return tuple(v[i].to(self.device) for v in self.data)

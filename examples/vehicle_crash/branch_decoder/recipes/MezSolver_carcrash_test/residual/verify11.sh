@@ -23,14 +23,14 @@ if [[ -z ${R11:-} || -z ${PYTHON:-} || -z ${WORK11:-} ]]; then
 fi
 unset PARTS_WARM_START FINAL_LOCK PYTHONOPTIMIZE
 export PYTHONPATH="$source_dir:$R11/training:${PYTHONPATH:-}"
-export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+export NUM_GPUS="${NUM_GPUS:-$("$PYTHON" -B -c 'import torch; print(torch.cuda.device_count())')}"
 bundle=${1:-"$WORK11/release"}
 dest=${2:-"$WORK11/residual/runs/verified"}
 test -s "$bundle/model.json" && test -s "$bundle/backbone.pt" || { echo "Missing release $bundle" >&2; exit 2; }
 mkdir -p "$(dirname "$dest")"
 mkdir "$dest"
 trap 'echo $? >"$dest/exit.status"' EXIT
-"$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node=8 --max-restarts=0 \
+"$PYTHON" -B -m torch.distributed.run --standalone --nproc-per-node="$NUM_GPUS" --max-restarts=0 \
     "$source_dir/replay11.py" "$bundle" "$dest"
 "$PYTHON" -B "$source_dir/metrics11.py" "$dest" --expected-cases 12
 "$PYTHON" -B "$source_dir/extra_metrics11.py" "$dest" --expected-cases 12

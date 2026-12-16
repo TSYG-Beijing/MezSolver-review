@@ -16,7 +16,7 @@
 
 """Train a fresh MezSolver_carcrash_test geometry head, then independently reload and score it.
 
-Run with torchrun on one eight-GPU host. --verify-only replays the released
+Run with torchrun on a single host. --verify-only replays the released
 geometry head and validation trajectories without running any optimization.
 """
 
@@ -25,13 +25,13 @@ import csv
 import datetime
 import json
 import math
-import os
 import time
 from pathlib import Path
 
 import numpy as np
 import torch
 from displacement.config_loader import parse_args, recipe_config
+from displacement.execution import frame_count, training_order, worker_info
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 
@@ -223,7 +223,8 @@ def fit(args, info, graph, device, rank, world, start):
     val = Shard(args, info, "val", rank, world, device)
     cases = info["cases"]["val"]
     require(
-        train.size == 345 and val.size == 45,
+        train.size == frame_count(2760, rank, world)
+        and val.size == frame_count(360, rank, world),
         "Expected 2760 training and 360 validation frames",
     )
     # Do not load any checkpoint here, including one left by an interrupted job.
@@ -238,7 +239,7 @@ def fit(args, info, graph, device, rank, world, start):
     opt = torch.optim.AdamW(
         ddp.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"], fused=True
     )
-    steps = train.size
+    steps = frame_count(2760, 0, world)
     total = steps * args.epochs
     base = validate(net, graph, val, cases, baseline=True)
     limit_mm = base["node"]["all"] * (1.0 + cfg["max_vehicle_regression"])
@@ -251,13 +252,13 @@ def fit(args, info, graph, device, rank, world, start):
     for epoch in range(1, args.epochs + 1):
         seed = cfg["seed"] + epoch * world + rank
         generator = torch.Generator(device=device).manual_seed(seed)
-        order = np.random.default_rng(seed).permutation(steps)
+        order = training_order(2760, rank, world, seed)
         sums = torch.zeros(7, device=device)
         window = 0
-        for j, i in enumerate(order, 1):
+        for j, (i, scale) in enumerate(order, 1):
             step = (epoch - 1) * steps + j
-            warm = cfg["warmup"]
-            phase = max(0.0, (step - warm) / (total - warm))
+            warm = min(cfg["warmup"], max(total - 1, 1))
+            phase = max(0.0, (step - warm) / max(total - warm, 1))
             lr = (
                 cfg["lr"]
                 * min(1.0, step / warm)
@@ -269,6 +270,8 @@ def fit(args, info, graph, device, rank, world, start):
             p = ddp(graph, u, prev, clock, speed)
             idx = sample(graph, cfg, generator)
             loss, components = objective(graph, p, y, valid, idx, cfg)
+            if scale != 1.0:
+                loss, components = loss * scale, components * scale
             loss.backward()
             norm = torch.nn.utils.clip_grad_norm_(
                 net.parameters(), cfg["grad_clip"], error_if_nonfinite=True
@@ -433,13 +436,10 @@ def main():
         raise RuntimeError("Run without -O to keep validation checks active")
     args = arguments()
     start = time.monotonic()
-    rank, world, local = (
-        int(os.environ[k]) for k in ("RANK", "WORLD_SIZE", "LOCAL_RANK")
-    )
-    info = protocol(args)
+    rank, world = worker_info()
+    info = protocol(args, world)
     cfg = info["cfg"]
-    require(rank == local and world == cfg["world"] == 8, "Use a single eight-GPU host")
-    device = torch.device("cuda", local)
+    device = torch.device("cuda", rank)
     torch.cuda.set_device(device)
     torch.set_num_threads(3)
     torch.manual_seed(cfg["seed"])

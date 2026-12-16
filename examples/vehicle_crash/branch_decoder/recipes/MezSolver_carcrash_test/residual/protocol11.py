@@ -66,7 +66,7 @@ def audit():
     assert not set(cases["train"]) & set(cases["val"])
     assert set(cases["train"]) == set(manifest["normalization"]["fit_cases"])
     # Lock the training definition, including seeds, when creating the first cache.
-    verify_runtime(project)
+    verify_runtime(project, training=True)
     check_seed(a["config"]["seed"], "spatial checkpoint")
     files = [
         here / name
@@ -84,7 +84,8 @@ def audit():
     files += sorted((project / "training" / "displacement").glob("*.py"))
     files += [
         project / "geometry/topology/graph.json",
-        project / "launch_backbone.sh",
+        project / "train.py",
+        project / "pipeline.py",
         project / "temporal11.py",
         project / "backbone11.py",
     ]

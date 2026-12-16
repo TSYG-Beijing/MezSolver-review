@@ -24,7 +24,7 @@ fi
 test -s "$WORK11/trajectory/best.pt"
 test -s "$WORK11/spatial/best.pt"
 unset PARTS_WARM_START FINAL_LOCK PYTHONOPTIMIZE
-export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+export NUM_GPUS="${NUM_GPUS:-$("$PYTHON" -B -c 'import torch; print(torch.cuda.device_count())')}"
 export PYTHONPATH="$PWD:$R11/training:${PYTHONPATH:-}"
 export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 tmp="$WORK11/residual"
@@ -40,7 +40,7 @@ fi
 trap 'echo $? >"$runs/exit.status"' EXIT
 echo "running" > "$runs/exit.status"
 py=("$PYTHON" -B)
-multi=("${py[@]}" -m torch.distributed.run --standalone --nproc-per-node=8 --max-restarts=0)
+multi=("${py[@]}" -m torch.distributed.run --standalone --nproc-per-node="$NUM_GPUS" --max-restarts=0)
 run_step() {
     local tag=$1
     shift

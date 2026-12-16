@@ -18,7 +18,7 @@
 
 Keep each branch's own tile layout, translation skip, scale, frozen temporal
 module and original INT8 codes. The inverse maps put all three node fields in
-solver order *before* geometric supervision, including edges across GPU shards.
+solver order *before* geometric supervision, including edges across model shards.
 """
 
 import shutil
@@ -28,6 +28,7 @@ import numpy as np
 import torch
 from torch import nn
 from torch.nn import functional as F
+from displacement.execution import RESIDUAL_SHARDS
 
 
 @torch.no_grad()
@@ -64,7 +65,9 @@ class JointDecoder(nn.Module):
 
     def __init__(self, branches, body):
         super().__init__()
-        assert len(branches) == 3 and all(len(b.shards) == 8 for b in branches)
+        assert len(branches) == 3 and all(
+            len(b.shards) == RESIDUAL_SHARDS for b in branches
+        )
         shards = [s for b in branches for s in b.shards]
         dev = shards[0][2].device
         body = np.asarray(body, dtype=bool)
@@ -88,8 +91,8 @@ class JointDecoder(nn.Module):
             scales[row, :n, 0, 0].copy_(scale)
             flat = ids.cpu().numpy().reshape(-1)
             active = np.flatnonzero(flat >= 0)
-            reverse[row // 8, flat[active]] = active + row * cells * width
-            np.add.at(seen[row // 8], flat[active], 1)
+            reverse[row // RESIDUAL_SHARDS, flat[active]] = active + row * cells * width
+            np.add.at(seen[row // RESIDUAL_SHARDS], flat[active], 1)
         np.testing.assert_array_equal(seen, np.broadcast_to(body, seen.shape))
         assert torch.isfinite(scales).all()
         self.register_buffer("scales", scales, persistent=False)
@@ -150,9 +153,9 @@ class JointDecoder(nn.Module):
                 payload = torch.load(
                     path, map_location="cpu", weights_only=True, mmap=True
                 )
-                assert len(payload["shards"]) == 8
+                assert len(payload["shards"]) == RESIDUAL_SHARDS
                 for rank, shard in enumerate(payload["shards"]):
-                    row = 8 * b + rank
+                    row = RESIDUAL_SHARDS * b + rank
                     assert shard["dy"]["state"].dtype == torch.int8
                     for i, layer in enumerate(self.linear_ids):
                         for key, params in (

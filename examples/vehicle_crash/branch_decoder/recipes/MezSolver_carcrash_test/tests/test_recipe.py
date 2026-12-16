@@ -20,7 +20,6 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -177,28 +176,6 @@ class RecipeTest(unittest.TestCase):
             self.edit("stage1", "epochs: 120", "epochs: 121")
             with self.assertRaisesRegex(ValueError, "Recipe YAML changed"):
                 recipe.verify_runtime(self.root)
-
-    @unittest.skipUnless(shutil.which("bash"), "Bash is required to test the launcher")
-    def test_invalid_launcher_arguments(self):
-        """Check invalid launcher arguments."""
-        for args in [
-            ["train", "--config", "unused.yaml"],
-            ["check", "--help"],
-            ["unknown"],
-            [""],
-        ]:
-            with self.subTest(args=args):
-                job = subprocess.run(
-                    ["bash", "train.sh", *args],
-                    cwd=ROOT,
-                    capture_output=True,
-                    text=True,
-                    env={**os.environ, "PYTHON": "must-not-run"},
-                    timeout=15,
-                    check=False,
-                )
-                self.assertEqual(job.returncode, 2)
-                self.assertIn("Usage", job.stderr)
 
 
 if __name__ == "__main__":

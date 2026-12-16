@@ -40,6 +40,7 @@ from displacement.config import (
 )
 from displacement.config_loader import parse_args, recipe_config
 from displacement.recipe import check_seed
+from displacement.execution import worker_info
 from displacement.data import PartitionedDisplacementDataset, file_hash, identity
 from displacement.objective import VERSION, build_models, sampled_training_loss
 from displacement.part_decoder import build_grouped_models, share_routes
@@ -511,9 +512,8 @@ def run_distributed(args, rank, world, device, stack):
 def train(args):
     """Choose a device and manage the distributed group across the training run."""
     check_seed(args.seed, "spatial training")
-    rank = int(os.environ.get("RANK", "0"))
-    world = int(os.environ.get("WORLD_SIZE", "1"))
-    local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    rank, world = worker_info()
+    local_rank = rank
     requested = torch.device(args.device)
     if requested.type == "cuda":
         index = local_rank if requested.index is None else requested.index

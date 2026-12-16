@@ -22,6 +22,7 @@ import numpy as np
 import torch
 from displacement.config_loader import load_yaml
 from displacement.recipe import check_seed
+from displacement.execution import residual_shards, worker_info
 from data11 import tmp, cases, speeds11, constants, load_arrays, route, expected
 from neural11 import create, trajectory
 from seam11 import PairTable, tune_weight
@@ -71,14 +72,14 @@ def val(a, d, data, speed, scale, score, phase, batch=256):
     )
 
 
-def main(cfg, rank=0, world=1):
-    """Train the configured residual specialist and save its best weights."""
+def main(cfg, rank, world, device_index):
+    """Train one logical shard, preserving its checkpoint and log identifiers."""
     torch.set_num_threads(3)
-    torch.cuda.set_device(rank)
-    dev = torch.device("cuda", rank)
+    torch.cuda.set_device(device_index)
+    dev = torch.device("cuda", device_index)
     torch.manual_seed(cfg["seed"])
     torch.set_float32_matmul_precision("highest")
-    assert world == 8 and cfg["pilot"] == 0
+    assert cfg["pilot"] == 0
     out = tmp / cfg["out"]
     out.mkdir(parents=True, exist_ok=True)
     route_name = cfg["route"]
@@ -344,7 +345,7 @@ def main(cfg, rank=0, world=1):
                     selected = progress / f"r{rank}_s{stage}_step{step}.pt"
                     write(selected, ck)
                     del ck
-                # All state required for this rank is independent of the other seven.
+                # Shard state is independent of its assigned CUDA device.
                 # Publish the resume point only after its selected snapshot is safe.
                 write(
                     recovery,
@@ -396,10 +397,10 @@ def main(cfg, rank=0, world=1):
 
 
 if __name__ == "__main__":
-    rank = int(os.getenv("LOCAL_RANK", 0))
-    world = int(os.getenv("LOCAL_WORLD_SIZE", 1))
+    rank, world = worker_info()
     cfg = load_yaml(Path(sys.argv[1]))
     check_seed(cfg.get("seed"), sys.argv[1])
     assert cfg["out"] == "runs/" + Path(sys.argv[1]).stem
     (tmp / Path(cfg["out"]).name).mkdir(exist_ok=True)
-    main(cfg, rank, world)
+    for shard in residual_shards(rank, world):
+        main(cfg, shard, world, rank)

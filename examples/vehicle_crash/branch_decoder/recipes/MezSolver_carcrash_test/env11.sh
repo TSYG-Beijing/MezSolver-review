@@ -23,5 +23,22 @@ export PYTHONPATH="$R11:$R11/training:$R11/residual${PYTHONPATH:+:$PYTHONPATH}"
 export PARTS_GROUP_FILE="$R11/part_groups.json"
 unset PARTS_WARM_START FINAL_LOCK
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTHONUNBUFFERED=1
-export VEHICLE_GPU_MODEL="NVIDIA H" PYTHONDONTWRITEBYTECODE=1
-export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}"
+export PYTHONDONTWRITEBYTECODE=1
+# Respect scheduler visibility. Recovery keeps the original number of workers.
+if [[ -z ${NUM_GPUS:-} ]]; then
+    NUM_GPUS=$("$PYTHON" -B - "$R11" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+runtime = Path(sys.argv[1]) / "runtime" / "recipe.json"
+record = json.loads(runtime.read_bytes()) if runtime.is_file() else {}
+if "num_gpus" in record:
+    print(record["num_gpus"])
+else:
+    import torch
+    print(torch.cuda.device_count())
+PY
+    )
+fi
+export NUM_GPUS

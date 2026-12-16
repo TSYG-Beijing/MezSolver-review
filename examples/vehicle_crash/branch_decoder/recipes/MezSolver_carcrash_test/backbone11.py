@@ -300,8 +300,9 @@ def encode_cases(ck, ae, dev, rank, world, parent, out, smoke):
 if __name__ == "__main__":
     import sys
 
-    rank = int(os.getenv("LOCAL_RANK", 0))
-    world = int(os.getenv("LOCAL_WORLD_SIZE", 1))
+    from displacement.execution import worker_info
+
+    rank, world = worker_info()
     dev = torch.device("cuda", rank)
     torch.cuda.set_device(dev)
     torch.set_num_threads(4)

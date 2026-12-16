@@ -18,7 +18,6 @@
 
 import json
 import math
-import os
 from collections import defaultdict
 from contextlib import ExitStack
 from datetime import timedelta
@@ -585,10 +584,10 @@ def run(args, rank, world, device, stack):
 
 def train(args):
     """Select the local device and synchronize workers launched with torchrun."""
-    rank, world, local_rank = (
-        int(os.environ.get(name, default))
-        for name, default in (("RANK", 0), ("WORLD_SIZE", 1), ("LOCAL_RANK", 0))
-    )
+    from .execution import worker_info
+
+    rank, world = worker_info()
+    local_rank = rank
     device = torch.device(args.device)
     if device.type == "cuda":
         if world > 1 and device.index is not None and device.index != local_rank:

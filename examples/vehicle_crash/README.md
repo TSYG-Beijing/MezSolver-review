@@ -6,6 +6,9 @@ are available at prediction time. Only the training and validation sets take
 part in fitting and model selection. The split contains 92 training, 12
 validation and 12 test trajectories.
 
+- [Model API and call sites](../../docs/api/models/partitioned_mesh.rst)
+- [Python launcher](branch_decoder/recipes/MezSolver_carcrash_test/train.py)
+- [Static topology](#static-topology)
 - [Training recipe and YAML options](branch_decoder/recipes/MezSolver_carcrash_test/README.md)
 - [Mesh partitioning and visualizations](vehicle_partition/PARTITIONING.md)
 - [Reference release and measured errors](MezSolver_carcrash_test.json)
@@ -68,7 +71,7 @@ source hashes. The complete simulation histories must be supplied separately.
 
 Use the [review installation guide](../../README.md#install-the-models).
 Use the synthetic training example for CPU development. Full vehicle
-training requires a Linux host with eight CUDA GPUs, NCCL, BF16 support, a
+training requires one Linux host with CUDA GPUs, NCCL, BF16 support, a
 suitable CUDA toolkit and the matching selective scan extension.
 
 ```bash
@@ -99,17 +102,76 @@ python "$PART/verify_partition.py"
 ln -s "$TOYOTA_DATA" "$PART/training_hdf5"
 ```
 
-Supply `graph.json` and `graph.npz` separately as described in the recipe.
-The launcher checks the topology before it begins training.
+## Static topology
+
+The launcher fetches missing files to `examples/vehicle_crash/topology/`
+and verifies their SHA-256 digests before starting the workers. You can also
+[run the downloader](download_topology.py) separately, without a GPU, the
+simulation histories or the checkpoint ZIP.
+
+```bash
+python examples/vehicle_crash/download_topology.py
+python examples/vehicle_crash/download_topology.py --offline
+```
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| [graph.npz][npz] | 331,411,341 | `1c320fe7fd9d612a909bdc75a8e7433e76643dfcfa77c6606e24beb3036748ea` |
+| [graph.json][meta] | 928 | `a3726eb23c4fb5b3522ffd39a855950f4c8a97c031ee60e73ae131631b2e6bc5` |
+
+To reuse an extracted model bundle, pass
+`--topology-dir /absolute/path/to/model/topology --offline` to the Python
+trainer or set `TOPOLOGY_DIR`. Keep both files together. The downloader
+refuses to replace an existing file with an unexpected digest.
+
+If an existing run stopped because the graph was missing, target that
+run's topology folder directly. Use the matching launcher for that run.
+Do not replace any model files or start a fresh run in its output folder.
+
+```bash
+python examples/vehicle_crash/download_topology.py \
+    --output "${OUTPUT_DIR:?Set the existing run path}/geometry/topology"
+```
+
+[npz]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/graph.npz
+[meta]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/graph.json
+
+### Where the graph comes from
+
+The model's [patch sampler][patch] constructs mini-batches from the partition.
+The [joint decoder][joint] and [geometry corrector][geo] instead read the
+vehicle's precomputed reference graph. It contains 1,488,757 nodes,
+3,195,891 edges, 2,382,754 adjacent face pairs, shared-node constraints,
+neighborhood weights and static features. The JSON file stores identity
+checks and graph statistics.
+
+The original offline preprocessing combined `mesh_5055.npz` with a separate
+surface-adjacency archive. It filtered physical edges, matched adjacent
+faces, built per-region neighborhoods and computed normalized weights.
+The partition alone cannot reproduce that preprocessing. The downloadable
+pair supplies its verified output. No response trajectories enter the graph
+construction. The files apply to this mesh and node ordering only.
+
+[patch]: branch_decoder/recipes/MezSolver_carcrash_test/training/displacement/graph.py
+[joint]: branch_decoder/recipes/MezSolver_carcrash_test/joint/model12.py
+[geo]: branch_decoder/recipes/MezSolver_carcrash_test/geometry/model_geo.py
 
 ## Launch
 
-Run the synthetic checks with the dependencies listed in the recipe. For a
-new training run set `TOPOLOGY_DIR`, `WORK11` and `OUTPUT_DIR` first. Use fresh
-output and cache directories so the frozen reference stays intact.
+Run the synthetic checks and preview a two-GPU plan without running a fit.
+Both commands work on CPU. For training, first prepare the partition and
+trajectories above and choose unused absolute paths for results and scratch
+storage. The launcher starts one worker per selected GPU on a single host.
 
 ```bash
 RECIPE=examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test
-bash "$RECIPE/train.sh" check
-bash "$RECIPE/train.sh" train
+python "$RECIPE/train.py" check
+python "$RECIPE/train.py" train --num-gpus 2 --dry-run
+python "$RECIPE/train.py" train --num-gpus 2 \
+    --output-dir "$PWD/runs/vehicle-2gpu" --work-dir /scratch/vehicle-2gpu
 ```
+
+The Python entry point needs no shell scripts. The optional wrapper
+`bash "$RECIPE/train.sh" train --num-gpus 2` calls the same launcher.
+See the [recipe](branch_decoder/recipes/MezSolver_carcrash_test/README.md)
+for environment variables, recovery and storage requirements.

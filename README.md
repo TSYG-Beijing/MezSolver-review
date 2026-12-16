@@ -6,6 +6,8 @@
 
 | Entry point | Purpose |
 | --- | --- |
+| [Model API and call sites](docs/api/models/partitioned_mesh.rst) | [Runnable CPU example](docs/api/predict_partitioned_mesh.py) · Trace encoding, time prediction and nodal decoding |
+| [Vehicle training entry point](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.py) | [Python launch and GPU selection](examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/README.md) · [Fetch or verify the static graph](examples/vehicle_crash/README.md#static-topology) |
 | [Download weights and inference code](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/MezSolver_carcrash.zip) | 1.11 GB ZIP with five checkpoints, the mesh, topology and a 46.7 km/h sample · [Run the example](examples/vehicle_crash/README.md#run-the-released-model) |
 | [Shared models](physicsnemo/experimental/models/partitioned_mesh/model.py) | Partitioned autoencoder, trajectory predictor and mesh correction network |
 | [Synthetic example](examples/structural_mechanics/partitioned_mesh_displacement/README.md) | Run three training stages, evaluation and export on CPU |
@@ -136,11 +138,12 @@ python -c "from physicsnemo.experimental.models.partitioned_mesh.model import Pa
 
 ## Run the checks
 
-The tests use synthetic data. The last command recomputes the reference metrics from 360 frame records across 12 test speeds. These checks work without the vehicle trajectories or a GPU.
+The tests and API example use synthetic data. The last command recomputes the reference metrics from 360 frame records across 12 test speeds. These checks work without the vehicle trajectories or a GPU.
 
 ```bash
 python -m pytest -q test/experimental/models/partitioned_mesh "$GEN/tests" examples/vehicle_crash
-bash examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.sh check
+python docs/api/predict_partitioned_mesh.py
+python examples/vehicle_crash/branch_decoder/recipes/MezSolver_carcrash_test/train.py check
 python examples/vehicle_crash/verify_release.py --benchmark docs/benchmarks/yaris-1214
 ```
 

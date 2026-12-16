@@ -20,6 +20,7 @@ import numpy as np
 from pathlib import Path
 from paths11 import tmp, assets, project, read_json, save_json, digest
 from partition11 import morton
+from displacement.execution import RESIDUAL_SHARDS
 
 
 def shard(nodes, x):
@@ -34,7 +35,7 @@ def shard(nodes, x):
     parts = [loc[i : i + size] for i in range(0, len(loc), size)]
     perm = np.random.default_rng(2718).permutation(len(parts))
     all_idx = np.concatenate([parts[i] for i in perm])
-    ranks = np.array_split(all_idx, 8)
+    ranks = np.array_split(all_idx, RESIDUAL_SHARDS)
     which = np.full(len(nodes), -1, dtype=np.int32)
     offset = np.zeros(len(nodes), dtype=np.int32)
     for r, idx in enumerate(ranks):
