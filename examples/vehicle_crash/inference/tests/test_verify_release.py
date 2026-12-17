@@ -19,8 +19,10 @@
 import csv
 import hashlib
 import json
+import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from examples.vehicle_crash.inference import verify_release
@@ -97,16 +99,19 @@ def test_compare_shared_source(tmp_path, package):
         verify_release.compare_shared_source(tmp_path, source)
 
 
-def test_cpu_sample_regression(tmp_path):
-    """Require the same solver order, displacement bits, dtype and frame count."""
-    import numpy as np
-
-    output = tmp_path / "tiny.npz"
+@pytest.fixture
+def forecast(tmp_path, monkeypatch):
+    """Provide a two-frame forecast and three distinct, synthetic v4 profiles."""
+    release = "a" * 64
     arrays = {
-        "displacement_mm": np.zeros((1, 2, 3), dtype=np.float32),
-        "node_ids": np.array([2, 7]),
+        "displacement_mm": np.zeros((2, 2, 3), dtype=np.float32),
+        "node_ids": np.array([2, 7], dtype=np.int32),
+        "times_s": np.array([0.005, 0.010]),
         "speed_kmh": np.array(46.667),
+        "release_sha": np.array(release),
     }
+    field = arrays["displacement_mm"]
+    field[0, 0, 0] = 10
     fields = {
         key: {
             "shape": list(value.shape),
@@ -115,9 +120,29 @@ def test_cpu_sample_regression(tmp_path):
         }
         for key, value in arrays.items()
     }
-    reference = {"arrays": fields}
-    np.savez(output, **arrays)
-    assert verify_release.verify_prediction(output, reference) == 6
+    reference = {
+        "release_sha256": release,
+        "arrays": fields,
+        "cuda": {
+            "displacement_sha256": hashlib.sha256((field + 1).tobytes()).hexdigest(),
+            "deterministic_sha256": hashlib.sha256((field + 2).tobytes()).hexdigest(),
+        },
+    }
+    monkeypatch.setattr(verify_release, "EXAMPLE", tmp_path)
+    (tmp_path / f"{MODEL_NAME}.json").write_bytes(
+        json.dumps({"name": MODEL_NAME, "release_sha256": release}).encode()
+    )
+    (tmp_path / "reference").mkdir()
+    (tmp_path / "reference/v4_parity.json").write_bytes(json.dumps(reference).encode())
+    baseline = tmp_path / "baseline.npz"
+    np.savez(baseline, **arrays)
+    return arrays, reference, baseline, tmp_path / "prediction.npz"
+
+
+def test_cpu_sample_regression(forecast):
+    """Require the same solver order, displacement bits, dtype and frame count."""
+    arrays, reference, baseline, output = forecast
+    assert verify_release.verify_prediction(baseline, reference) == 12
     for variation in (
         {"node_ids": arrays["node_ids"][::-1]},
         {"displacement_mm": -arrays["displacement_mm"]},
@@ -128,6 +153,136 @@ def test_cpu_sample_regression(tmp_path):
         np.savez(output, **(arrays | variation))
         with pytest.raises(ValueError):
             verify_release.verify_prediction(output, reference)
+
+
+@pytest.mark.parametrize(
+    "profile,offset", [("cpu", 0), ("cuda", 1), ("cuda-deterministic", 2)]
+)
+def test_exact_profiles(forecast, monkeypatch, capsys, profile, offset):
+    """Select the default CPU digest or the specified CUDA execution profile."""
+    arrays, _, _, output = forecast
+    arrays["displacement_mm"] += offset
+    np.savez(output, **arrays)
+    argv = ["verify_release.py", "--prediction", str(output)]
+    if profile != "cpu":
+        argv.extend(["--prediction-device", profile])
+    monkeypatch.setattr(sys, "argv", argv)
+    verify_release.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["comparison_mode"] == "exact"
+    assert result["prediction_device"] == profile
+    assert result["matching_components"] == 12
+    arrays["displacement_mm"][0, 0, 0] += 1
+    np.savez(output, **arrays)
+    with pytest.raises(ValueError, match="displacement_mm"):
+        verify_release.main()
+
+
+@pytest.mark.parametrize(
+    "rmse,peak,passed",
+    [(2.5, 5, True), (2.49, 5, False), (2.5, 4.99, False), (0, 0, False)],
+)
+def test_numerical_limits(forecast, monkeypatch, capsys, rmse, peak, passed):
+    """Check inclusive limits on nodal distances and JSON output even on failure."""
+    arrays, reference, baseline, output = forecast
+    arrays["displacement_mm"][1, 1] = [3, 4, 0]
+    np.savez(output, **arrays)
+    argv = [
+        "verify_release.py",
+        f"--prediction={output}",
+        "--comparison-mode=numerical",
+        f"--reference-prediction={baseline}",
+        f"--max-rmse-mm={rmse}",
+        f"--max-node-error-mm={peak}",
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    if passed:
+        verify_release.main()
+    else:
+        with pytest.raises(SystemExit) as status:
+            verify_release.main()
+        assert status.value.code == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["comparison_mode"] == "numerical"
+    comparison = result["comparison"]
+    assert comparison["reference_profile"] == "cpu"
+    assert (
+        comparison["reference_sha256"]
+        == reference["arrays"]["displacement_mm"]["sha256"]
+    )
+    assert comparison["node_frames"] == 4
+    assert comparison["node_rmse_mm"] == 2.5
+    assert comparison["max_node_error_mm"] == 5
+    assert comparison["relative_l2"] == 0.5
+    assert comparison["limits_mm"] == {"node_rmse": rmse, "max_node_error": peak}
+    assert comparison["passed"] is passed
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--comparison-mode=numerical"],
+        ["--max-rmse-mm=0"],
+        [
+            "--comparison-mode=numerical",
+            "--reference-prediction=a.npz",
+            "--prediction-device=cpu",
+        ],
+    ],
+)
+def test_invalid_comparison_options(monkeypatch, options):
+    """Reject missing baselines and mixed modes before opening either file."""
+    monkeypatch.setattr(
+        sys, "argv", ["verify_release.py", "--prediction=b.npz", *options]
+    )
+    with pytest.raises(SystemExit) as status:
+        verify_release.main()
+    assert status.value.code == 2
+
+
+def test_zero_forecasts(forecast):
+    """An unpinned, zero-energy reference has no defined relative L2 error."""
+    arrays, reference, baseline, output = forecast
+    arrays["displacement_mm"].fill(0)
+    np.savez(baseline, **arrays)
+    arrays["displacement_mm"].fill(-0.0)
+    np.savez(output, **arrays)
+    limits = {"max_rmse_mm": 0, "max_node_error_mm": 0}
+    result = verify_release.compare_predictions(output, baseline, reference, **limits)
+    assert result["reference_profile"] == "user-supplied"
+    assert result["reference_sha256"] != result["prediction_sha256"]
+    assert result["relative_l2"] is None
+    assert result["node_rmse_mm"] == result["max_node_error_mm"] == 0
+    assert result["passed"]
+    with pytest.raises(ValueError, match="distinct"):
+        verify_release.compare_predictions(output, output, reference, **limits)
+    for invalid in (-1, np.inf, np.nan):
+        for key in limits:
+            with pytest.raises(ValueError, match="tolerances"):
+                verify_release.compare_predictions(
+                    output, baseline, reference, **(limits | {key: invalid})
+                )
+
+
+@pytest.mark.parametrize("change", ["node_ids", "times_s", "release_sha", "nan", "inf"])
+@pytest.mark.parametrize("change_reference", [False, True])
+def test_invalid_forecasts(forecast, change, change_reference):
+    """Check the identity and finiteness of both files before scoring them."""
+    arrays, reference, baseline, output = forecast
+    np.savez(output, **arrays)
+    if change in ("nan", "inf"):
+        arrays["displacement_mm"][-1, -1, -1] = float(change)
+        message = "finite"
+    else:
+        arrays[change] = (
+            np.array("b" * 64) if change == "release_sha" else arrays[change][::-1]
+        )
+        message = change
+    np.savez(baseline if change_reference else output, **arrays)
+    with pytest.raises(ValueError, match=message):
+        verify_release.compare_predictions(
+            output, baseline, reference, max_rmse_mm=1, max_node_error_mm=1
+        )
 
 
 def test_shared_model_matches_original_cpu_record():
@@ -368,10 +523,7 @@ def test_v4_release_metadata():
     assert previous["release_sha256"] != record["release_sha256"]
     parity = json.loads((EXAMPLE / "reference/v4_parity.json").read_bytes())
     assert parity["release_sha256"] == record["release_sha256"]
-    assert (
-        parity["arrays"]["displacement_mm"]["sha256"]
-        != parity["cuda"]["displacement_sha256"]
-    )
+    assert len(set(verify_release._profiles(parity).values())) == 3
     assert record["validation_cases"] == record["test_cases"] == 12
     assert record["frame_count"] == 360
     manifest = json.loads((EXAMPLE / "vehicle_partition/manifest.json").read_bytes())
@@ -384,7 +536,7 @@ def test_v4_release_metadata():
 def test_v4_split_statistics(tmp_path):
     """Recompute both public tables and reject changed bytes and swapped splits."""
     record = verify_release.load_record("v4")
-    published = EXAMPLE.parents[1] / "docs/benchmarks/yaris-1214/metrics-v4"
+    published = EXAMPLE / "reference/metrics"
     result = verify_release.verify_splits(published, record)
     assert result["verified_frames"] == 720
     for split in ("validation", "test"):
@@ -406,7 +558,7 @@ def test_v4_metrics_are_independently_pinned():
     """A correct frame table cannot validate an unrelated model's summary."""
     record = verify_release.load_record("v4")
     record["test_metrics"] = verify_release.load_record("v3")["test_metrics"]
-    published = EXAMPLE.parents[1] / "docs/benchmarks/yaris-1214/metrics-v4"
+    published = EXAMPLE / "reference/metrics"
     with pytest.raises(ValueError, match="differs from the v4 record"):
         verify_release.verify_splits(published, record)
 

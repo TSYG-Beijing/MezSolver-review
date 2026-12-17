@@ -235,6 +235,16 @@ def _incident(a, b, values, n):
     return np.bincount(a, values, minlength=n) + np.bincount(b, values, minlength=n)
 
 
+def _integer_weights(values, dtype, name):
+    """Reject invalid weights before narrowing to the graph's integer type."""
+    # The exclusive bound is exact even when float64 rounds int64.max up.
+    if not np.all((values >= 1) & (values < np.iinfo(dtype).max + 1)):
+        raise ValueError(
+            f"{name} weights must be positive and fit in {np.dtype(dtype)}"
+        )
+    return values.astype(dtype)
+
+
 def _costs(x, a, b, response, wall, cfg):
     """Estimate relative nodal mass and favor cuts across response contrasts."""
     n = len(x)
@@ -242,9 +252,9 @@ def _costs(x, a, b, response, wall, cfg):
     cap = float(np.quantile(positive, cfg.quantile)) if positive.size else 1.0
     intensity = np.minimum(response / cap, 1)
     contrast = np.abs(intensity[a] - intensity[b])
-    costs = np.rint(
-        1 + cfg.edge_gain / (1 + (contrast / cfg.contrast_scale) ** 2)
-    ).astype(np.int32)
+    with np.errstate(over="ignore"):
+        costs = np.rint(1 + cfg.edge_gain / (1 + (contrast / cfg.contrast_scale) ** 2))
+    costs = _integer_weights(costs, np.int32, "Edge")
     degree = np.bincount(a, minlength=n) + np.bincount(b, minlength=n)
     denominator = np.maximum(1, degree)
     adjacent = (
@@ -401,10 +411,12 @@ def _metis_cut(graph, mass, quota, cfg):
         contig=1,
         ufactor=cfg.metis_ufactor,
     )
+    with np.errstate(over="ignore"):
+        weights = np.maximum(1, np.rint(cfg.vertex_scale * mass))
     result = pymetis.part_graph(
         int(quota),
         adjacency=adjacency,
-        vweights=np.maximum(1, np.rint(cfg.vertex_scale * mass)).astype(dtype),
+        vweights=_integer_weights(weights, dtype, "Vertex"),
         eweights=graph.data.astype(dtype),
         recursive=False,
         options=options,

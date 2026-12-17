@@ -67,11 +67,37 @@ def test_correction_construction_identity_and_checkpoint(
     model.save(path)
     restored = Module.from_checkpoint(path)
     assert isinstance(restored, DynamicsCorrectionNetwork)
+    assert restored.model_kwargs == {
+        "hidden_dim": hidden_dim,
+        "length_scale_mm": length_scale_mm,
+    }
     assert restored.length_scale_mm == length_scale_mm
     torch.testing.assert_close(restored(*inputs), expected)
 
 
-def test_contact_gate_is_unilateral_and_respects_masks():
+def test_contact_gap_checks_node_and_pair_shapes():
+    """Reject inconsistent contact arrays before singleton dimensions broadcast."""
+    inputs = {
+        "displacement_mm": torch.zeros(2, 3, 3),
+        "reference_xyz_mm": torch.zeros(3, 3),
+        "pairs": torch.tensor([[0, 0], [1, 2]]),
+        "normals": torch.tensor([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]),
+        "clearance_mm": torch.zeros(2),
+        "fixed_master": torch.zeros(2, dtype=torch.bool),
+    }
+    for name, invalid in (
+        ("displacement_mm", inputs["displacement_mm"][..., :1]),
+        ("reference_xyz_mm", inputs["reference_xyz_mm"][:2]),
+        ("pairs", inputs["pairs"][:1]),
+        ("normals", inputs["normals"][:1]),
+        ("clearance_mm", inputs["clearance_mm"][:1]),
+        ("fixed_master", inputs["fixed_master"][:1]),
+    ):
+        with pytest.raises(ValueError, match=name):
+            contact_gap_mm(**{**inputs, name: invalid})
+
+
+def test_contact_gate_is_unilateral_and_respects_masks(tmp_path):
     """Apply half the penetration to a valid slave and ignore invalid rows."""
     model = DynamicsCorrectionNetwork(hidden_dim=4)
     displacement = torch.zeros(2, 4, 3)
@@ -108,6 +134,12 @@ def test_contact_gate_is_unilateral_and_respects_masks():
     torch.testing.assert_close(result, expected, equal_nan=True)
     torch.testing.assert_close(
         model(displacement[0], *args, valid[0], stationary), expected[0], equal_nan=True
+    )
+    path = tmp_path / "contact.mdlus"
+    model.save(path)
+    restored = Module.from_checkpoint(path)
+    torch.testing.assert_close(
+        restored(displacement, *args, valid, stationary), expected, equal_nan=True
     )
     with pytest.raises(ValueError, match="node_valid"):
         model(displacement, *args, valid[:, :1], stationary)

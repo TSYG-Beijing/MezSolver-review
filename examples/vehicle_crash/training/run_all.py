@@ -150,10 +150,11 @@ def check_inputs(partition, mesh_digest):
 
 
 def snapshot(root, output, work, partition, topology, num_gpus, settings=None):
-    """Copy only source/configuration and the two checked topology files."""
+    """Save the training recipe and pin the external partition manifest."""
     helpers = root / "mezsolver_training"
     if not (helpers / "data.py").is_file():
         raise FileNotFoundError(f"Missing vehicle training helpers at {helpers}")
+    manifest_sha = sha256(partition / "manifest.json")
     output.mkdir(parents=True)
     work.mkdir(parents=True)
     (work / ".r11-run").write_text(str(output) + "\n", encoding="utf-8")
@@ -185,6 +186,7 @@ def snapshot(root, output, work, partition, topology, num_gpus, settings=None):
         "training": settings,
         "work": str(work),
         "partition": str(partition),
+        "partition_manifest_sha256": manifest_sha,
         "files": files,
     }
     (output / "logs/launcher.json").write_text(
@@ -329,6 +331,14 @@ def resume(output, requested, stage=None):
     num = recorded_workers(record, requested)
     if (work / ".r11-run").read_text(encoding="utf-8").strip() != str(output):
         raise ValueError("This workspace belongs to another run")
+    partition = Path(record["partition"])
+    manifest = partition / "manifest.json"
+    # Earlier snapshots recorded only the partition directory.
+    if (
+        "partition_manifest_sha256" in record
+        and sha256(manifest) != record["partition_manifest_sha256"]
+    ):
+        raise ValueError(f"Recorded training input changed: {manifest}")
     for name, expected in record["files"].items():
         if sha256(output / name) != expected:
             raise ValueError(f"Recorded training input changed: {name}")
@@ -341,7 +351,7 @@ def resume(output, requested, stage=None):
     devices = inspect_devices(num)
     resolve_precision(settings["precision"], devices)
     describe_devices(devices, settings["cache_device"])
-    env = environment(output, work, Path(record["partition"]), num, settings)
+    env = environment(output, work, partition, num, settings)
     probe(output, env, num)
     checked(output, env, "engine.recipe", "verify")
     run_stages(Pipeline(output, work, env), stage)

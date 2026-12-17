@@ -1,17 +1,21 @@
 MezSolver displacement models
 =============================
 
-MezSolver encodes an observed displacement field into patch tokens,
-evolves the tokens in time and decodes nodal displacements. The vehicle
-workflow predicts the first 150 ms of a frontal impact from frame zero.
+MezSolver predicts nodal displacements on a fixed finite-element mesh.
+It encodes the initial field into one latent vector per region (patch),
+evolves these vectors on a graph of neighboring regions and decodes the
+requested nodes. The model uses only the response at time zero to
+forecast the trajectory.
 
-* `Run the released vehicle forecast`_ to use the trained ensemble.
-* See the `model interface`_ for tensor shapes and prediction methods.
-* `Partition a finite-element mesh`_, apply `optional engineering adjustments`_
-  and `build a finite-element graph on CPU`_.
-* `Trace the vehicle workflow`_ from each YAML file to the training code.
-* `Configure vehicle training on one or more GPUs`_ or
-  `restore an earlier checkpoint`_.
+* **Use the trained vehicle ensemble.** `Run the released vehicle forecast`_
+  to predict 30 frames from 5 to 150 ms using the bundled initial state.
+* **Use your own model.** See the `model interface`_ and `graph batch fields`_
+  or `restore an earlier checkpoint`_.
+* **Prepare a mesh.** `Partition a finite-element mesh`_ to assign cores.
+  For geometric correction, `build a finite-element graph on CPU`_.
+* **Train the vehicle model.** `Trace the vehicle workflow`_ from each
+  YAML file to the model calls, then `configure vehicle training on one
+  or more GPUs`_. Full training requires external simulation histories.
 
 Install MezSolver
 -----------------
@@ -45,6 +49,7 @@ the extensions needed for your application.
     python -m pip install -r "$V/requirements-metis.txt"
 
     # Fused scan and device check for vehicle training on Linux
+    python -m pip install setuptools wheel ninja
     python -m pip install --no-build-isolation -r "$V/requirements-mamba.txt"
     python "$V/training/run_all.py" preflight --num-gpus 1
 
@@ -54,53 +59,120 @@ and `vehicle training inputs`_ for the mesh, HDF5 files and masks.
 Model interface
 ---------------
 
-Import model classes from ``physicsnemo.experimental.models.MezSolver.model``
-(`model.py`_). Let ``P`` denote the number of patches including context,
-``L`` the latent width, ``D`` the number of decoded nodes and ``T`` the
-number of query times.
+Import the two models from `model.py`_. The following function takes
+trained modules in evaluation mode and an initial graph batch. It
+returns **normalized** displacements for all positive times. The
+vehicle ensemble adds residual and geometry corrections after this step.
 
-**Encode the observed field** — `spatial.py`_
-    ``PartitionAutoencoder.encode(batch)`` maps node displacements
-    ``q`` of shape ``(V, 3)`` and the graph inputs to ``(P, L)``.
-    The graph covers ``V`` core and halo nodes. Halo nodes participate in
-    message passing. Only core nodes contribute directly to pooling.
-    Provide enough context for ``message_layers`` node hops and
-    ``region_layers`` patch hops. The `vehicle part_decoder.py`_ adapter
-    adds decoder routing to the graph assembled by `data.py`_ and `graph.py`_.
+.. code-block:: python
 
-**Predict a trajectory from one observation** — `temporal.py`_
-    Call ``TemporalPredictor`` with the initial tokens, ``patch_features``,
-    ``patch_part_index``, directed ``region_edge_index`` of shape ``(2, E)``,
-    ``times`` and ``time_scale``. The time grid starts at zero and increases
-    strictly. Use a positive scale in the same units as the time grid.
-    The result has shape ``(T, P, L)`` and its first slice equals the initial
-    tokens. The vehicle uses seconds. See ``Forecast.forward()`` in
-    `vehicle train_stage_2.py`_ for the training call.
+    import torch
 
-**Advance two observations by one interval** — `one_step.py`_
-    ``OneStepPredictor`` takes previous and current tokens, patch features,
-    part indices, the elapsed interval ``dt_previous``, the requested
-    interval ``dt_next`` and ``time_reference``. Supply ``current_time``
-    when needed. It returns the next ``(P, L)`` tokens. The vehicle uses
-    this predictor for auxiliary supervision in Stage 1 (`enhanced_step.py`_).
+    from physicsnemo.experimental.models.MezSolver.model import (
+        PartitionAutoencoder,
+        TemporalPredictor,
+    )
 
-**Decode the result** — `trajectory.py`_
-    ``decode(batch, latent)`` returns ``(D, 3)`` and
-    ``decode_frames(batch, latents)`` returns ``(T, D, 3)``.
-    Decoding the initial tokens produces a reconstruction.
-    ``predict_trajectory()`` preserves the supplied observation at frame
-    zero and decodes the requested positive times. Pass ``frames=None``
-    for all frames or a nonempty sequence of integer frame indices in
-    ``[0, T)``. The output preserves the requested order and repetitions.
 
-In `cache_rollouts.py`_, ``rollout()`` calls ``predict_trajectory()``
-for frames 1 through 30. It converts normalized displacement to millimetres
-with the dataset standard deviation and mean, then scatters the results
-into mesh order using ``graph["output_nodes"]``. It checks that the only
-response read from the dataset is frame zero.
+    @torch.inference_mode()
+    def forecast(
+        ae: PartitionAutoencoder, dynamics: TemporalPredictor, batch, times, time_scale
+    ):
+        z0 = ae.encode(batch)  # (P, L)
+        z = dynamics(
+            z0,
+            batch["patch_features"],
+            batch["patch_part_index"],
+            batch["region_edge_index"],
+            times,
+            time_scale,
+        )  # (T, P, L)
+        return ae.decode_frames(batch, z[1:])  # (T - 1, D, 3)
+
+For a fresh training run, construct ``ae = PartitionAutoencoder(part_count=K)``
+and ``dynamics = TemporalPredictor(latent_dim=ae.latent_dim, part_count=K)``
+with the same part vocabulary size ``K``. These constructors initialize
+random weights. After fitting, call ``ae.eval()`` and ``dynamics.eval()``
+before calling ``forecast(ae, dynamics, batch, times, time_scale)``.
+
+Here ``P`` counts patches including context, ``L`` is the shared latent
+width and ``D`` counts requested nodes. Supply a floating-point vector of
+``T`` strictly increasing query times starting at zero, with at least one
+positive time for this function. Use the positive ``time_scale`` from
+training in the same units as ``times``. The vehicle uses seconds.
+
+The first latent slice equals ``z0``. Decoding it reconstructs the initial
+field. Use ``batch["q"][batch["decode_index"]]`` to retain the actual
+observation. To report selected frames, run the full time grid and
+select the desired latent slices before decoding. Inserting or removing
+intermediate queries can change subsequent predictions.
+
+Graph batch fields
+~~~~~~~~~~~~~~~~~~
+
+Use a dictionary of PyTorch tensors on the same device as the models and
+``times``. Use ``torch.long`` for zero-based indices, ``torch.bool`` for
+the core mask and floating point for features. The initial latent and
+patch features must have the same dtype. For the default feature widths,
+``V`` counts local node rows, ``E`` counts directed mesh edges and ``E_r``
+counts directed patch edges.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 18 52
+
+    * - Field
+      - Shape
+      - Meaning
+    * - ``q``, ``node_static``
+      - ``(V, 3)``, ``(V, 12)``
+      - Normalized displacement and reference features for all core and
+        halo rows. Columns ``3:6`` of ``node_static`` contain local XYZ.
+    * - ``edge_index``, ``edge_attr``
+      - ``(2, E)``, ``(E, 6)``
+      - Directed source and target node rows and one feature row per edge.
+    * - ``node_patch``, ``core_mask``, ``pool_coordinate``
+      - Each ``(V,)``
+      - Local patch index, core membership and scalar pooling coordinate.
+        Halo rows pass messages. Only core rows enter the pooling operation.
+    * - ``patch_features``, ``patch_part_index``
+      - ``(P, 17)``, ``(P,)``
+      - Known conditions with normalized centroid XYZ in the first three
+        columns, and part indices in ``[0, K)``.
+    * - ``region_edge_index``
+      - ``(2, E_r)``
+      - Directed source and target patch rows within this batch.
+    * - ``decode_index``, ``decode_patch``
+      - Each ``(D,)``
+      - Paired node and patch rows in the desired output order.
+
+For a submesh, include ``ae.message_layers`` hops of halo nodes and
+``ae.region_layers + dynamics.spatial_layers`` hops of surrounding
+patches. The latter includes the extra hop for dynamic region exchange
+when enabled. Keep the same input scaling and part vocabulary at inference.
+
+For the vehicle, ``graph_batch()`` in `data.py`_ extends the graph from
+`graph.py`_ to 59 node, 7 edge and 70 patch features. The example also
+uses a component mask ``observed`` of shape ``(V, 3)``, property and topology
+memberships, and decoder routing from `vehicle part_decoder.py`_. The
+rollout decodes the 5,009 vehicle regions and leaves the 46 barrier
+regions fixed.
 
 Further API details
 ~~~~~~~~~~~~~~~~~~~
+
+**Reconstruction and auxiliary training** — `spatial.py`_ and `one_step.py`_
+    ``ae(batch)`` returns the reconstruction in ``prediction``, the tokens
+    before regional exchange in ``local_latent`` and the final ``latent``.
+    ``OneStepPredictor`` uses two consecutive latent states to supervise
+    Stage 1 in `enhanced_step.py`_. The trajectory forecast above requires
+    just the initial state.
+
+**Frame selection** — `trajectory.py`_
+    ``predict_trajectory()`` returns predictions, the full latent sequence
+    and the initial batch. Pass ``frames=None`` for all frames or a nonempty
+    sequence of integer indices in ``[0, T)``. The predictions preserve
+    frame order, repetitions and the supplied observation at frame zero.
 
 **Spatial features and decoder reuse** — `spatial.py`_
     ``encode_nodes()`` exposes node features before pooling.
@@ -135,10 +207,15 @@ Further API details
 Run the released vehicle forecast
 ---------------------------------
 
-Use Python 3.11 or newer and a compatible PyTorch installation. From the
-repository root, select a new directory and an unused output file.
-`download_assets.py`_ pins the v4 archive and checks SHA-256 before
-extraction. For offline use, pass the downloaded ZIP with ``--archive``.
+The ``MezSolver_carcrash_test-v4`` release combines the shared predictors
+with three residual branches and a geometry corrector. Its sample contains
+one initial state at 46.7 km/h. The `vehicle example`_ also covers offline
+installation and standalone inference.
+
+Run the commands from the repository root. Use a separate environment
+with a compatible PyTorch build to preserve your editable installation.
+Choose a new extraction directory and an unused output file.
+`download_assets.py`_ checks the pinned SHA-256 digest before extraction.
 
 .. code-block:: bash
 
@@ -146,23 +223,18 @@ extraction. For offline use, pass the downloaded ZIP with ``--archive``.
     BUNDLE="$PWD/MezSolver-v4"
     python "$V/download_assets.py" --output "$BUNDLE"
     python "$V/verify_release.py" --bundle "$BUNDLE" --model "$BUNDLE/model"
-    python "$V/verify_release.py" --benchmark docs/benchmarks/yaris-1214/metrics-v4
-    python -m pip install nvidia-physicsnemo==2.2.2 numpy h5py jaxtyping packaging omegaconf
+    python -m pip install nvidia-physicsnemo==2.2.2 numpy h5py \
+        jaxtyping packaging omegaconf
     python "$V/inference.py" --bundle "$BUNDLE" --device cpu --check
-    python "$V/inference.py" --bundle "$BUNDLE" --device cpu --threads 4 --out prediction.npz
+    python "$V/inference.py" --bundle "$BUNDLE" \
+        --device cpu --threads 4 --out prediction.npz
 
-The `vehicle example`_ uses the eight-GPU reproduction
-``MezSolver_carcrash_test-v4``. `inference.py`_ verifies the package
-before launching the bundled predictor. It loads the matching model
-snapshot automatically. The installed PhysicsNeMo package remains
-unchanged. The ``--check`` option loads the backbone, three residual
-branches and geometry corrector and checks their mesh bindings.
-For Linux GPU inference, install a compatible CUDA build of PyTorch
-and `requirements-mamba.txt`_, then select ``--device cuda``.
-
-The sample at 46.7 km/h contains only the initial state. The forecast
-covers 30 query times from 5 to 150 ms over 1,488,757 nodes.
-Read the arrays from the repository root.
+`inference.py`_ verifies the package and starts ``predict.py`` in a fresh
+process. The runner automatically loads the frozen v4 source. ``--check``
+loads the networks and verifies the mesh bindings without forecasting.
+The readiness message gives the device, node count, number of branches
+and speed. After running with ``--out``, read the forecast from the repository
+root.
 
 .. code-block:: python
 
@@ -174,28 +246,86 @@ Read the arrays from the repository root.
         times = forecast["times_s"]
         print(displacement.shape)  # (30, 1488757, 3)
         print(times[-1], node_ids[0], displacement[-1, 0])
-        print(forecast["speed_kmh"], forecast["release_sha"])
 
-Row ``j`` corresponds to solver ID ``node_ids[j]``. Times are in seconds,
-displacements in millimetres and speed in km/h. The release digest
-identifies the frozen model. The following optional checks compare the
-packaged Python modules with this checkout and the five output arrays
-with the four-thread CPU reference.
+Row ``j`` of each frame corresponds to the solver ID ``node_ids[j]``.
+The 30 output frames cover 5 to 150 ms. ``times_s`` stores seconds.
+``speed_kmh`` records the impact speed and ``release_sha`` identifies the
+exported ``model/model.json``.
+
+For CUDA inference, install the Mamba extension from `requirements-mamba.txt`_
+with a compatible CUDA toolkit and CUDA-enabled PyTorch on Linux. Use a
+new output file.
 
 .. code-block:: bash
 
-    python "$V/verify_release.py" --bundle "$BUNDLE" \
-        --compare-source physicsnemo/experimental/models/MezSolver
-    python "$V/verify_release.py" --prediction prediction.npz
+    python "$V/inference.py" --bundle "$BUNDLE" --device cuda \
+        --out prediction-gpu.npz
 
-For CUDA output, add ``--prediction-device cuda`` to the prediction check.
-The comparison is bitwise. Library versions, hardware and execution
-settings may affect the result. The separate benchmark command uses
-`verify_release.py`_ to recompute seven metrics per split from the archived
-validation and test statistics for 720 frames. The
-`v4 reproduction report`_ explains these results. Repeating the full
-evaluation requires the external finite element data.
-Use ``--release v3`` with the historical comparison records.
+For reproducibility on a fixed CUDA stack, run the repository launcher
+twice with different output paths. It configures cuBLAS before CUDA
+initialization and requests deterministic PyTorch algorithms in a child
+process. Check repeatability explicitly for third-party kernels.
+
+.. code-block:: bash
+
+    python "$V/inference.py" --bundle "$BUNDLE" --device cuda \
+        --deterministic --out first.npz
+    python "$V/inference.py" --bundle "$BUNDLE" --device cuda \
+        --deterministic --out second.npz
+
+`verify_release.py`_ checks all five arrays against pinned hashes by
+default. Choose the profile for the file you generated. The two CUDA
+profiles refer to separate v4 runs on an H100. Bitwise agreement depends
+on the device, libraries and thread count.
+
+.. code-block:: bash
+
+    python "$V/verify_release.py" --prediction prediction.npz
+    python "$V/verify_release.py" --prediction prediction-gpu.npz \
+        --prediction-device cuda
+    python "$V/verify_release.py" --prediction first.npz \
+        --prediction-device cuda-deterministic
+
+Use numerical mode to compare two distinct files. The following commands
+test exact numerical repeatability and agreement with a trusted CPU run.
+
+.. code-block:: bash
+
+    python "$V/verify_release.py" --comparison-mode numerical \
+        --reference-prediction first.npz --prediction second.npz \
+        --max-rmse-mm 0 --max-node-error-mm 0
+    python "$V/verify_release.py" --comparison-mode numerical \
+        --reference-prediction prediction.npz --prediction first.npz
+
+Both forecasts must have finite displacements and match the sample's
+array layouts, solver IDs, times, speed and model identity. The defaults
+limit the RMS and maximum Euclidean distances across all nodes and
+frames to 0.005 mm and 0.5 mm respectively. Either violation returns
+a nonzero exit status. The JSON report also gives the pooled relative
+L2 ratio and identifies unpinned baselines as ``user-supplied``. These
+checks measure agreement between forecasts. Use the response data to
+evaluate physical accuracy.
+
+To compare the source files byte for byte, follow the `snapshot check`_.
+It uses the training revision because this checkout adds tensor validation.
+For archived v3 predictions, select ``--release v3`` in the verifier.
+
+Recompute validation and test metrics
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The `v4 reproduction report`_ describes the eight-GPU training run,
+checkpoint selection and evaluation. To recompute the seven metrics on
+each split, point the verifier to the directory containing
+``validation.csv`` and ``test.csv`` in this checkout.
+
+.. code-block:: bash
+
+    python examples/vehicle_crash/inference/verify_release.py \
+        --benchmark examples/vehicle_crash/reference/metrics
+
+This command uses the Python standard library to read 720 archived
+frame records. Generating new predictions for all 24 trajectories requires
+the external simulation histories.
 
 Restore an earlier checkpoint
 -----------------------------
@@ -241,10 +371,28 @@ Partition a finite-element mesh
 -------------------------------
 
 Start with coordinates ``xyz`` of shape ``(N, 3)`` in solver order.
-Each row in ``edges`` contains two zero-based node row indices.
-Use distinct undirected edges for the candidate partition. The
-`preprocessing package`_ exports the following functions. The vehicle
-calls them in `build_candidate.py`_ and `build_partition.py`_.
+Each row in ``edges`` contains two zero-based node row indices. Supply
+each undirected edge once. If you have one integer region label per
+node, pass that vector as ``labels`` to skip automatic partitioning.
+Otherwise set ``labels = None`` and choose a region count ``n_regions``.
+This short path assumes all nodes belong to physical regions.
+
+.. code-block:: python
+
+    from physicsnemo.experimental.models.MezSolver.preprocessing import (
+        adaptive_partition,
+        partition_mesh,
+    )
+
+    if labels is None:
+        labels = adaptive_partition(xyz, edges, n_regions)
+    layout = partition_mesh(labels, edges)
+    fields = layout.mesh_fields()
+
+Use ``fields["node_patch"]`` for compact core IDs. For a model trained
+on an existing layout, verify the core IDs and node order before reusing
+weights. The vehicle calls the `preprocessing package`_ in
+`build_candidate.py`_ and `build_partition.py`_.
 
 Choose a partition strategy
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -332,11 +480,29 @@ step builds a static graph for geometric correction and supervision. The
 patch encoder still uses its own core and halo batches. A graph archive
 does not replace the encoder input, partition, or training trajectories.
 
-Call ``build_mesh_topology(mesh, faces, groups=groups, config=config)``
-with a mesh mapping, optional surface adjacency, an ordered sequence of
-``TopologyGroup`` definitions and a ``TopologyConfig``. See `build_topology.py`_
-for the vehicle inputs and `rebuild the vehicle graph offline`_ for the
-reference commands.
+For a single physical region without surface supervision, use the same
+``xyz`` and ``edges`` as above. Supply the original integer solver IDs
+in ``node_ids``. Saving writes ``graph.npz`` and ``graph.json`` together.
+
+.. code-block:: python
+
+    from physicsnemo.experimental.models.MezSolver.preprocessing import (
+        build_mesh_topology,
+        edge_csr,
+        load_mesh_topology,
+    )
+
+    mesh = {"xyz": xyz, "node_ids": node_ids, **edge_csr(len(xyz), edges)}
+    topology = build_mesh_topology(mesh)
+    folder = topology.save("topology")
+    restored = load_mesh_topology(folder)
+
+For multiple physical regions, add the membership arrays below to
+``mesh`` before building the graph. Pass optional face adjacency,
+``TopologyGroup`` definitions and a ``TopologyConfig`` as in
+``build_mesh_topology(mesh, faces, groups=groups, config=config)``.
+See `build_topology.py`_ and `rebuild the vehicle graph offline`_ for
+the vehicle inputs and commands.
 
 Adapt the inputs
 ~~~~~~~~~~~~~~~~
@@ -394,27 +560,12 @@ Saving requires a filesystem with hard links and refuses existing outputs.
 Trace the vehicle workflow
 --------------------------
 
-Use `run_all.py`_ for the complete vehicle workflow from random
-initialization. The three stage scripts live alongside the launcher in
-``examples/vehicle_crash/training``, with one YAML file per stage in
-``training/config``. To inspect a stage without a GPU or training data,
-run the configuration and model checks followed by the individual
-stage previews from the repository root.
-
-.. code-block:: bash
-
-    T=examples/vehicle_crash/training
-    python "$T/run_all.py" check
-    python "$T/train_stage_1.py" --num-gpus 2 --dry-run
-    python "$T/train_stage_2.py" --num-gpus 2 --dry-run
-    python "$T/train_stage_3.py" --num-gpus 2 --dry-run
-
-The launcher copies the training helpers in
-``examples/vehicle_crash/training/mezsolver_training`` into each run and
-records their hashes. `config.py`_ handles command-line arguments and YAML,
+In ``examples/vehicle_crash/training``, `run_all.py`_ trains from random
+initialization using one YAML file per stage in ``config/``. The launcher
+copies the example's ``mezsolver_training/`` helpers into each run and
+records their hashes. `config.py`_ parses arguments and YAML,
 `spatial_config.py`_ defines spatial settings and `data.py`_ reads HDF5
-trajectories. The installed model provides deformation losses in
-`physical_losses.py`_.
+trajectories. The installed model provides `physical_losses.py`_.
 
 1. **Spatial autoencoder** — `vehicle train_stage_1.py`_ reads the
    top-level schedule, seed and loss weights in `stage_1.yaml`_. It
@@ -441,71 +592,51 @@ trajectories. The installed model provides deformation losses in
    ``residual`` (``fullA``, ``fullB``, ``fullC``), `train_joint.py`_ for
    joint fine-tuning and `train_geo.py`_ for geometry correction.
    Each of the ``joint`` and ``geometry`` sections has its own ``training``
-   and ``objective`` settings. Both `cache_rollouts.py`_ and
-   `predict_release.py`_ use ``rollout()``, which checks that predictions
-   use no observed responses after frame zero.
+   and ``objective`` settings.
+
+For inference after training, ``Predictor.forecast()`` in `predict_release.py`_
+calls ``rollout()`` in `cache_rollouts.py`_. The latter uses
+``predict_trajectory()`` for frames 1 through 30, converts displacement
+to millimetres with the training standard deviation and mean, and
+scatters the results into solver order using ``graph["output_nodes"]``.
+``Predictor.forecast()`` then averages the three branch predictions,
+applies the geometry corrector when enabled and checks that the only
+observed response came from frame zero.
 
 Configure vehicle training on one or more GPUs
 ----------------------------------------------
 
-Run `run_all.py`_ once from the repository root on a Linux host with CUDA
-PyTorch, NCCL, the installed model package and a matching Mamba extension.
-The launcher selects all visible GPUs by default. Set ``NUM_GPUS`` or
-pass ``--num-gpus`` to select fewer workers. The command-line value takes
-precedence. The launcher respects ``CUDA_VISIBLE_DEVICES``.
+From the repository root, use the first two commands on CPU to check the
+configuration and preview the schedule. The last two require Linux,
+CUDA PyTorch, NCCL and a compatible Mamba extension. ``preflight`` checks
+the selective scan and its gradients on each GPU, then an NCCL all-reduce.
+Only the final command requires the `vehicle training inputs`_ and two
+unused directories.
 
 .. code-block:: bash
 
     RECIPE=examples/vehicle_crash/training
+    python "$RECIPE/run_all.py" check
     python "$RECIPE/run_all.py" --num-gpus 2 --cache-workers 4 --dry-run
     python "$RECIPE/run_all.py" preflight --num-gpus 2
     python "$RECIPE/run_all.py" --num-gpus 2 --checkpoint-encoder \
         --cache-device cpu --output-dir "$PWD/runs/car-2gpu" --work-dir /scratch/car-2gpu
 
-The preview works on CPU. The probe runs the selective scan and checks its
-gradients on each GPU, then verifies an NCCL all-reduce. It needs no mesh
-or trajectories. The last command needs the `vehicle training inputs`_
-and two unused directories. A successful probe does not guarantee that
-training will fit in GPU or host memory.
+Start the launcher once outside ``torchrun``. It uses ``--num-gpus``,
+then ``NUM_GPUS``, then all visible GPUs, respecting
+``CUDA_VISIBLE_DEVICES``. In Stages 1 and 2, the launcher defaults to
+``max(8, number of GPUs)`` samples per optimizer update.
+`accumulation_plan()`_ distributes these samples among workers.
+Two GPUs each process four graphs or trajectories per update. Changing
+the worker count can change the final metrics.
 
-The `field cache`_ prepares training and validation fields on the CPU
-while Stage 1 runs. ``--cache-workers auto`` uses up to eight available
-CPUs. Supply a positive integer to limit concurrent reads independently
-of GPU count. To inspect progress from a second terminal, run
-``python "$RECIPE/run_all.py" progress --output-dir "$PWD/runs/car-2gpu"``.
-The report reads the saved settings and logs without starting workers.
-
-To stop between stages, start a separate run with the commands below.
-Edit all three YAML files before Stage 1. It saves a snapshot of the
-scripts, configuration and topology in the output directory. Keep both
-directories until all stages finish. Stages 2 and 3 read the original
-worker count and work directory from ``logs/launcher.json`` and check
-the previous stage's checkpoint before training.
-
-.. code-block:: bash
-
-    T=examples/vehicle_crash/training
-    RUN="$PWD/runs/car-staged"
-    python "$T/train_stage_1.py" --num-gpus 2 --checkpoint-encoder \
-        --cache-device cpu --output-dir "$RUN" --work-dir /scratch/car-staged
-    python "$T/train_stage_2.py" --output-dir "$RUN"
-    python "$T/train_stage_3.py" --output-dir "$RUN"
-
-``--global-batch-size auto`` uses eight real samples per optimizer update
-for one to eight GPUs and one sample per GPU on larger hosts.
-`accumulation_plan()`_ computes the gradient weights. For example, two
-workers each process four graphs in the spatial trainer or four cases in
-the temporal trainer. Three workers use three rounds with 3, 3 and 2 real
-samples. Zero-weight workers join the final synchronization. Choose
-``--global-batch-size workers`` for one round, or specify an integer at
-least as large as the worker count. Later refinement stages have their
-own schedules. Changing worker count can change the final metrics.
-
-``--precision auto`` selects FP32 if any selected GPU lacks native BF16.
-``--cache-device auto`` checks GPU memory before allocating large caches.
-``--cache-device cpu`` keeps these fields on the host. The spatial encoder
-can recompute activations with ``--checkpoint-encoder``. See the
-`GPU configuration guide`_ for memory tradeoffs and restart rules.
+The `field cache`_ prepares CPU data while Stage 1 runs. Encoder
+checkpointing recomputes activations and CPU caching trades GPU memory
+for host memory. A successful probe does not establish that a full run
+will fit. See the `GPU configuration guide`_ for memory and precision
+options. To `run one stage at a time`_, prepare all three YAML files
+before Stage 1 and keep the saved configuration and scratch directory
+through Stage 3.
 
 Reconstruct the vehicle partition
 ---------------------------------
@@ -570,10 +701,11 @@ group definitions and scales.
 
 .. _installation instructions: ../../../README.md#install-the-models
 .. _optional dependency guide: ../../optional-dependencies.md
+.. _v4 reproduction report: ../../benchmarks/yaris-1214/reproduction-v4.md
+.. _snapshot check: ../../../examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction
 .. _vehicle example: ../../../examples/vehicle_crash/README.md#run-the-released-model
 .. _download_assets.py: ../../../examples/vehicle_crash/inference/download_assets.py
 .. _inference.py: ../../../examples/vehicle_crash/inference/inference.py
-.. _v4 reproduction report: ../../benchmarks/yaris-1214/reproduction-v4.md
 .. _verify_release.py: ../../../examples/vehicle_crash/inference/verify_release.py
 .. _adaptive.py: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/adaptive.py
 .. _vehicle replay: ../../../examples/vehicle_crash/vehicle_partition/PARTITIONING.md#stretch-precision-and-replay
@@ -603,6 +735,7 @@ group definitions and scales.
 .. _vehicle training inputs: ../../../examples/vehicle_crash/README.md#prepare-the-example
 .. _accumulation_plan(): ../../../examples/vehicle_crash/training/engine/execution.py
 .. _GPU configuration guide: ../../../examples/vehicle_crash/training/README.md#check-your-gpus
+.. _run one stage at a time: ../../../examples/vehicle_crash/training/README.md#run-one-stage-at-a-time
 .. _partition reconstruction guide: ../../../examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh
 .. _build_candidate.py: ../../../examples/vehicle_crash/preprocessing/build_candidate.py
 .. _build_partition.py: ../../../examples/vehicle_crash/preprocessing/build_partition.py

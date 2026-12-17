@@ -51,6 +51,7 @@
     "torch": "2.13.0+cu130",
     "mamba": "2.2.6.post3",
     "device": "H100",
-    "displacement_sha256": "67846000123e6a924f141cf65f6e2740ebde4032866321ba25d5497ffdd9b5de"
+    "displacement_sha256": "67846000123e6a924f141cf65f6e2740ebde4032866321ba25d5497ffdd9b5de",
+    "deterministic_sha256": "d02130c16a7efd6809a74f7cd5060115e82f3b36bf07c7eba5ad61f35ecae724"
   }
 }

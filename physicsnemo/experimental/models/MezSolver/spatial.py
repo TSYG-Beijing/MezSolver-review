@@ -29,7 +29,7 @@ alone does not imply equivalence to an arbitrary full-mesh autoencoder.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 import torch
 from jaxtyping import Float
@@ -47,6 +47,44 @@ from .layers import (
     _MeshFourier,
     _mlp,
 )
+
+
+def _check_shape(name: str, value: Tensor, shape: tuple[int | None, ...]) -> None:
+    """Check tensor metadata only. None denotes a variable dimension."""
+    if not isinstance(value, Tensor):
+        raise ValueError(f"Expected {name} to be a tensor, got {type(value).__name__}")
+    if value.ndim != len(shape) or any(
+        size is not None and dim != size for dim, size in zip(value.shape, shape)
+    ):
+        expected = ", ".join("*" if size is None else str(size) for size in shape)
+        raise ValueError(
+            f"Expected {name} of shape ({expected}) but got tensor of shape {tuple(value.shape)}"
+        )
+
+
+def _graph_field(
+    batch: Mapping[str, Tensor],
+    name: str,
+    shape: tuple[int | None, ...],
+    dtype: torch.dtype | Literal["float"] | None = "float",
+    *,
+    device: torch.device | None = None,
+) -> Tensor:
+    """Validate a required graph field without reading values back from the device."""
+    if name not in batch:
+        raise ValueError(f"Missing graph fields: {name}")
+    tensor = batch[name]
+    _check_shape(name, tensor, shape)
+    if dtype == "float":
+        if not tensor.is_floating_point():
+            raise ValueError(
+                f"Expected {name} to be floating point, got {tensor.dtype}"
+            )
+    elif dtype is not None and tensor.dtype != dtype:
+        raise ValueError(f"Expected {name} of dtype {dtype}, got {tensor.dtype}")
+    if device is not None and tensor.device != device:
+        raise ValueError(f"Expected {name} on {device}, got {tensor.device}")
+    return tensor
 
 
 class DecoderContext(NamedTuple):
@@ -387,6 +425,11 @@ class PartitionAutoencoder(Module):
         torch.Tensor
             Geometry and membership embedding of shape :math:`(V,K)`.
         """
+        if not torch.compiler.is_compiling():
+            self._validate_known_features(batch)
+        return self._known_features(batch)
+
+    def _known_features(self, batch: Mapping[str, Tensor]) -> Tensor:
         values = [batch["node_static"]]
         for name, embedding in self.memberships.items():
             values.append(embedding(batch[name + "_indices"], batch[name + "_ptr"]))
@@ -430,21 +473,18 @@ class PartitionAutoencoder(Module):
         torch.Tensor
             Node embeddings of shape :math:`(V,H)`, including halo nodes.
         """
-        node_static, q = batch["node_static"], batch["q"]
-        if node_static.ndim != 2 or node_static.shape[1] != self.node_static_dim:
-            raise ValueError("node_static has the wrong feature dimension")
-        if q.shape != (node_static.shape[0], self.response_dim):
-            raise ValueError(
-                f"q must be [node_count, {self.response_dim}] normalized displacement components"
-            )
+        if not torch.compiler.is_compiling():
+            self._validate_node_inputs(batch)
+        return self._encode_nodes(batch)
+
+    def _encode_nodes(self, batch: Mapping[str, Tensor]) -> Tensor:
+        q = batch["q"]
         # A repeated halo node must have the same initial embedding in every
         # local graph. Patch conditioning belongs AFTER pooling; adding the
         # current graph's condition to halo nodes would break L-hop equivalence.
-        features = [self.known_features(batch), q]
+        features = [self._known_features(batch), q]
         if self.observed_mask:
             mask = batch["observed"].to(q.dtype)
-            if mask.shape != q.shape:
-                raise ValueError("observed must match displacement shape")
             features[1] = torch.where(mask.bool(), q, 0.0)
             features.append(mask)
         nodes = self.input_norm(self.node_input(torch.cat(features, -1)))
@@ -472,7 +512,7 @@ class PartitionAutoencoder(Module):
     ) -> tuple[Tensor, Tensor, Tensor]:
         r"""Return regional, pooled and node features for the shared encoder."""
         condition = self._patch_condition(batch)
-        nodes = self.encode_nodes(batch)
+        nodes = self._encode_nodes(batch)
         local = self.pool(
             nodes,
             batch["node_patch"],
@@ -527,8 +567,22 @@ class PartitionAutoencoder(Module):
 
     def _decoder_inputs(self, batch: Mapping[str, Tensor]) -> Tensor:
         r"""Combine static, categorical and Fourier features in decode order."""
+        # Both the base decoder and specialized part decoders use this path.
+        if not torch.compiler.is_compiling():
+            static = self._validate_known_features(batch)
+            patches = None
+            if "patch_features" in batch:
+                patches = len(
+                    _graph_field(
+                        batch, "patch_features", (None, self.patch_feature_dim)
+                    )
+                )
+            _graph_field(
+                batch, "patch_part_index", (patches,), torch.long, device=static.device
+            )
+            self._validate_selectors(batch, static.device)
         index, patch = batch["decode_index"], batch["decode_patch"]
-        static = self.known_features(batch)[index]
+        static = self._known_features(batch)[index]
         local_xyz = static[:, 3:6]
         fourier = self._fourier(local_xyz)
         part = self.part_embedding(batch["patch_part_index"])[patch]
@@ -581,15 +635,34 @@ class PartitionAutoencoder(Module):
         DecoderContext
             Geometry features, attention queries and optional coordinate bias.
         """
+        if not torch.compiler.is_compiling():
+            patch = _graph_field(batch, "decode_patch", (None,), torch.long)
+            if spatial is not None:
+                _check_shape(
+                    "spatial",
+                    spatial,
+                    (len(patch), self.model_kwargs["decoder_hidden_dim"]),
+                )
+            if "pool_coordinate" in batch:
+                _graph_field(
+                    batch,
+                    "decode_index",
+                    (len(patch),),
+                    torch.long,
+                    device=patch.device,
+                )
+                nodes = None
+                if "node_static" in batch:
+                    nodes = len(
+                        _graph_field(
+                            batch,
+                            "node_static",
+                            (None, self.model_kwargs["node_static_dim"]),
+                        )
+                    )
+                _graph_field(batch, "pool_coordinate", (nodes,), device=patch.device)
         if spatial is None:
             spatial = self.prepare_decoder(batch)
-        elif not torch.compiler.is_compiling() and spatial.shape != (
-            len(batch["decode_patch"]),
-            self.model_kwargs["decoder_hidden_dim"],
-        ):
-            raise ValueError(
-                "spatial must have shape [decoded_count, decoder_hidden_dim]"
-            )
         query = self.decoder_query(spatial).unflatten(-1, (self.attention_heads, -1))
         bias = None
         if "pool_coordinate" in batch:
@@ -630,11 +703,11 @@ class PartitionAutoencoder(Module):
         torch.Tensor
             Normalized displacement of shape :math:`(D,3)` in decode order.
         """
-        if not torch.compiler.is_compiling() and latent.shape != (
-            len(batch["patch_features"]),
-            self.latent_dim,
-        ):
-            raise ValueError("latent must have shape [patch_count, latent_dim]")
+        if not torch.compiler.is_compiling():
+            features = _graph_field(
+                batch, "patch_features", (None, self.patch_feature_dim)
+            )
+            _check_shape("latent", latent, (len(features), self.latent_dim))
         return self.decode_frames(
             batch, latent.unsqueeze(0), 1, spatial=spatial, context=context
         )[0]
@@ -712,31 +785,20 @@ class PartitionAutoencoder(Module):
             Normalized displacement of shape :math:`(T,D,3)` in decode order.
         """
         if not torch.compiler.is_compiling():
-            features = batch.get("patch_features")
-            if (
-                not isinstance(features, Tensor)
-                or features.ndim != 2
-                or features.shape[1] != self.patch_feature_dim
-            ):
-                raise ValueError(
-                    f"Expected patch_features of shape (P, {self.patch_feature_dim})"
-                )
-            if latents.ndim != 3 or latents.shape[1:] != (
-                len(features),
-                self.latent_dim,
-            ):
-                raise ValueError(
-                    f"Expected latents of shape (T, {len(features)}, {self.latent_dim}) "
-                    f"but got tensor of shape {tuple(latents.shape)}"
-                )
+            features = _graph_field(
+                batch, "patch_features", (None, self.patch_feature_dim)
+            )
+            _check_shape("latents", latents, (None, len(features), self.latent_dim))
             if frame_batch_size < 0:
                 raise ValueError(
                     "frame_batch_size must be nonnegative; 0 means all frames"
                 )
             if latents.shape[0] == 0:
                 raise ValueError("decode_frames requires at least one frame")
-            if context is not None and spatial is not None:
-                raise ValueError("supply either context or spatial")
+            if context is not None:
+                if spatial is not None:
+                    raise ValueError("supply either context or spatial")
+                self._validate_context(batch, context)
         if context is None:
             context = self.prepare_decoder_context(batch, spatial=spatial)
         step = frame_batch_size or len(latents)
@@ -745,103 +807,92 @@ class PartitionAutoencoder(Module):
         ]
         return torch.cat(chunks, dim=0) if len(chunks) > 1 else chunks[0]
 
+    def _validate_known_features(self, batch: Mapping[str, Tensor]) -> Tensor:
+        """Check static geometry and any enabled membership CSR arrays."""
+        static = _graph_field(batch, "node_static", (None, self.node_static_dim))
+        for name in self.memberships:
+            _graph_field(
+                batch, name + "_indices", (None,), torch.long, device=static.device
+            )
+            _graph_field(
+                batch,
+                name + "_ptr",
+                (len(static) + 1,),
+                torch.long,
+                device=static.device,
+            )
+        return static
+
+    def _validate_node_inputs(
+        self, batch: Mapping[str, Tensor], *, require_edges: bool = False
+    ) -> Tensor:
+        """Validate only fields consumed by the local encoder."""
+        static = self._validate_known_features(batch)
+        n, device = len(static), static.device
+        q = _graph_field(batch, "q", (n, self.response_dim), device=device)
+        if self.observed_mask:
+            _graph_field(batch, "observed", q.shape, dtype=None, device=device)
+        if self.local_blocks or require_edges:
+            edges = _graph_field(
+                batch, "edge_index", (2, None), torch.long, device=device
+            )
+            _graph_field(
+                batch,
+                "edge_attr",
+                (edges.shape[1], self.model_kwargs["edge_dim"]),
+                device=device,
+            )
+        if "node_in_degree" in batch:
+            _graph_field(batch, "node_in_degree", (n,), device=device)
+        return static
+
+    @staticmethod
+    def _validate_selectors(batch: Mapping[str, Tensor], device: torch.device) -> None:
+        """Match node and patch selectors before any indexing."""
+        index = _graph_field(batch, "decode_index", (None,), torch.long, device=device)
+        if not index.numel():
+            raise ValueError("decode_index must be a nonempty vector")
+        _graph_field(batch, "decode_patch", index.shape, torch.long, device=device)
+
     def _validate_graph(
         self, batch: Mapping[str, Tensor], *, decode: bool = True
     ) -> None:
-        r"""Check graph metadata without reducing CUDA tensors on the host."""
-        required = {
-            "node_static",
-            "q",
-            "node_patch",
-            "core_mask",
-            "pool_coordinate",
-            "patch_features",
-            "patch_part_index",
-        }
-        if self.local_blocks or decode:
-            required.update(("edge_index", "edge_attr"))
-        if decode:
-            required.update(("decode_index", "decode_patch"))
-        if self.region_blocks:
-            required.add("region_edge_index")
-        if self.observed_mask:
-            required.add("observed")
-        for name in self.memberships:
-            required.update((name + "_ptr", name + "_indices"))
-        missing = required.difference(batch)
-        if missing:
-            raise ValueError(f"Missing graph fields: {sorted(missing)}")
-        operands = required.union(
-            name
-            for name in ("core_index", "node_in_degree", "region_in_degree")
-            if name in batch
+        """Check the local graph, pooling and regional inputs before encoding."""
+        static = self._validate_node_inputs(batch, require_edges=decode)
+        n, device = len(static), static.device
+        patches = _graph_field(
+            batch, "patch_features", (None, self.patch_feature_dim), device=device
         )
-        if not all(isinstance(batch[key], Tensor) for key in operands):
-            raise ValueError("Graph fields must be torch tensors")
-        if any(batch[key].device != batch["q"].device for key in operands):
-            raise ValueError("Graph tensors must share the response device")
-        static, features = batch["node_static"], batch["patch_features"]
-        if static.ndim != 2 or features.ndim != 2:
-            raise ValueError("node_static and patch_features must be matrices")
-        n, p = len(static), len(features)
-        shapes = {
-            "node_static": (n, self.node_static_dim),
-            "q": (n, self.response_dim),
-            "patch_features": (p, self.patch_feature_dim),
-            "patch_part_index": (p,),
-            "node_patch": (n,),
-            "core_mask": (n,),
-            "pool_coordinate": (n,),
-        }
-        integer = {"node_patch", "patch_part_index"}
-        if decode:
-            index = batch["decode_index"]
-            if index.ndim != 1 or not index.numel():
-                raise ValueError("decode_index must be a nonempty vector")
-            integer.update(("decode_index", "decode_patch"))
-            shapes["decode_patch"] = index.shape
-        masks = {"core_mask"}
-        for key in ("edge_index", "region_edge_index"):
-            if key in required:
-                edge = batch[key]
-                if edge.ndim != 2 or edge.shape[0] != 2:
-                    raise ValueError(f"{key} must have shape [2, edge_count]")
-                integer.add(key)
-        if "edge_index" in required:
-            shapes["edge_attr"] = (
-                batch["edge_index"].shape[1],
-                self.model_kwargs["edge_dim"],
+        p = len(patches)
+        _graph_field(batch, "patch_part_index", (p,), torch.long, device=device)
+        _graph_field(batch, "node_patch", (n,), torch.long, device=device)
+        _graph_field(batch, "core_mask", (n,), torch.bool, device=device)
+        _graph_field(batch, "pool_coordinate", (n,), device=device)
+        if "core_index" in batch:
+            _graph_field(batch, "core_index", (None,), torch.long, device=device)
+        if self.region_blocks:
+            _graph_field(
+                batch, "region_edge_index", (2, None), torch.long, device=device
             )
-        if self.observed_mask:
-            shapes["observed"] = (n, self.response_dim)
-            masks.add("observed")
-        for key, length in (("node_in_degree", n), ("region_in_degree", p)):
-            if key in operands:
-                shapes[key] = (length,)
-        if "core_index" in operands:
-            integer.add("core_index")
-            if batch["core_index"].ndim != 1:
-                raise ValueError("core_index must be a vector")
-        for name in self.memberships:
-            values, ptr = name + "_indices", name + "_ptr"
-            integer.update((values, ptr))
-            shapes[ptr] = (n + 1,)
-            if batch[values].ndim != 1:
-                raise ValueError(f"{values} must be a vector")
-        for key, shape in shapes.items():
-            if batch[key].shape != shape:
-                raise ValueError(
-                    f"Expected {key} of shape {tuple(shape)} but got tensor of shape {tuple(batch[key].shape)}"
-                )
-        if any(batch[key].dtype != torch.long for key in integer):
-            raise ValueError("Graph indices and membership pointers must be int64")
-        if batch["core_mask"].dtype != torch.bool:
-            raise ValueError("core_mask must be Boolean")
-        if any(
-            not batch[key].is_floating_point() for key in operands - integer - masks
-        ):
-            raise ValueError(
-                "Geometry, edge features, responses and degrees must be floating point"
+        if "region_in_degree" in batch:
+            _graph_field(batch, "region_in_degree", (p,), device=device)
+        if decode:
+            self._validate_selectors(batch, device)
+
+    def _validate_context(
+        self, batch: Mapping[str, Tensor], context: DecoderContext
+    ) -> None:
+        """Reject broadcastable projections cached for a different decode layout."""
+        if not isinstance(context, DecoderContext):
+            raise ValueError("Expected context to be a DecoderContext")
+        rows = len(_graph_field(batch, "decode_patch", (None,), torch.long))
+        width = self.model_kwargs["decoder_hidden_dim"]
+        heads = self.attention_heads
+        _check_shape("context.spatial", context.spatial, (rows, width))
+        _check_shape("context.query", context.query, (rows, heads, width // heads))
+        if context.coordinate_bias is not None:
+            _check_shape(
+                "context.coordinate_bias", context.coordinate_bias, (rows, 3, 1)
             )
 
     def forward(
@@ -854,6 +905,19 @@ class PartitionAutoencoder(Module):
         r"""Return normalized fields, pooled tokens and spatially exchanged tokens."""
         if not torch.compiler.is_compiling():
             self._validate_graph(batch)
+            if decoder_context is not None:
+                if decoder_spatial is not None:
+                    raise ValueError("supply either context or spatial")
+                self._validate_context(batch, decoder_context)
+            elif decoder_spatial is not None:
+                _check_shape(
+                    "decoder_spatial",
+                    decoder_spatial,
+                    (
+                        len(batch["decode_patch"]),
+                        self.model_kwargs["decoder_hidden_dim"],
+                    ),
+                )
         latent, local = self._encode(batch)
         if decoder_context is not None:
             prediction = self.decode(

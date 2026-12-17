@@ -118,6 +118,40 @@ def test_part_autoencoder_shares_encoder_and_clones_only_decoder_heads():
     assert torch.count_nonzero(model.detail.fuse.weight) == 0
 
 
+def test_part_decoder_validates_cached_projections_per_group():
+    """Reject reordered heads and singleton projections that would broadcast."""
+    model = PartAutoencoder(
+        group_names=("left", "right"), decoder_hidden_dim=16, hidden_dim=8
+    )
+    batch = dict(
+        patch_features=torch.zeros(2, 17),
+        decode_index=torch.arange(3),
+        decode_patch=torch.tensor([0, 1, 0]),
+        part_order=torch.tensor([0, 2, 1]),
+        part_reverse=torch.tensor([0, 2, 1]),
+        part_segments=[(0, 2), (1, 1)],
+    )
+    spatial = torch.randn(3, 16)
+    latent = torch.randn(2, model.latent_dim)
+    context = model.prepare_decoder_context(batch, spatial=spatial)
+    torch.testing.assert_close(
+        model.decode(batch, latent, context=context),
+        model.decode(batch, latent, spatial=spatial),
+    )
+    with pytest.raises(ValueError, match="patch_features"):
+        model.prepare_decoder_context(
+            {**batch, "patch_features": torch.zeros(2, 1)}, spatial=spatial
+        )
+    with pytest.raises(ValueError, match="part_segments"):
+        model.decode(batch, latent, context=context[:1])
+    with pytest.raises(ValueError, match="part_segments"):
+        model.decode(batch, latent, context=context[::-1])
+    group, sub, cache = context[0]
+    context[0] = (group, sub, cache._replace(query=cache.query[:1]))
+    with pytest.raises(ValueError, match="context.query"):
+        model.decode(batch, latent, context=context)
+
+
 def test_geometry_slots_and_routes_preserve_output_order():
     """Route repeated outputs and reindexed patches on a reference line."""
     mesh = dict(

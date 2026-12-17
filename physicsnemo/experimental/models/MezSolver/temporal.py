@@ -453,6 +453,7 @@ class TemporalPredictor(Module):
             region_edge_index,
             times,
             scale,
+            check_time_values=not torch.compiler.is_compiling(),
         )
 
     def forward_known(
@@ -524,6 +525,8 @@ class TemporalPredictor(Module):
         times: Float[Tensor, "time"],  # noqa: F821
         scale: float,
         region_in_degree: Float[Tensor, "patch"] | None = None,  # noqa: F821
+        *,
+        check_time_values: bool = False,
     ) -> Float[Tensor, "time patch latent"]:
         known = torch.cat(
             (initial_latent, patch_features, self.part_embedding(patch_part_index)),
@@ -547,9 +550,6 @@ class TemporalPredictor(Module):
         time_features = torch.cat(
             (tau[:, None], tau.square()[:, None], self._fourier(tau[:, None])), dim=-1
         )
-        # The hidden recurrence is independent for each patch. Physical time
-        # intervals scale the input-selective transition, including irregular grids.
-        sequence = spatial[:, None, :] + self.time_embedding(time_features)[None, :, :]
         # Difference physical timestamps before converting to a model/AMP dtype:
         # adjacent valid times can collapse to the same BF16 value otherwise.
         physical_times = times.to(torch.float64)
@@ -559,6 +559,20 @@ class TemporalPredictor(Module):
                 (physical_times[1:] - physical_times[:-1]) / scale,
             )
         ).float()
+        # Check the actual embedding and scan dtypes. A finite physical grid
+        # can overflow a half-precision square or lose a step in float32.
+        if check_time_values and not (
+            torch.isfinite(time_features).all()
+            & torch.isfinite(time_deltas).all()
+            & (time_deltas[1:] > 0).all()
+        ):
+            raise ValueError(
+                "Scaled time features or intervals exceed the predictor dtype range. "
+                "Check time_scale and the query times."
+            )
+        # The hidden recurrence is independent for each patch. Physical time
+        # intervals scale the input-selective transition, including irregular grids.
+        sequence = spatial[:, None, :] + self.time_embedding(time_features)[None, :, :]
         for index, block in enumerate(self.temporal_blocks):
             sequence = block(sequence, time_deltas)
             if self.dynamic_region_exchange and index == 0:

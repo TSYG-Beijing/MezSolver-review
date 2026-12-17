@@ -167,7 +167,29 @@ These validation results compare the same ensemble before and after correction. 
 
 The run passed 39 checks. A fresh process loaded the export and checked 390 validation metrics. When the validation split was scored again using the same procedure as the test split, its overall position RMSE differed from the post-training check by 0.0000016 mm.
 
-For the **46.7 km/h public validation sample**, CPU and CUDA returned finite displacements for 30 frames in the same node order. The RMS distance between their predictions was 0.002492 mm, with a maximum nodal distance of 0.2862 mm. The public CUDA prediction and the independent validation prediction differed by 0.000414 mm RMS. Each achieved 4.7116 mm position RMSE against the finite element response. A repeat with the same validation settings reproduced all 30 frame hashes.
+In the original release check on the **46.7 km/h public validation sample**, CPU and default CUDA inference returned finite displacements for 30 frames in the same node order. The RMS distance between their predictions was 0.002492 mm, with a maximum nodal distance of 0.2862 mm. The public CUDA prediction and the independent validation prediction differed by 0.000414 mm RMS. Each achieved 4.7116 mm position RMSE against the finite element response. A repeat with the same validation settings reproduced all 30 frame hashes.
+
+### Deterministic CUDA inference
+
+For [PhysicsNeMo fork revision `fd67d5b818e7`](https://github.com/TSYG-Beijing/physicsnemo/commit/fd67d5b818e70e10f8b7d730bacfdb6f9a0cdd41), we ran fresh forecasts of the 46.7 km/h sample and recomputed the seven metrics per split from **720 archived frame records**. An earlier revision had regenerated all 24 validation and test trajectories from frame zero and matched all 720 archived frame digests and scores.
+
+The [repository runner](../../../examples/vehicle_crash/inference/inference.py) loads the frozen model from the v4 archive. With `--deterministic`, two separate processes on one H100 produced byte-identical NPZ files. The four-thread CPU run matched the archived CPU file byte for byte. The H100 used Linux, PyTorch 2.13.0, CUDA 13.0 and Mamba 2.2.6.post3.
+
+Six of the 30 model source files in the fork differ from the frozen snapshot. They include changes to input validation, time scaling and mesh preprocessing. We separately loaded the same weights into the fork's model classes and traced 148 calls to the fused Mamba scan. All **133,988,130 displacement components** matched the deterministic output of the frozen model on that H100.
+
+| Prediction pair | Nodal RMSE (mm) | Maximum nodal distance (mm) | Pooled relative L2 (ratio) |
+| --- | ---: | ---: | ---: |
+| Two deterministic runs on the same H100 | 0 | 0 | 0 |
+| Fork and frozen model on the same H100 | 0 | 0 | 0 |
+| Deterministic H100 and four-thread CPU reference | 0.002477 | 0.286175 | 5.8713 × 10⁻⁶ |
+
+These distances compare forecasts across all 44,662,710 node–frame pairs, including fixed nodes. The largest CPU–GPU difference occurred at 80 ms. The finite element accuracy metrics above use the valid-node mask for each frame.
+
+Use the [CUDA instructions](../../../examples/vehicle_crash/README.md#forecast-on-a-cuda-gpu) to generate two forecasts. The [verifier](../../../examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction) accepts `--prediction-device cuda-deterministic` for the [pinned H100 hashes](../../../examples/vehicle_crash/reference/v4_parity.json). Bitwise agreement can depend on the hardware, libraries and kernels. For a numerical comparison, pass two separate files with `--comparison-mode numerical`. Both the RMSE and maximum distance must meet their limits. The defaults of 0.005 mm and 0.5 mm apply to this sample.
+
+The model and vehicle regression suite passed 582 tests on Windows CPU, with two CUDA tests skipped, and 584 tests on Linux H100, with no skips. Both runs passed 130 subtests each.
+
+### Release artifacts
 
 [Run the public sample](../../../examples/vehicle_crash/README.md) using the [v4 archive](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v4). Its five matching checkpoints comprise `backbone.pt`, `fullAqs3.pt`, `fullBqs3.pt`, `fullCqs3.pt` and `geometry.pt`.
 

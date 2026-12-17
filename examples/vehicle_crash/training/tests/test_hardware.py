@@ -193,6 +193,7 @@ class HardwareTest(unittest.TestCase):
             helpers = root / "mezsolver_training"
             helpers.mkdir()
             (helpers / "data.py").write_bytes(b"# original reader")
+            (base / "manifest.json").write_bytes(b"{}")
             train.snapshot(root, output, work, base, root, 2, settings)
             (helpers / "data.py").write_bytes(b"# changed reader")
             with (

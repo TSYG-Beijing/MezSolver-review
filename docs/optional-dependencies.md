@@ -45,9 +45,11 @@ Neither changes the core installation or the shared `model-extras` group.
 | `mezsolver-metis` | `pymetis>=2025.2.2` | Weighted mesh cuts |
 | `mezsolver-mamba` | `mamba-ssm>=2.2.6.post3,<3` on Linux | Fused CUDA scan |
 
-Run the following in the PhysicsNeMo checkout, setting `review` to the local
-review repository. Include the resulting metadata and lockfile changes in the
-upstream contribution.
+The [complete PhysicsNeMo fork at `fd67d5b818e7`](https://github.com/TSYG-Beijing/physicsnemo/tree/fd67d5b818e70e10f8b7d730bacfdb6f9a0cdd41)
+already contains the extras and the matching `uv.lock`. Skip the patch for
+that checkout. To reproduce the metadata changes on a clean upstream
+`f894513` checkout, run the following from its root and set `review` to
+the local review repository.
 
 ```bash
 review=/absolute/path/to/MezSolver-review

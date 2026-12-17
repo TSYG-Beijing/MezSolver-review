@@ -22,9 +22,19 @@ import numpy as np
 def csr_positions(ptr, rows):
     """Find packed positions once for all arrays sharing these CSR offsets."""
     rows = np.asarray(rows, np.int64)
-    sizes = ptr[rows + 1] - ptr[rows]
-    out_ptr = np.r_[0, np.cumsum(sizes)].astype(np.int64)
-    positions = np.repeat(ptr[rows] - out_ptr[:-1], sizes) + np.arange(out_ptr[-1])
+    if ptr.dtype.kind not in "iu":
+        raise ValueError("CSR offsets must be integers")
+    # Cast only the selected offsets. Mixing uint64 pointers and signed
+    # output offsets would otherwise promote index arithmetic to float64.
+    start = ptr[rows].astype(np.int64, copy=False)
+    end = ptr[rows + 1].astype(np.int64, copy=False)
+    if np.any((start < 0) | (end < start)):
+        raise ValueError("CSR offsets must be nondecreasing and fit in signed int64")
+    sizes = end - start
+    out_ptr = np.r_[0, np.cumsum(sizes)]
+    if np.any(out_ptr < 0):
+        raise ValueError("Packed CSR offsets exceed the signed int64 range")
+    positions = np.repeat(start - out_ptr[:-1], sizes) + np.arange(out_ptr[-1])
     return out_ptr, positions
 
 

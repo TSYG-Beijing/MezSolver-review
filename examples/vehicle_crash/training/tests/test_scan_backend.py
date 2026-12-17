@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Exercise scan selection without requiring a CUDA driver in the CPU suite."""
+"""Exercise scan selection and compare CPU, CUDA and fused implementations."""
 
 from unittest.mock import Mock
 
@@ -84,37 +84,41 @@ def test_scan_preflight_checks_arguments_before_cuda(monkeypatch):
         check_mamba_cuda(8, 4, 3)
 
 
-@pytest.mark.skipif(
-    not torch.cuda.is_available(), reason="The fused scan requires CUDA"
-)
-def test_cuda_selective_scan_matches_outputs_and_gradients():
-    """Compare the optional installed CUDA kernel with the reference recurrence."""
-    pytest.importorskip("mamba_ssm.ops.selective_scan_interface")
-    from physicsnemo.experimental.models.MezSolver.model import (
-        SelectiveStateSpaceBlock,
-    )
-    from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
-        configure_scan_backend,
-    )
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is unavailable")
+@pytest.mark.parametrize("backend", ["parallel", "mamba"])
+def test_cuda_selective_scan_matches_outputs_and_gradients(backend):
+    """Check portable CUDA against CPU and the fused kernel against portable CUDA."""
+    reference_device = "cpu" if backend == "parallel" else "cuda"
+    if backend == "mamba":
+        pytest.importorskip("mamba_ssm.ops.selective_scan_interface")
 
     with torch.random.fork_rng(devices=[torch.cuda.current_device()]):
-        check_mamba_cuda(8, 4, 9, bf16=False)
+        if backend == "mamba":
+            check_mamba_cuda(8, 4, 9, bf16=False)
         torch.manual_seed(491)
-        portable = SelectiveStateSpaceBlock(8, state_dim=4).cuda()
-        fused = SelectiveStateSpaceBlock(8, state_dim=4, scan_backend="mamba").cuda()
-        configure_scan_backend(fused)
-        fused.load_state_dict(portable.state_dict())
-        sequence = torch.randn(3, 9, 8, device="cuda", requires_grad=True)
+        reference = scan_backend.SelectiveStateSpaceBlock(8, state_dim=4).to(
+            reference_device
+        )
+        candidate = scan_backend.SelectiveStateSpaceBlock(
+            8, state_dim=4, scan_backend=backend
+        ).cuda()
+        scan_backend.configure_scan_backend(candidate)
+        candidate.load_state_dict(reference.state_dict())
+        sequence = torch.randn(3, 9, 8, device=reference_device, requires_grad=True)
         deltas = torch.tensor(
-            [0, 0.01, 0.03, 0.02, 0.04, 0.07, 0.015, 0.01, 0.05], device="cuda"
+            [0, 0.01, 0.03, 0.02, 0.04, 0.07, 0.015, 0.01, 0.05],
+            device=reference_device,
         )
-        expected = portable(sequence, deltas)
-        actual = fused(sequence, deltas)
-        torch.testing.assert_close(actual, expected, rtol=2e-5, atol=2e-6)
-        weights = torch.randn_like(actual)
-        left = torch.autograd.grad(actual, (sequence, *fused.parameters()), weights)
+        inputs = sequence.detach().cuda().requires_grad_()
+        expected = reference(sequence, deltas)
+        actual = candidate(inputs, deltas.cuda())
+        torch.testing.assert_close(actual, expected.cuda(), rtol=2e-5, atol=2e-6)
+        weights = torch.randn_like(expected)
+        left = torch.autograd.grad(
+            actual, (inputs, *candidate.parameters()), weights.cuda()
+        )
         right = torch.autograd.grad(
-            expected, (sequence, *portable.parameters()), weights
+            expected, (sequence, *reference.parameters()), weights
         )
-        for observed, reference in zip(left, right, strict=True):
-            torch.testing.assert_close(observed, reference, rtol=5e-4, atol=1e-5)
+        for observed, target in zip(left, right, strict=True):
+            torch.testing.assert_close(observed, target.cuda(), rtol=5e-4, atol=1e-5)

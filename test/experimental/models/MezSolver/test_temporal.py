@@ -46,7 +46,7 @@ def test_parallel_affine_scan_matches_recurrence(steps):
         torch.testing.assert_close(actual, target)
 
 
-def test_kinematic_residual_pins_a_single_zero_time_after_training():
+def test_kinematic_residual_pins_a_single_zero_time_after_training(tmp_path):
     """A learned residual cannot change the initial state, even on a one-point grid."""
     model = TemporalPredictor(
         latent_dim=4, part_count=1, hidden_dim=8, state_dim=2, kinematic_residual=True
@@ -67,6 +67,38 @@ def test_kinematic_residual_pins_a_single_zero_time_after_training():
     torch.testing.assert_close(single[0], z0, rtol=0, atol=0)
     torch.testing.assert_close(predicted[0], z0, rtol=0, atol=0)
     torch.testing.assert_close(predicted[1:], baseline[1:] + 0.25)
+
+    path = tmp_path / "kinematic.mdlus"
+    model.save(path)
+    restored = Module.from_checkpoint(path).eval()
+    assert restored.kinematic_residual is True
+    assert restored.model_kwargs == model.model_kwargs
+    torch.testing.assert_close(restored(*graph, times, 0.05), predicted)
+
+
+@pytest.mark.parametrize(
+    "dtype,scale",
+    [
+        (torch.float16, 1e-4),  # finite tau with an overflowing square
+        (torch.float32, 1e-24),
+        (torch.float64, 1e-42),  # finite features, overflowing float32 scan step
+        (torch.float64, 1e50),  # positive step rounded to zero by the scan
+    ],
+)
+def test_scaled_time_range(dtype, scale):
+    """Reject finite grids whose scaled features or scan steps cannot be represented."""
+    model = TemporalPredictor(
+        latent_dim=4, part_count=1, hidden_dim=8, state_dim=2, spatial_layers=0
+    ).to(dtype)
+    with pytest.raises(ValueError, match="time_scale"):
+        model(
+            torch.zeros(1, 4, dtype=dtype),
+            torch.zeros(1, 17, dtype=dtype),
+            torch.zeros(1, dtype=torch.long),
+            torch.empty(2, 0, dtype=torch.long),
+            torch.tensor([0.0, 0.15], dtype=torch.float64),
+            scale,
+        )
 
 
 def test_forward_known_checks_metadata_without_graph_layers():
@@ -183,8 +215,24 @@ def test_nonuniform_trajectory_prefix_halo_and_checkpoint(exchange, tmp_path):
     model.save(path)
     restored = Module.from_checkpoint(path).eval()
     assert isinstance(restored, TemporalPredictor)
+    assert restored.model_kwargs == model.model_kwargs
+    assert restored.latent_dim == 6
+    assert restored.part_count == 3
+    assert restored.patch_feature_dim == 5
+    assert restored.kinematic_residual is False
+    assert restored.dynamic_region_exchange is exchange
+    assert restored.exchange_frame_chunk == 2
+    assert restored.initial_spatial_layers == 2
+    assert restored.spatial_layers == radius
+    torch.testing.assert_close(restored.time_bands, model.time_bands, rtol=0, atol=0)
+    if exchange:
+        torch.testing.assert_close(restored.dynamic_exchange_gate, torch.tensor(0.3))
     torch.testing.assert_close(
         restored(latent, features, part, edges, times, 0.05), expected
+    )
+    torch.testing.assert_close(
+        restored.forward_known(latent, features, part, edges, times, 0.05, degree),
+        expected,
     )
     expected.square().mean().backward()
     if exchange:

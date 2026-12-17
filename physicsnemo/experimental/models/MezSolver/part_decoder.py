@@ -26,7 +26,7 @@ import torch
 from jaxtyping import Float
 from torch import Tensor, nn
 
-from .spatial import DecoderContext, PartitionAutoencoder
+from .spatial import DecoderContext, PartitionAutoencoder, _graph_field
 from .spatial_detail import SLOTS, WIDTH, SpatialDetail, _route_length
 
 _PartContext = list[tuple[int, dict[str, Tensor], DecoderContext]]
@@ -331,6 +331,7 @@ class PartAutoencoder(PartitionAutoencoder):
                 raise ValueError("Call specialize before decoding detail latents")
             return super().prepare_decoder_context(batch, spatial=spatial)
         if not torch.compiler.is_compiling():
+            _graph_field(batch, "patch_features", (None, self.patch_feature_dim))
             if spatial is not None:
                 self._validate_routes(batch)
                 expected = (
@@ -374,6 +375,30 @@ class PartAutoencoder(PartitionAutoencoder):
             contexts.append((group, sub, context))
             start += size
         return contexts
+
+    def _validate_context(
+        self,
+        batch: Mapping[str, Any],
+        context: DecoderContext | _PartContext,
+    ) -> None:
+        """Check that each cached projection matches the active group and its rows."""
+        if not hasattr(self, "specialists"):
+            return super()._validate_context(batch, context)
+        self._validate_routes(batch)
+        segments = batch["part_segments"]
+        if not isinstance(context, list) or len(context) != len(segments):
+            raise ValueError("Expected one decoder context per entry in part_segments")
+        patches = (
+            _route_length(batch, "detail_ids")
+            if hasattr(self, "detail")
+            else len(batch["patch_features"])
+        )
+        for (group, sub, cache), (expected, size) in zip(context, segments):
+            if group != expected:
+                raise ValueError("Expected decoder groups in part_segments order")
+            _route_length(sub, "decode_patch", size)
+            _graph_field(sub, "patch_features", (patches, self.patch_feature_dim))
+            super()._validate_context(sub, cache)
 
     def _decode_frame_chunk(
         self,

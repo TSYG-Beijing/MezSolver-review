@@ -120,11 +120,23 @@ def test_masked_values_do_not_leak_and_both_modules_roundtrip(tmp_path):
         module.save(tmp_path / filename)
         loaded = Module.from_checkpoint(tmp_path / filename)
         assert type(loaded) is type(module)
+        assert loaded.config_version == module.config_version
+        assert loaded.model_kwargs == module.model_kwargs
+        assert loaded.patch_feature_dim == 17
+        assert loaded.latent_dim == 8
         if isinstance(loaded, PartitionAutoencoder):
-            torch.testing.assert_close(
-                loaded(batch)["prediction"], output["prediction"]
-            )
+            assert loaded.node_static_dim == 12
+            assert loaded.latent_dims == (4, 2, 2)
+            assert loaded.response_dim == 3
+            assert loaded.message_layers == loaded.region_layers == 1
+            assert loaded.observed_mask is True
+            assert loaded.checkpoint_encoder is False
+            assert loaded.attention_heads == model.attention_heads
+            assert loaded.decode_chunk_size == model.decode_chunk_size
+            torch.testing.assert_close(loaded.fourier_bands, model.fourier_bands)
+            torch.testing.assert_close(loaded(batch), output)
         else:
+            assert loaded.part_count == 2
             torch.testing.assert_close(
                 loaded(*temporal_inputs, current_time=0.1), next_latent
             )
@@ -250,6 +262,117 @@ def test_public_graph_validates_shapes_and_tensor_roles():
         model({k: v for k, v in batch.items() if k != "q"})
 
 
+def test_standalone_node_inputs_validate_static_data_memberships_and_edges():
+    """Local encoding needs neither pooling fields nor decoder inputs."""
+    model = PartitionAutoencoder(
+        hidden_dim=8, property_region_count=2, message_layers=1, observed_mask=True
+    )
+    batch = mesh_batch()
+    static = dict(
+        node_static=batch["node_static"],
+        property_indices=torch.zeros(6, dtype=torch.long),
+        property_ptr=torch.arange(7),
+    )
+    assert model.known_features(static).shape == (6, 20)
+    for key, value in (
+        ("node_static", torch.zeros(6, 11)),
+        ("property_indices", torch.zeros(6, 1, dtype=torch.long)),
+        ("property_ptr", torch.arange(6)),
+        ("property_ptr", torch.arange(7).float()),
+    ):
+        with pytest.raises(ValueError, match=key):
+            model.known_features(dict(static, **{key: value}))
+    with pytest.raises(ValueError, match="property_indices"):
+        model.known_features(batch)
+    local = {key: batch[key] for key in ("q", "observed", "edge_index", "edge_attr")}
+    local.update(static)
+    assert model.encode_nodes(local).shape == (6, 8)
+    for key, value in (
+        ("q", None),
+        ("q", batch["q"][:1]),
+        ("observed", batch["observed"][:, :1]),
+        ("edge_index", batch["edge_index"].T),
+        ("edge_attr", batch["edge_attr"][:1]),
+        ("node_in_degree", torch.ones(1)),
+    ):
+        with pytest.raises(ValueError, match=key):
+            model.encode_nodes(dict(local, **{key: value}))
+
+
+def test_decoder_validates_fresh_and_cached_geometry():
+    """Check sparse decoder batches and reject accidental broadcasting of cached rows."""
+    model = PartitionAutoencoder(
+        part_count=2, hidden_dim=8, latent_dims=(4, 2, 2), decoder_hidden_dim=16
+    )
+    batch = mesh_batch()
+    latent = torch.zeros(2, 8)
+    geometry = {
+        key: batch[key]
+        for key in ("node_static", "patch_part_index", "decode_index", "decode_patch")
+    }
+    spatial = model.prepare_decoder(geometry)
+    context = model.prepare_decoder_context(batch, spatial=spatial)
+    cached = {key: batch[key] for key in ("patch_features", "decode_patch")}
+    torch.testing.assert_close(
+        model.decode(cached, latent, context=context), model.decode(batch, latent)
+    )
+    for key in geometry:
+        with pytest.raises(ValueError, match=key):
+            model.prepare_decoder({k: v for k, v in geometry.items() if k != key})
+    with pytest.raises(ValueError, match="decode_patch"):
+        model.prepare_decoder(dict(batch, decode_patch=batch["decode_patch"][:1]))
+    with pytest.raises(ValueError, match="patch_part_index"):
+        model.prepare_decoder(dict(batch, patch_part_index=torch.arange(1)))
+    with pytest.raises(ValueError, match="pool_coordinate"):
+        model.prepare_decoder_context(
+            dict(batch, pool_coordinate=torch.ones(1)), spatial=spatial
+        )
+    with pytest.raises(ValueError, match="decode_index"):
+        model.prepare_decoder_context(
+            dict(cached, pool_coordinate=batch["pool_coordinate"]), spatial=spatial
+        )
+    with pytest.raises(ValueError, match="spatial"):
+        model(batch, decoder_spatial=spatial[:1])
+    with pytest.raises(ValueError, match="patch_features"):
+        model.decode(geometry, latent)
+    with pytest.raises(ValueError, match="latent"):
+        model.decode(batch, latent[:1])
+    with pytest.raises(ValueError, match="latents"):
+        model.decode_frames(batch, latent)
+    with pytest.raises(ValueError, match="decode_patch"):
+        model.decode_frames(
+            {"patch_features": batch["patch_features"]}, latent[None], context=context
+        )
+    for key, value in (
+        ("spatial", context.spatial[:1]),
+        ("query", context.query[:, :1]),
+        ("coordinate_bias", context.coordinate_bias[:, :1]),
+    ):
+        bad = context._replace(**{key: value})
+        with pytest.raises(ValueError, match=key):
+            model.decode_frames(batch, latent[None], context=bad)
+        with pytest.raises(ValueError, match=key):
+            model(batch, decoder_context=bad)
+
+
+def test_spatial_compile_matches_eager():
+    """Trace a complete forward pass without graph breaks from eager input checks."""
+    model = PartitionAutoencoder(
+        part_count=2,
+        hidden_dim=8,
+        latent_dims=(4, 2, 2),
+        message_layers=1,
+        decoder_hidden_dim=16,
+        decoder_residual_layers=1,
+        observed_mask=True,
+    )
+    batch = mesh_batch()
+    with torch.no_grad():
+        reference = model(batch)
+        compiled = torch.compile(model, backend="eager", fullgraph=True)
+        torch.testing.assert_close(compiled(batch), reference)
+
+
 def test_routed_decoder_order_masking_and_checkpoint(tmp_path):
     """Check routing, detail masking, cached decoding and native restoration."""
     batch = mesh_batch()
@@ -308,6 +431,7 @@ def test_routed_decoder_order_masking_and_checkpoint(tmp_path):
     model.save(path)
     restored = Module.from_checkpoint(path)
     assert isinstance(restored, PartAutoencoder)
+    assert restored.model_kwargs == model.model_kwargs
     assert restored.group_names == ("left", "right")
     assert restored.latent_dim == 256
     torch.testing.assert_close(restored(batch)["prediction"], expected)

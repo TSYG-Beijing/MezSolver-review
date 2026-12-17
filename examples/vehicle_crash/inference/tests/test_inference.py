@@ -18,6 +18,7 @@
 
 import hashlib
 import json
+import os
 import sys
 
 import pytest
@@ -26,11 +27,17 @@ from examples.vehicle_crash.inference import inference, verify_release
 
 
 def _sample(
-    tmp_path, monkeypatch, *, edition=None, omit_validation=False, snapshot=False
+    tmp_path,
+    monkeypatch,
+    *,
+    edition=None,
+    omit_validation=False,
+    snapshot=False,
+    script=b"pass\n",
 ):
     """Build a tiny inventory with the same format as the packaged one."""
     file = tmp_path / "predict.py"
-    file.write_bytes(b"pass\n")
+    file.write_bytes(script)
     pin = "LEGACY_BUNDLE_SHA256"
     if edition:
         pin = f"{edition}_BUNDLE_SHA256"
@@ -130,9 +137,52 @@ def test_launch_modes(tmp_path, monkeypatch, check):
                 "2",
             ]
             + (["--check"] if check else ["--out", str(out)]),
-            {"cwd": tmp_path.resolve(), "check": True},
+            {"cwd": tmp_path.resolve(), "check": True, "env": None},
         )
     ]
+
+
+def test_deterministic_check_is_isolated(tmp_path, monkeypatch):
+    """Apply strict settings before the verified script, including auto selection."""
+    import torch
+
+    parent_state = torch.are_deterministic_algorithms_enabled()
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":16:8")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    script = b"""
+import os
+import sys
+import torch
+
+assert sys.flags.ignore_environment and sys.dont_write_bytecode and sys.flags.utf8_mode
+assert sys.argv[1:] == ["--device", "cpu", "--threads", "4", "--check"]
+assert os.environ["CUBLAS_WORKSPACE_CONFIG"] == ":4096:8"
+assert torch.initial_seed() == 20261214
+assert not torch.backends.cudnn.benchmark
+assert torch.are_deterministic_algorithms_enabled()
+assert not torch.is_deterministic_algorithms_warn_only_enabled()
+"""
+    entry = _sample(tmp_path, monkeypatch, script=script)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "inference.py",
+            "--bundle",
+            str(tmp_path),
+            "--device",
+            "auto",
+            "--deterministic",
+            "--check",
+        ],
+    )
+    inference.main()
+    assert os.environ["CUBLAS_WORKSPACE_CONFIG"] == ":16:8"
+    assert torch.are_deterministic_algorithms_enabled() == parent_state
+    assert entry.read_bytes() == script
+    entry.write_bytes(b"pass\n")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        inference.main()
 
 
 @pytest.mark.parametrize("edition", ["PACKAGED", "CORE", "V2", "V3"])
@@ -176,14 +226,22 @@ def test_reject_changed_inputs(tmp_path, monkeypatch, kind):
         verify_release.verify_bundle(tmp_path)
 
 
-def test_snapshot_resolution_is_local_to_forecast(tmp_path, monkeypatch):
+@pytest.mark.parametrize("deterministic", [False, True])
+def test_snapshot_resolution_is_local_to_forecast(tmp_path, monkeypatch, deterministic):
     """The pinned model takes precedence in the selected process only."""
     bundle = tmp_path / "verified package"
     bundle.mkdir()
     _sample(bundle, monkeypatch, edition="V3", snapshot=True)
     for use_snapshot, expected in ((True, "snapshot"), (False, "installed")):
         path = tmp_path / f"{expected}.npz"
-        inference.run(bundle, "cpu", 1, path, bundled_model=use_snapshot)
+        inference.run(
+            bundle,
+            "cpu",
+            1,
+            path,
+            bundled_model=use_snapshot,
+            deterministic=deterministic,
+        )
         assert path.read_text(encoding="utf-8") == expected
 
 
@@ -223,6 +281,21 @@ def test_core_inventory_cannot_use_another_model_pin(tmp_path, monkeypatch, edit
     monkeypatch.setattr(verify_release, f"{edition}_MANIFEST_SHA256", "0" * 64)
     with pytest.raises(ValueError, match="Wrong model inventory"):
         verify_release.verify_bundle(tmp_path)
+
+
+def test_explicit_v3_rejects_earlier_release(tmp_path, monkeypatch):
+    """An accepted historical runtime cannot be relabelled as v3."""
+    _sample(tmp_path, monkeypatch, edition="V2")
+    with pytest.raises(ValueError, match="Bundle does not match v3"):
+        verify_release.verify_bundle(tmp_path, release="v3")
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["verify_release.py", "--release", "v3", "--model", str(tmp_path / "model")],
+    )
+    with pytest.raises(ValueError, match="Model does not match v3"):
+        verify_release.main()
 
 
 def test_v3_requires_validation_entry(tmp_path, monkeypatch):
@@ -271,7 +344,14 @@ def test_v4_snapshot_without_legacy_runtime(tmp_path, monkeypatch):
         verify_release.verify_bundle(tmp_path, release="v3")
     for device in ("cpu", "auto", "cuda"):
         out = tmp_path / f"{device}.npz"
-        inference.run(tmp_path, device, 4, out, bundled_model=device == "cpu")
+        inference.run(
+            tmp_path,
+            device,
+            4,
+            out,
+            bundled_model=device == "cpu",
+            deterministic=device == "cuda",
+        )
         expected = {"cpu", "cuda"} if device == "auto" else {device}
         assert out.read_text(encoding="utf-8") in expected
     metadata["sample_sha256"] = "0" * 64

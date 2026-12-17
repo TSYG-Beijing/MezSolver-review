@@ -38,6 +38,23 @@ python examples/vehicle_crash/inference/inference.py --bundle MezSolver-v4 --dev
 
 [推理指南与 CUDA 使用方法](examples/vehicle_crash/README.md#run-the-released-model) · [ZIP 校验值](examples/vehicle_crash/reference/MezSolver_carcrash.zip.sha256) · [无需下载权重即可复算指标](#运行检查)
 
+## 验证 CUDA 推理的可重复性
+
+使用 **46.7 km/h** 样例，在同一张 H100 上独立运行两次确定性推理，输出的 NPZ 文件逐字节一致。仓库推理入口默认使用 v4 发布包中的冻结模型。另行用 [PhysicsNeMo Fork 版本 `fd67d5b818e7`](https://github.com/TSYG-Beijing/physicsnemo/commit/fd67d5b818e70e10f8b7d730bacfdb6f9a0cdd41) 加载相同权重，全部 133,988,130 个位移分量与冻结模型一致。
+
+按[指南安装 CUDA 和 Mamba](examples/vehicle_crash/README.md#forecast-on-a-cuda-gpu) 后，沿用上方已解压的推理包，选择两个新的输出文件名。
+
+```bash
+I=examples/vehicle_crash/inference
+python "$I/inference.py" --bundle MezSolver-v4 --device cuda --deterministic --out first.npz
+python "$I/inference.py" --bundle MezSolver-v4 --device cuda --deterministic --out second.npz
+python "$I/verify_release.py" --comparison-mode numerical \
+    --reference-prediction first.npz --prediction second.npz \
+    --max-rmse-mm 0 --max-node-error-mm 0
+```
+
+H100 确定性预测与四线程 CPU 预测之间的节点 RMSE 为 **0.002477 mm**，最大节点偏差为 **0.286175 mm**。验证范围见[复现报告](docs/benchmarks/yaris-1214/reproduction-v4.zh-CN.md#cuda-确定性推理)，固定摘要校验与跨设备对比方法见[校验指南](examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction)。
+
 ## 模型与训练资料
 
 | 入口 | 用途 |

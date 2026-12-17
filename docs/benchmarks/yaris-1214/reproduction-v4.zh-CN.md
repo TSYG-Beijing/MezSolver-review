@@ -167,7 +167,29 @@ v3 和 v4 是同一模型架构的两个推理包版本。第三阶段内部，�
 
 训练完成后，39 项检查全部通过。独立进程重新加载导出模型，核对了 390 项验证指标。采用测试集的评分流程重算验证集，其总体位置 RMSE 与训练完成后的独立核验记录相差 0.0000016 mm。
 
-**46.7 km/h 公开样例来自验证集。** CPU 和 CUDA 均输出 30 帧有限值，节点顺序相同。两端预测的节点差异 RMSE 为 0.002492 mm，最大单节点差异为 0.2862 mm。公开 CUDA 样例与独立验证流程的预测差异 RMSE 为 0.000414 mm，两者对照有限元的位置 RMSE 均为 4.7116 mm。使用相同的验证设置再次推理，30 帧的哈希值均与首次重算一致。
+**46.7 km/h 公开样例来自验证集。** 最初校验发布包时，CPU 和默认 CUDA 推理均输出 30 帧有限值，节点顺序相同。两端预测的节点差异 RMSE 为 0.002492 mm，最大单节点差异为 0.2862 mm。公开 CUDA 样例与独立验证流程的预测差异 RMSE 为 0.000414 mm，两者对照有限元的位置 RMSE 均为 4.7116 mm。使用相同的验证设置再次推理，30 帧的哈希值均与首次重算一致。
+
+### CUDA 确定性推理
+
+针对 [PhysicsNeMo Fork 版本 `fd67d5b818e7`](https://github.com/TSYG-Beijing/physicsnemo/commit/fd67d5b818e70e10f8b7d730bacfdb6f9a0cdd41)，本轮重新推理了 46.7 km/h 样例，并从 **720 条归档帧级记录**中复算验证集与测试集各七项指标。此前的版本已从第 0 帧重新预测验证集与测试集的全部 24 条轨迹，720 帧的位移摘要及评分均与归档一致。
+
+[仓库推理入口](../../../examples/vehicle_crash/inference/inference.py)加载 v4 发布包中的冻结模型。启用 `--deterministic` 后，两个独立进程在同一张 H100 上输出的 NPZ 文件逐字节一致。四线程 CPU 推理也逐字节复现了归档 CPU 文件。H100 运行环境为 Linux、PyTorch 2.13.0、CUDA 13.0 和 Mamba 2.2.6.post3。
+
+Fork 中的 30 个模型源文件有 6 个与冻结快照不同，涉及输入校验、时间缩放和网格预处理。另行用 Fork 中的模型类加载相同权重，实测调用 Mamba 融合扫描算子 148 次。**全部 133,988,130 个位移分量**与同一张 H100 上冻结模型的确定性预测一致。
+
+| 预测对比 | 三维节点 RMSE（mm） | 最大节点偏差（mm） | 合并相对 L2（比值） |
+| --- | ---: | ---: | ---: |
+| 同一张 H100 的两次确定性推理 | 0 | 0 | 0 |
+| 同一张 H100 上的 Fork 模型与冻结模型 | 0 | 0 | 0 |
+| H100 确定性推理与四线程 CPU 参考预测 | 0.002477 | 0.286175 | 5.8713 × 10⁻⁶ |
+
+表中比较两份预测之间的差异，覆盖全部 44,662,710 个节点与时间帧组合，包含固定节点。CPU 与 GPU 的最大偏差出现在 80 ms。上文对照有限元真值的精度指标按每帧有效节点掩码计算。
+
+按 [CUDA 使用说明](../../../examples/vehicle_crash/README.md#forecast-on-a-cuda-gpu)生成两份预测。使用[校验脚本](../../../examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction)时，指定 `--prediction-device cuda-deterministic` 可核对 [H100 固定参考摘要](../../../examples/vehicle_crash/reference/v4_parity.json)。硬件、软件库及算子差异可能影响逐位复现。指定 `--comparison-mode numerical` 可对两份独立文件进行数值比较，节点 RMSE 和最大节点偏差都必须满足限值。该样例的默认限值分别为 0.005 mm 和 0.5 mm。
+
+模型与整车案例回归测试在 Windows CPU 上通过 582 项，跳过 2 项 CUDA 测试。在 Linux H100 上通过 584 项，无跳过。两个环境均另通过 130 项子测试。
+
+### 发布包与数据
 
 请按[推理指南](../../../examples/vehicle_crash/README.md)使用 [v4 推理包](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v4)运行样例。配套的五个权重文件为 `backbone.pt`、`fullAqs3.pt`、`fullBqs3.pt`、`fullCqs3.pt` 和 `geometry.pt`。
 

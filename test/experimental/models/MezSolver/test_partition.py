@@ -19,10 +19,36 @@
 import numpy as np
 import pytest
 
+from physicsnemo.experimental.models.MezSolver.preprocessing.graph import (
+    csr_positions,
+    csr_take,
+)
 from physicsnemo.experimental.models.MezSolver.preprocessing.partition import (
     MeshPartition,
     partition_mesh,
 )
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.int64, np.uint32, np.uint64])
+def test_csr_gather_integer_offsets(dtype):
+    """Gather repeated, shuffled and empty rows with signed or unsigned offsets."""
+    ptr = np.array([0, 2, 2, 3], dtype=dtype)
+    out, values = csr_take(ptr, np.array([7, 8, 9]), [2, 1, 0, 2])
+    np.testing.assert_array_equal(out, np.array([0, 1, 1, 3, 4], np.int64), strict=True)
+    np.testing.assert_array_equal(values, [9, 7, 8, 9])
+
+
+def test_csr_large_offsets():
+    """Keep exact uint64 positions above 2**53 and reject int64 overflow."""
+    base = 2**53 + 1
+    _, positions = csr_positions(np.array([0, base, base + 2], np.uint64), [1])
+    np.testing.assert_array_equal(positions, [base, base + 1])
+    with pytest.raises(ValueError, match="int64"):
+        csr_positions(np.array([0, 2**63], np.uint64), [0])
+    with pytest.raises(ValueError, match="Packed CSR"):
+        csr_positions(np.array([0, 2**62], np.uint64), [0, 0])
+    with pytest.raises(ValueError, match="integers"):
+        csr_positions(np.array([0.0, 1.5]), [0])
 
 
 def test_mixed_region_namespaces():

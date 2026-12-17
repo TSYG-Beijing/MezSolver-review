@@ -17,7 +17,7 @@
 """Run a verified vehicle forecast in a fresh Python process."""
 
 import argparse
-import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -28,19 +28,35 @@ else:
     from verify_release import verify_bundle
 
 
-# The release checks the source of the imported network byte for byte.
-# Change only the child process's model search path. The checkout, installed
-# PhysicsNeMo package and verified bundle remain untouched.
-_RUN_SNAPSHOT = """
+# Frozen scripts have their own argument parsers. Apply runner options in
+# the child and pass only the original arguments on to the verified script.
+_RUN_BUNDLE = """
+import importlib.util
 import runpy
 import sys
 from pathlib import Path
-from physicsnemo.experimental import models
 
-entry = Path(sys.argv[1])
-runtime = entry.parent / "model/source/runtime"
-models.__path__ = [str(runtime), *models.__path__]
-sys.argv = sys.argv[1:]
+sys.argv.pop(0)
+if "--deterministic" in sys.argv:
+    sys.argv.remove("--deterministic")
+    import torch
+    torch.manual_seed(20261214)
+    torch.backends.cudnn.benchmark = False
+    torch.use_deterministic_algorithms(True)
+
+device = sys.argv.index("--device") + 1
+if sys.argv[device] == "auto":
+    import torch
+    fused = torch.cuda.is_available() and importlib.util.find_spec("mamba_ssm") is not None
+    sys.argv[device] = "cuda" if fused else "cpu"
+
+entry = Path(sys.argv[0])
+if "--bundled-model" in sys.argv:
+    sys.argv.remove("--bundled-model")
+    from physicsnemo.experimental import models
+    runtime = entry.parent / "model/source/runtime"
+    models.__path__ = [str(runtime), *models.__path__]
+
 runpy.run_path(str(entry), run_name="__main__")
 """
 
@@ -52,6 +68,7 @@ def run(
     output: Path | None,
     *,
     bundled_model: bool = False,
+    deterministic: bool = False,
 ) -> None:
     """Use the checkpoint's matching model classes and the packaged initial state."""
     root = bundle.resolve(strict=True)
@@ -61,15 +78,6 @@ def run(
         raise ValueError("Choose an unused .npz output file")
     count = verify_bundle(root)
     print(f"Verified {count} files in the English inference package", flush=True)
-    if device == "auto":
-        import torch
-
-        device = (
-            "cuda"
-            if torch.cuda.is_available()
-            and importlib.util.find_spec("mamba_ssm") is not None
-            else "cpu"
-        )
     # The v4 entry point always installs its own validated snapshot.
     # Only the previous release needs an explicit import-path override.
     use_override = bundled_model and (root / "model/runtime.json").is_file()
@@ -87,8 +95,14 @@ def run(
         "-B",
         "-X",
         "utf8",
-        *(["-c", _RUN_SNAPSHOT] if use_override else []),
+        *(
+            ["-c", _RUN_BUNDLE]
+            if use_override or deterministic or device == "auto"
+            else []
+        ),
         str(root / "predict.py"),
+        *(["--bundled-model"] if use_override else []),
+        *(["--deterministic"] if deterministic else []),
         "--device",
         device,
         "--threads",
@@ -98,7 +112,11 @@ def run(
         command.append("--check")
     else:
         command.extend(["--out", str(output.absolute())])
-    subprocess.run(command, cwd=root, check=True)  # noqa: S603 - verified script, no shell
+    # cuBLAS reads this during CUDA initialization. Leave the parent untouched.
+    env = (
+        {**os.environ, "CUBLAS_WORKSPACE_CONFIG": ":4096:8"} if deterministic else None
+    )
+    subprocess.run(command, cwd=root, check=True, env=env)  # noqa: S603 - verified script, no shell
 
 
 def main() -> None:
@@ -109,6 +127,11 @@ def main() -> None:
     )
     parser.add_argument("--device", choices=["cpu", "cuda", "auto"], default="cpu")
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument(
+        "--deterministic",
+        action="store_true",
+        help="Use a fixed seed and require deterministic PyTorch operations for repeat runs on the same setup.",
+    )
     parser.add_argument(
         "--bundled-model",
         action="store_true",
@@ -126,6 +149,7 @@ def main() -> None:
         args.threads,
         args.out,
         bundled_model=args.bundled_model,
+        deterministic=args.deterministic,
     )
 
 

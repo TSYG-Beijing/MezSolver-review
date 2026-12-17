@@ -306,6 +306,8 @@ class TrainEntryTest(unittest.TestCase):
             helpers = src / "mezsolver_training"
             helpers.mkdir()
             (helpers / "data.py").write_bytes(b"# local dataset reader")
+            manifest = base / "manifest.json"
+            manifest.write_bytes(b'{"dataset_dir": "original"}')
             train.snapshot(src, run, work, base, src, 3)
             self.assertEqual(
                 (run / "mezsolver_training/data.py").read_bytes(),
@@ -316,9 +318,22 @@ class TrainEntryTest(unittest.TestCase):
             )
             record = json.loads((run / "logs/launcher.json").read_bytes())
             self.assertEqual(record["num_gpus"], 3)
+            self.assertEqual(
+                record["partition_manifest_sha256"], pipeline.sha256(manifest)
+            )
             self.assertIn("run_all.py", record["files"])
             with self.assertRaisesRegex(ValueError, "NUM_GPUS"):
                 train.resume(run, 2)
+            manifest.write_bytes(b'{"dataset_dir": "changed"}')
+            with patch.object(train, "workers") as workers:
+                with self.assertRaisesRegex(ValueError, "manifest.json"):
+                    train.resume(run, 3)
+                workers.assert_not_called()
+            # A snapshot from before the manifest pin still checks its local files.
+            del record["partition_manifest_sha256"]
+            (run / "logs/launcher.json").write_text(
+                json.dumps(record), encoding="utf-8"
+            )
             (run / "geometry/topology/graph.npz").write_bytes(b"corrupt")
             with self.assertRaisesRegex(ValueError, "graph.npz"):
                 train.resume(run, 3)
@@ -328,7 +343,7 @@ class TrainEntryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
             base = Path(tmp).resolve()
             run, work = base / "relocated run.1", base / "work"
-            for name in ("graph.json", "graph.npz"):
+            for name in ("graph.json", "graph.npz", "manifest.json"):
                 (base / name).write_bytes(b"fixture")
             train.snapshot(ROOT, run, work, base, base, 1)
             files = json.loads((run / "logs/launcher.json").read_bytes())["files"]

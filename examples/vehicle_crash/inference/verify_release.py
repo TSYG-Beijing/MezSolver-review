@@ -29,6 +29,8 @@ from pathlib import Path
 
 MODEL_NAME = "MezSolver_carcrash_test"
 EXAMPLE = Path(__file__).resolve().parents[1]
+DEFAULT_RMSE_MM = 0.005
+DEFAULT_MAX_NODE_MM = 0.5
 
 
 def _digest(path: Path) -> str:
@@ -93,7 +95,7 @@ def verify_bundle(root: Path, *, release: str | None = None) -> int:
     )
     if release is not None:
         _check(
-            (inventory == V4_BUNDLE_SHA256) == (release == "v4"),
+            inventory == {"v3": V3_BUNDLE_SHA256, "v4": V4_BUNDLE_SHA256}.get(release),
             f"Bundle does not match {release}",
         )
     expected = {}
@@ -312,7 +314,10 @@ def verify_splits(directory: Path, record: dict) -> dict:
     result = {}
     for split in ("validation", "test"):
         path = directory / f"{split}.csv"
-        _check(path.is_file(), f"Missing {path}. Use the metrics-v4 directory for v4.")
+        _check(
+            path.is_file(),
+            f"Missing {path}. Use examples/vehicle_crash/reference/metrics for v4.",
+        )
         _check(
             _digest(path) == record[f"{split}_sha256"], f"Wrong {split} table digest"
         )
@@ -437,15 +442,18 @@ def compare_shared_source(bundle: Path, source: Path) -> int:
     return len(expected)
 
 
-def verify_prediction(path: Path, reference: dict) -> int:
-    """Compare all five arrays with a pinned sample from the selected environment."""
+def _load_prediction(path: Path, fields: dict):
+    """Load a forecast only after checking the released sample's identity."""
     import numpy as np
 
-    fields = reference["arrays"]
-    with np.load(path, allow_pickle=False) as prediction:
-        _check(sorted(prediction.files) == sorted(fields), "Unexpected NPZ fields")
-        for name, spec in fields.items():
-            array = prediction[name]
+    archive = np.load(path, allow_pickle=False)
+    _check(isinstance(archive, np.lib.npyio.NpzFile), "Expected an NPZ forecast")
+    with archive:
+        _check(sorted(archive.files) == sorted(fields), "Unexpected NPZ fields")
+        # Check the small metadata arrays before reading the 511 MiB field.
+        for name in sorted(fields, key=lambda key: key == "displacement_mm"):
+            spec = fields[name]
+            array = archive[name]
             _check(
                 list(array.shape) == spec["shape"]
                 and str(array.dtype) == spec["dtype"],
@@ -454,8 +462,89 @@ def verify_prediction(path: Path, reference: dict) -> int:
             digest = hashlib.sha256(
                 np.ascontiguousarray(array).view(np.uint8)
             ).hexdigest()
+            if name == "displacement_mm":
+                return array, digest
             _check(digest == spec["sha256"], f"Prediction reference differs for {name}")
-    return math.prod(fields["displacement_mm"]["shape"])
+    raise ValueError("Missing displacement_mm in prediction reference")
+
+
+def verify_prediction(path: Path, reference: dict, *, profile: str = "cpu") -> int:
+    """Compare all five arrays with a pinned sample from the selected environment."""
+    array, digest = _load_prediction(path, reference["arrays"])
+    _check(
+        digest == _profiles(reference)[profile],
+        "Prediction reference differs for displacement_mm",
+    )
+    return array.size
+
+
+def _profiles(reference: dict) -> dict[str, str]:
+    """Map the release's exact reference profiles to their displacement digests."""
+    hashes = {"cpu": reference["arrays"]["displacement_mm"]["sha256"]}
+    if "cuda" in reference:
+        hashes["cuda"] = reference["cuda"]["displacement_sha256"]
+        hashes["cuda-deterministic"] = reference["cuda"]["deterministic_sha256"]
+    return hashes
+
+
+def compare_predictions(
+    prediction: Path,
+    baseline: Path,
+    reference: dict,
+    *,
+    max_rmse_mm: float,
+    max_node_error_mm: float,
+) -> dict:
+    """Measure Euclidean node errors between two forecasts of the same sample.
+
+    Both thresholds are inclusive. A caller-supplied baseline establishes
+    numerical agreement with that file only. Its SHA-256 identifies whether
+    the field also matches an independently pinned release reference.
+    """
+    import numpy as np
+
+    _check(not prediction.samefile(baseline), "Use two distinct prediction files")
+    _check(
+        all(math.isfinite(x) and x >= 0 for x in (max_rmse_mm, max_node_error_mm)),
+        "Prediction tolerances must be finite and nonnegative",
+    )
+    fields = reference["arrays"]
+    expected, reference_sha = _load_prediction(baseline, fields)
+    actual, prediction_sha = _load_prediction(prediction, fields)
+    # Accumulate in float64 one frame at a time. Avoid a second pair of
+    # full-size float64 trajectories and count each node exactly once.
+    squared_error = 0.0
+    reference_energy = 0.0
+    peak_squared = 0.0
+    for observed, target in zip(actual, expected, strict=True):
+        _check(
+            np.isfinite(observed).all() and np.isfinite(target).all(),
+            "Predictions must contain only finite displacements",
+        )
+        delta = np.subtract(observed, target, dtype=np.float64)
+        distance_squared = np.einsum("ij,ij->i", delta, delta)
+        squared_error += float(distance_squared.sum())
+        reference_energy += float(
+            np.einsum("ij,ij->", target, target, dtype=np.float64)
+        )
+        peak_squared = max(peak_squared, float(distance_squared.max()))
+    count = actual.shape[0] * actual.shape[1]
+    rmse = math.sqrt(squared_error / count)
+    peak = math.sqrt(peak_squared)
+    profiles = {digest: name for name, digest in _profiles(reference).items()}
+    return {
+        "reference_profile": profiles.get(reference_sha, "user-supplied"),
+        "reference_sha256": reference_sha,
+        "prediction_sha256": prediction_sha,
+        "node_frames": count,
+        "node_rmse_mm": rmse,
+        "max_node_error_mm": peak,
+        "relative_l2": math.sqrt(squared_error / reference_energy)
+        if reference_energy
+        else None,
+        "limits_mm": {"node_rmse": max_rmse_mm, "max_node_error": max_node_error_mm},
+        "passed": rmse <= max_rmse_mm and peak <= max_node_error_mm,
+    }
 
 
 def main() -> None:
@@ -478,21 +567,39 @@ def main() -> None:
         help="Compare the verified bundle with a MezSolver source directory",
     )
     parser.add_argument(
-        "--prediction",
-        type=Path,
-        metavar="NPZ",
-        help="Compare the 46.7 km/h prediction with the selected release, byte for byte",
+        "--prediction", type=Path, metavar="NPZ", help="Check a 46.7 km/h forecast"
+    )
+    parser.add_argument(
+        "--comparison-mode",
+        choices=["exact", "numerical"],
+        default="exact",
+        help="Check pinned array hashes (default) or compare two actual forecasts",
     )
     parser.add_argument(
         "--prediction-device",
-        choices=["cpu", "cuda"],
-        default="cpu",
-        help="Reference for --prediction. The CUDA reference is available for v4 only.",
+        choices=["cpu", "cuda", "cuda-deterministic"],
+        help="Pinned profile for exact mode (default: cpu). CUDA profiles require v4.",
+    )
+    parser.add_argument(
+        "--reference-prediction",
+        type=Path,
+        metavar="NPZ",
+        help="Independent baseline forecast required for numerical mode",
+    )
+    parser.add_argument(
+        "--max-rmse-mm",
+        type=float,
+        help=f"Numerical mode: maximum nodal RMSE in mm (default: {DEFAULT_RMSE_MM})",
+    )
+    parser.add_argument(
+        "--max-node-error-mm",
+        type=float,
+        help=f"Numerical mode: maximum distance at any node in mm (default: {DEFAULT_MAX_NODE_MM})",
     )
     parser.add_argument(
         "--benchmark",
         type=Path,
-        help="v4 metrics-v4 directory or archived v3 benchmark directory",
+        help="Directory with v4 validation.csv and test.csv or archived v3 tables",
     )
     parser.add_argument(
         "--gpu-replay",
@@ -515,10 +622,26 @@ def main() -> None:
         )
     if args.gpu_replay and args.release != "v3":
         parser.error("--gpu-replay uses the v3 conversion record. Select --release v3.")
-    if args.prediction_device == "cuda" and (
-        not args.prediction or args.release != "v4"
+    if args.comparison_mode == "numerical":
+        if not args.prediction or not args.reference_prediction:
+            parser.error(
+                "Numerical mode requires --prediction and --reference-prediction"
+            )
+        if args.prediction_device:
+            parser.error(
+                "--prediction-device selects a pinned profile in exact mode only"
+            )
+    elif any(
+        x is not None
+        for x in (args.reference_prediction, args.max_rmse_mm, args.max_node_error_mm)
     ):
-        parser.error("--prediction-device cuda requires a v4 --prediction file")
+        parser.error(
+            "Reference files and tolerances require --comparison-mode numerical"
+        )
+    if args.prediction_device and not args.prediction:
+        parser.error("--prediction-device requires --prediction")
+    if args.release != "v4" and args.prediction_device not in (None, "cpu"):
+        parser.error("CUDA profiles require --release v4")
     record = load_record(args.release)
     results = {"name": MODEL_NAME, "release": args.release}
     if args.bundle:
@@ -536,13 +659,30 @@ def main() -> None:
                 reference["release_sha256"] == record["release_sha256"],
                 "Wrong prediction reference",
             )
-        if args.prediction_device == "cuda":
-            reference["arrays"]["displacement_mm"]["sha256"] = reference["cuda"][
-                "displacement_sha256"
-            ]
-        results["matching_components"] = verify_prediction(args.prediction, reference)
-        results["prediction_device"] = args.prediction_device
+        results["comparison_mode"] = args.comparison_mode
+        if args.comparison_mode == "exact":
+            profile = args.prediction_device or "cpu"
+            results["matching_components"] = verify_prediction(
+                args.prediction, reference, profile=profile
+            )
+            results["prediction_device"] = profile
+        else:
+            results["comparison"] = compare_predictions(
+                args.prediction,
+                args.reference_prediction,
+                reference,
+                max_rmse_mm=DEFAULT_RMSE_MM
+                if args.max_rmse_mm is None
+                else args.max_rmse_mm,
+                max_node_error_mm=DEFAULT_MAX_NODE_MM
+                if args.max_node_error_mm is None
+                else args.max_node_error_mm,
+            )
     if args.model:
+        _check(
+            _digest(args.model / "SHA256SUMS") == record["manifest_sha256"],
+            f"Model does not match {args.release}",
+        )
         results["verified_files"] = verify_model(args.model, record)
     if args.benchmark:
         if args.release == "v4":
@@ -553,6 +693,8 @@ def main() -> None:
     if args.gpu_replay:
         results["gpu_replay"] = verify_gpu_replay(args.gpu_replay, record)
     print(json.dumps(results, indent=2, allow_nan=False))
+    if "comparison" in results and not results["comparison"]["passed"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -38,6 +38,23 @@ The runner automatically loads the verified v4 model snapshot. The **46.7 km/h**
 
 [Inference guide and CUDA instructions](examples/vehicle_crash/README.md#run-the-released-model) · [ZIP checksum](examples/vehicle_crash/reference/MezSolver_carcrash.zip.sha256) · [Check the metrics without downloading weights](#run-the-checks)
 
+## Check CUDA repeatability
+
+On the **46.7 km/h** sample, two deterministic runs on the same H100 produced identical NPZ files. The [PhysicsNeMo fork at `fd67d5b818e7`](https://github.com/TSYG-Beijing/physicsnemo/commit/fd67d5b818e70e10f8b7d730bacfdb6f9a0cdd41) also matched all 133,988,130 displacement components when tested separately with the v4 weights. The repository runner uses the frozen model in the release archive.
+
+After [setting up CUDA and Mamba](examples/vehicle_crash/README.md#forecast-on-a-cuda-gpu), use the extracted bundle above and two new output paths.
+
+```bash
+I=examples/vehicle_crash/inference
+python "$I/inference.py" --bundle MezSolver-v4 --device cuda --deterministic --out first.npz
+python "$I/inference.py" --bundle MezSolver-v4 --device cuda --deterministic --out second.npz
+python "$I/verify_release.py" --comparison-mode numerical \
+    --reference-prediction first.npz --prediction second.npz \
+    --max-rmse-mm 0 --max-node-error-mm 0
+```
+
+The deterministic H100 and four-thread CPU predictions differed by **0.002477 mm** in nodal RMSE, with a maximum distance of **0.286175 mm**. See the [reproduction report](docs/benchmarks/yaris-1214/reproduction-v4.md#deterministic-cuda-inference) for the test scope and [verification guide](examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction) for exact hashes and cross-device comparisons.
+
 ## Model and training resources
 
 | Entry point | Purpose |

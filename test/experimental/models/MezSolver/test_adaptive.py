@@ -158,6 +158,14 @@ def test_branching_tree():
     assert len(np.unique(labels)) == 8
 
 
+def test_edge_weight_overflow():
+    """Reject a rounded cut cost that would wrap to a negative int32."""
+    xyz, edges = line(3)
+    config = AdaptiveConfig(method="metis", edge_gain=2**31)
+    with np.errstate(invalid="raise"), pytest.raises(ValueError, match="Edge weights"):
+        adaptive_partition(xyz, edges, 2, config=config)
+
+
 def test_weighted_backend(monkeypatch):
     """Exercise the optional backend with a controlled split and a perimeter improvement."""
     xyz, edges = line(5)
@@ -192,6 +200,12 @@ def test_weighted_backend(monkeypatch):
     np.testing.assert_array_equal(
         adaptive_partition(xyz, edges, 2, **kw), [0, 1, 1, 1, 1]
     )
+    for dtype in (np.int32, np.int64):
+        fake.zero_copy_dtype = lambda dtype=dtype: dtype
+        limit = np.iinfo(dtype).max + 1
+        config = AdaptiveConfig(method="metis", vertex_scale=limit)
+        with pytest.raises(ValueError, match="Vertex weights"):
+            adaptive_partition(xyz, edges, 2, config=config)
     parts[:] = [0] * 5
     with pytest.raises(ValueError, match="empty region"):
         adaptive_partition(xyz, edges, 2, **kw)

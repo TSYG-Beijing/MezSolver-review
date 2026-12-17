@@ -67,6 +67,26 @@ def contact_gap_mm(
         Signed gaps of shape :math:`(C,)` or :math:`(T,C)` in millimetres.
         Negative values indicate penetration.
     """
+    if not torch.compiler.is_compiling():
+        if displacement_mm.ndim < 2 or displacement_mm.shape[-1] != 3:
+            raise ValueError(
+                f"Expected displacement_mm of shape (..., N, 3) but got tensor of shape {tuple(displacement_mm.shape)}"
+            )
+        if pairs.ndim != 2 or pairs.shape[0] != 2:
+            raise ValueError(
+                f"Expected pairs of shape (2, C) but got tensor of shape {tuple(pairs.shape)}"
+            )
+        contacts = pairs.shape[1]
+        for name, tensor, shape in (
+            ("reference_xyz_mm", reference_xyz_mm, displacement_mm.shape[-2:]),
+            ("normals", normals, (contacts, 3)),
+            ("clearance_mm", clearance_mm, (contacts,)),
+            ("fixed_master", fixed_master, (contacts,)),
+        ):
+            if tensor.shape != shape:
+                raise ValueError(
+                    f"Expected {name} of shape {tuple(shape)} but got tensor of shape {tuple(tensor.shape)}"
+                )
     master, slave = pairs.unbind(0)
     master_u = torch.where(fixed_master[:, None], 0.0, displacement_mm[..., master, :])
     delta = (
