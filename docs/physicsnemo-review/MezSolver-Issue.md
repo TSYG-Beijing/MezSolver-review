@@ -7,38 +7,41 @@
 
 ## Problem to solve
 
-We propose adding **MezSolver** to PhysicsNeMo to predict transient displacement fields on large finite element meshes. In the Toyota Yaris frontal impact example, the inputs are the reference mesh, the initial displacement field, and the impact speed. The goal is to predict three displacement components at nearly 1.5 million nodes over 150 ms.
+We propose **MezSolver**, an experimental PhysicsNeMo model for predicting transient displacement fields on large finite element meshes. In our frontal impact example, the model receives the reference mesh, the initial displacement field and the impact speed. It predicts three displacement components at 1,488,757 nodes for 30 time points up to 150 ms.
 
-Two challenges motivate this design.
+Two aspects of this problem affect how we represent the mesh and train the encoder.
 
-- **Preserving connectivity across region boundaries.** A fold in the hood can cross a partition boundary. Predicting the deformation along that fold requires information from both sides. Adjacent regions need access to some of the same nodes. Each node should contribute to pooling only in its own region and receive a single displacement prediction.
-- **Preserving information about motion.** A node can pass through the same position during loading and rebound while moving in opposite directions. An encoder trained only to reconstruct the current displacement field has little incentive to retain information that helps predict how the field will evolve.
+- **Deformation spans regional boundaries.** A fold in the hood can extend across several regions. The encoder needs information from both sides of each boundary. Pooling and reconstruction must still count each physical node once.
+- **Reconstruction alone can miss motion.** A node can pass through the same position during loading and rebound. Training on a sequence of states can encourage the encoder to preserve features that help distinguish the two phases.
 
 ### Proposed approach
 
-MezSolver represents each mesh region with a latent state vector. It predicts trajectories in the space of these regional states (**Z-space**) and decodes displacements at the requested nodes.
+MezSolver represents each region by a multiscale latent vector. We call the space of these regional states **Z-space**.
 
-1. **Encode the mesh using its topology.** Mesh connectivity, part assignments, and local geometry guide the partition. Each node belongs to the core of one region and may serve as a halo node in others. Core and halo nodes both participate in message passing. Multiscale attention pooling aggregates only core nodes, and adjacent regions exchange information through a region graph.
-2. **Train the encoder to capture dynamics.** An auxiliary one-step predictor estimates the next state from two consecutive latent states and the corresponding time increments. The loss measures errors in both the predicted latent state and the decoded displacement field.
-3. **Predict the trajectory from the initial state.** A Mamba-based temporal model combines the initial regional states, the prescribed loading conditions, and the query times. In the vehicle example, impact speed specifies the loading condition. At inference time, the only observed displacement field is the one at time zero.
-4. **Decode at selected nodes.** A coordinate-conditioned decoder combines local coordinates, static mesh features, and regional states. Users can recover the full displacement field in solver node order or request the nodes of a particular component.
+1. Give each node a unique core region and include it in neighboring halos as needed for message passing. Pool core nodes at multiple spatial scales and exchange features along the region graph.
+2. During spatial training, use an auxiliary predictor to estimate a third latent state from two consecutive states and their time increments. Supervise both the latent prediction and its decoded displacement field.
+3. At inference, condition a selective state-space model on the initial regional states, mesh features, loading condition and query times. Only the initial displacement field is observed.
+4. Decode the requested nodes using local coordinates and mesh attributes. Recover the full vehicle in solver node order or query the nodes of a component.
+
+### Proposed scope and evidence
+
+We propose one pull request covering the experimental model, finite element preprocessing, a three-stage vehicle training example, inference, tests and API documentation. The portable path uses PyTorch. The [v4 release](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v4) provides a mesh, a graph, trained weights and one initial state for a CPU or CUDA forecast. The proposed launcher supports deterministic inference on a fixed CUDA environment. The verifier offers exact checks against pinned outputs and numerical comparisons between forecasts with the same node order, time grid and model identity. Full training requires Linux, CUDA, the fused selective scan and access to the original simulation histories.
+
+On a fixed vehicle mesh, the selected ensemble achieved a position RMSE of **4.2101 mm** on 12 validation trajectories and **3.9380 mm** on 12 separate test trajectories. An earlier deterministic replay on Linux with the fused CUDA scan reproduced the archived displacement fields for all 720 frames across both splits. The [evaluation report](https://github.com/TSYG-Beijing/MezSolver-review/blob/58e86bba7cb362e31d5f0f6393c90a89181bb157/docs/benchmarks/yaris-1214/reproduction-v4.md) describes the speed split and error definitions. These results characterize interpolation over impact speed for this mesh and time horizon. We consulted the test set during development. Generalization to new geometries and longer horizons remains open.
 
 ## Alternatives considered
 
-- **Message passing on the full mesh** preserves connectivity, but storing intermediate node and edge features at every time step can be expensive on a full vehicle mesh.
-- **Global latent vectors and learned soft assignments** can compress nodal features. Explicit regions also provide a direct mapping to physical parts and a connectivity graph that constrains how regions interact.
-- PhysicsNeMo's [`partition_cells()`](https://github.com/NVIDIA/physicsnemo/blob/f894513090064ca1181f074c5e7a4ce454de4a14/physicsnemo/mesh/remeshing/_partition.py) assigns each cell to the seed nearest its centroid. Our use case also requires unique node ownership, halo neighborhoods, part constraints, and a mapping back to the solver's node order.
-- The [existing crash example](https://github.com/NVIDIA/physicsnemo/tree/f894513090064ca1181f074c5e7a4ce454de4a14/examples/structural_mechanics/crash) supports several surrogate models. MezSolver would complement it by predicting regional trajectories and decoding nodal displacements on demand.
-
-### Proposed contribution
-
-We plan to submit one pull request covering the experimental model, mesh partitioning and graph construction, API documentation, optional dependencies, regression tests, and a Toyota Yaris frontal impact example with three training stages.
-
-The core tests run independently of the vehicle example. Configuration checks and sample inference with the released checkpoints run on a CPU. Full training requires GPUs and separately supplied HDF5 simulation data.
+- Full-mesh message passing preserves local connectivity. Retaining node and edge features over many time steps can make memory usage prohibitive for large meshes.
+- A single global latent state reduces the size of the temporal problem. Explicit regions retain a direct mapping to parts and supply a sparse graph for local exchanges.
+- PhysicsNeMo's [cell partitioner](https://github.com/NVIDIA/physicsnemo/blob/f894513090064ca1181f074c5e7a4ce454de4a14/physicsnemo/mesh/remeshing/_partition.py) assigns cells to seeds. The vehicle workflow also needs node ownership, halos, part constraints and a mapping back to solver order.
 
 ### Questions for maintainers
 
-1. Should the node ownership and halo construction utilities initially live in `physicsnemo.experimental.models.MezSolver.preprocessing`? Which operations would be better served by existing `physicsnemo.mesh` interfaces?
-2. The vehicle example uses a fixed mesh, HDF5 trajectories, and three training entry points. Would you prefer a dedicated `examples/vehicle_crash` directory or a training workflow within the existing crash example?
+1. Which ownership, halo or topology operations should use the existing `physicsnemo.mesh` interfaces? We propose keeping model-specific logic in `physicsnemo.experimental.models.MezSolver.preprocessing`.
+2. Would you prefer a dedicated `examples/vehicle_crash` workflow or an extension of the [existing crash example](https://github.com/NVIDIA/physicsnemo/tree/f894513090064ca1181f074c5e7a4ce454de4a14/examples/structural_mechanics/crash)?
 
-[Model and preprocessing code](https://github.com/TSYG-Beijing/MezSolver-review/tree/08b4db30553e503a8c8c2db022bad7ac87ad1b9b/physicsnemo/experimental/models/MezSolver) · [Vehicle example and reproduction instructions](https://github.com/TSYG-Beijing/MezSolver-review/blob/08b4db30553e503a8c8c2db022bad7ac87ad1b9b/examples/vehicle_crash/README.md)
+### Implementation and verification
+
+[Contribution branch](https://github.com/TSYG-Beijing/physicsnemo/tree/feature/mezsolver) · [Code changes from `f89451309006` to `fd67d5b818e7`](https://github.com/TSYG-Beijing/physicsnemo/compare/f894513090064ca1181f074c5e7a4ce454de4a14...fd67d5b818e70e10f8b7d730bacfdb6f9a0cdd41) · [CPU and H100 verification](https://github.com/TSYG-Beijing/MezSolver-review/blob/58e86bba7cb362e31d5f0f6393c90a89181bb157/docs/benchmarks/yaris-1214/reproduction-v4.md#deterministic-cuda-inference)
+
+[Model source](https://github.com/TSYG-Beijing/MezSolver-review/tree/58e86bba7cb362e31d5f0f6393c90a89181bb157/physicsnemo/experimental/models/MezSolver) · [Vehicle example](https://github.com/TSYG-Beijing/MezSolver-review/blob/58e86bba7cb362e31d5f0f6393c90a89181bb157/examples/vehicle_crash/README.md)
