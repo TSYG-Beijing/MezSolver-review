@@ -43,6 +43,8 @@ def _sample(
             b"from model import value\n"
             b"if not sys.flags.ignore_environment or not sys.dont_write_bytecode:\n"
             b"    raise SystemExit('Unexpected interpreter flags')\n"
+            b"if not sys.flags.utf8_mode:\n"
+            b"    raise SystemExit('Expected UTF-8 mode in the forecast process')\n"
             b"Path(sys.argv[-1]).write_text(value, encoding='utf-8')\n"
         )
         (model / "SHA256SUMS").write_bytes(b"model inventory")
@@ -119,6 +121,8 @@ def test_launch_modes(tmp_path, monkeypatch, check):
                 sys.executable,
                 "-E",
                 "-B",
+                "-X",
+                "utf8",
                 str(entry.resolve()),
                 "--device",
                 "cpu",

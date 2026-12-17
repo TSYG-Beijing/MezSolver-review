@@ -21,10 +21,6 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
-from generate_data import generate
-from mezsolver_training.data import (
-    PartitionedDisplacementDataset,
-)
 
 from physicsnemo.experimental.models.MezSolver.model import (
     DynamicsCorrectionNetwork,
@@ -142,33 +138,13 @@ def test_local_support_reproduces_full_graph_and_gap_counts():
     assert all(parameter.grad is not None for parameter in net.parameters())
 
 
-def test_synthetic_contact_asset_identity_and_validation(tmp_path):
-    """Check contact asset identity against the synthetic mesh and manifest."""
-    path = generate(tmp_path / "annuli")
-    with PartitionedDisplacementDataset(path, "val") as data:
-        topology = CorrectionTopology.load(None, data)
-        assert len(topology.contact_pairs) == 2
-        assert np.any(topology.edge_types == 3)
-        # Older manifests use the original key for this physical asset.
-        asset_key = "circular_assembly_groups"
-        if asset_key not in data.manifest:
-            asset_key = "wheel_groups"
-        alternate_key = (
-            "wheel_groups"
-            if asset_key == "circular_assembly_groups"
-            else "circular_assembly_groups"
-        )
-        for suffix in ("", "_sha256"):
-            data.manifest[alternate_key + suffix] = data.manifest.pop(
-                asset_key + suffix
-            )
-        alternate = CorrectionTopology.load(None, data)
-        np.testing.assert_array_equal(alternate.edge_types, topology.edge_types)
-        np.testing.assert_array_equal(alternate.edges, topology.edges)
-        state = topology.to_state()
-        state["normals"] *= 2
-        with pytest.raises(ValueError, match="unit normal"):
-            CorrectionTopology.from_state(state, data)
-        state["mesh_sha256"] = torch.zeros(32, dtype=torch.uint8)
-        with pytest.raises(ValueError, match="mesh identity"):
-            CorrectionTopology.from_state(state, data)
+def test_reject_corrupt_correction_state():
+    """Check contact direction and mesh identity when restoring a checkpoint."""
+    data, topology = line_mesh()
+    state = topology.to_state()
+    state["normals"] *= 2
+    with pytest.raises(ValueError, match="unit normal"):
+        CorrectionTopology.from_state(state, data)
+    state["mesh_sha256"] = torch.zeros(32, dtype=torch.uint8)
+    with pytest.raises(ValueError, match="mesh identity"):
+        CorrectionTopology.from_state(state, data)

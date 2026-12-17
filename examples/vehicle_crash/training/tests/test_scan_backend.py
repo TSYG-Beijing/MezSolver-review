@@ -20,7 +20,7 @@ from unittest.mock import Mock
 
 import pytest
 import torch
-from displacement.temporal_config import resolve_scan_backend
+from mezsolver_training.scan_check import check_mamba_cuda
 
 from physicsnemo.experimental.models.MezSolver.training import scan_backend
 
@@ -74,17 +74,47 @@ def test_bind_minimum_fused_backend(monkeypatch):
     )
 
 
-@pytest.mark.parametrize(
-    ("device", "requested", "saved", "expected"),
-    [
-        ("cpu", None, None, "parallel"),
-        ("cuda", None, None, "mamba"),
-        ("cuda:1", "parallel", None, "parallel"),
-        ("cuda", None, {"scan_backend": "parallel"}, "parallel"),
-        ("cuda", None, {"scan_backend": "mamba"}, "mamba"),
-        ("cuda", None, {}, "parallel"),
-    ],
+def test_scan_preflight_checks_arguments_before_cuda(monkeypatch):
+    """Report malformed shapes and missing CUDA without importing Mamba."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    for shape in ((0, 4, 3), (8, 257, 3), (8, 4, 1)):
+        with pytest.raises(ValueError, match="state dimension"):
+            check_mamba_cuda(*shape)
+    with pytest.raises(RuntimeError, match="CUDA-enabled"):
+        check_mamba_cuda(8, 4, 3)
+
+
+@pytest.mark.skipif(
+    not torch.cuda.is_available(), reason="The fused scan requires CUDA"
 )
-def test_scan_backend_defaults_and_checkpoints(device, requested, saved, expected):
-    """Check backend selection and conflicts with resumed checkpoints."""
-    assert resolve_scan_backend(requested, torch.device(device), saved) == expected
+def test_cuda_selective_scan_matches_outputs_and_gradients():
+    """Compare the optional installed CUDA kernel with the reference recurrence."""
+    pytest.importorskip("mamba_ssm.ops.selective_scan_interface")
+    from physicsnemo.experimental.models.MezSolver.model import (
+        SelectiveStateSpaceBlock,
+    )
+    from physicsnemo.experimental.models.MezSolver.training.scan_backend import (
+        configure_scan_backend,
+    )
+
+    with torch.random.fork_rng(devices=[torch.cuda.current_device()]):
+        check_mamba_cuda(8, 4, 9, bf16=False)
+        torch.manual_seed(491)
+        portable = SelectiveStateSpaceBlock(8, state_dim=4).cuda()
+        fused = SelectiveStateSpaceBlock(8, state_dim=4, scan_backend="mamba").cuda()
+        configure_scan_backend(fused)
+        fused.load_state_dict(portable.state_dict())
+        sequence = torch.randn(3, 9, 8, device="cuda", requires_grad=True)
+        deltas = torch.tensor(
+            [0, 0.01, 0.03, 0.02, 0.04, 0.07, 0.015, 0.01, 0.05], device="cuda"
+        )
+        expected = portable(sequence, deltas)
+        actual = fused(sequence, deltas)
+        torch.testing.assert_close(actual, expected, rtol=2e-5, atol=2e-6)
+        weights = torch.randn_like(actual)
+        left = torch.autograd.grad(actual, (sequence, *fused.parameters()), weights)
+        right = torch.autograd.grad(
+            expected, (sequence, *portable.parameters()), weights
+        )
+        for observed, reference in zip(left, right, strict=True):
+            torch.testing.assert_close(observed, reference, rtol=5e-4, atol=1e-5)

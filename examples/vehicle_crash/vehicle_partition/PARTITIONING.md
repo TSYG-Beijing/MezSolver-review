@@ -20,9 +20,8 @@ include nodes belonging to solids and beams as well.
 For a new mesh, pass the labels from `adaptive_partition` directly to
 `partition_mesh` or edit the boundaries first. For example, an engineer
 can move a boundary to follow a flange while preserving a wheel band.
-The [CPU example][demo] runs both paths on the same mesh. The
-[API guide][adjust] shows how to check the solver node order, import the
-edited labels and update element assignments.
+The [API guide][adjust] explains how to check the solver node order,
+import edited labels and update element assignments.
 
 The vehicle example uses **engineering-adjusted labels**. The archived
 `regularized.npz` stores the result of that step. It records the final
@@ -49,11 +48,13 @@ your own partition files.
 
 ## Rebuild the training mesh
 
-Install the MezSolver model and see the [partition API][api] or run its
-[small CPU example][demo] first. The [preprocessing commands](../preprocessing/)
-use `physicsnemo.experimental.models.MezSolver.preprocessing`. Run them from
+Follow the [installation guide](../../../README.md#install-the-models).
+The [preprocessing commands](../preprocessing/)
+call the [partition API][api] in
+`physicsnemo.experimental.models.MezSolver.preprocessing`. Run them from
 the repository root. They read the vehicle metadata from `vehicle_partition/`
-by default. Historical inputs for rebuilding the mesh are supplied separately.
+by default. First [verify the partition assets](../README.md#prepare-the-example). Historical inputs for rebuilding the mesh are
+supplied separately.
 
 ### Stretch precision and replay
 
@@ -180,7 +181,9 @@ hashes. The downstream vehicle graph builder requires the exact mesh hash.
 trajectory, the initial mesh and wheel groups, with the settings in
 [candidate_config.json](candidate_config.json). The source directory
 contains `toyota_manifest.json`, `wheel_training_groups.npz` and the mesh
-specified in that manifest. The reference CPU run used Python 3.11,
+specified in that manifest. For this replay, the `--data` directory also
+needs `shared_mesh.h5` with `nodes/ids` and the shell, solid and beam
+element node indices. The reference CPU run used Python 3.11,
 NumPy 2.3.2, h5py 3.16.0 and PyMetis 2025.2.2.
 
 ```bash
@@ -194,7 +197,8 @@ python "$P/build_candidate.py" --source /path/to/source \
 For historical reproduction, the vehicle CLI defaults to `legacy`.
 Use `relative` for the precision experiment. Each mode checks separate
 response and candidate SHA-256 values before writing any labels. Install the
-[optional METIS backend](../../../docs/optional-dependencies.md) first.
+[optional METIS backend](../../../docs/api/models/MezSolver.rst#optional-dependencies)
+from [requirements-metis.txt](../requirements-metis.txt) first.
 
 Both commands stop at the automatic partition and write a single
 `.npy` vector. Use that vector to study the cuts. Exact replay from
@@ -203,7 +207,6 @@ The generic smoothing option is available for new meshes.
 
 [api]: ../../../docs/api/models/MezSolver.rst#partition-a-finite-element-mesh
 [adjust]: ../../../docs/api/models/MezSolver.rst#optional-engineering-adjustments
-[demo]: ../../../docs/api/partition_mesh.py
 
 ## Check the published catalog
 

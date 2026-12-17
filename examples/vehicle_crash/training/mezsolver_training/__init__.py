@@ -14,19 +14,4 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Resolve the shared example package in a source checkout.
-
-Training snapshots contain the package itself, so they can run independently
-of this checkout and do not need this source-tree path.
-"""
-
-from pathlib import Path
-
-__path__ = [
-    str(
-        Path(__file__).resolve().parents[3]
-        / "structural_mechanics"
-        / "MezSolver"
-        / "mezsolver_training"
-    )
-]
+"""Data loading, objectives and runtime utilities for vehicle training."""

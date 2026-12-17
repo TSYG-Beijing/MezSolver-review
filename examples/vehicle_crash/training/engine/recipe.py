@@ -23,7 +23,6 @@ import json
 import shutil
 from pathlib import Path
 
-import mezsolver_training
 from mezsolver_training.config import (
     load_yaml,
     parse_args,
@@ -34,7 +33,7 @@ from physicsnemo.experimental.models.MezSolver.preprocessing.io import file_sha2
 from .execution import configured_world, geometry_world, runtime_settings
 
 RECIPE_ROOT = Path(__file__).resolve().parents[1]
-SHARED = Path(mezsolver_training.__path__[0])
+SHARED = RECIPE_ROOT / "mezsolver_training"
 MODEL_SOURCE_GLOB = "**/*.py"
 FIXED_SEED = 20261214
 ROUTES = {"fullA": "parent16", "fullB": "part16", "fullC": "oblique16"}
@@ -213,12 +212,12 @@ def _hashes(root, pattern):
 
 
 def model_source_hashes(package=None):
-    """Include model, mesh preprocessing and shared training code in a fresh run."""
+    """Hash the installed model and its preprocessing and training subpackages."""
     return _hashes(package or _installed_package(), MODEL_SOURCE_GLOB)
 
 
 def shared_source_hashes():
-    """Use the actual example modules in both checkouts and standalone runs."""
+    """Hash vehicle training helpers in the checkout or the saved run."""
     return {
         f"mezsolver_training/{name}": digest
         for name, digest in _hashes(SHARED, "*.py").items()
@@ -253,7 +252,7 @@ def archive_runtime(root=RECIPE_ROOT):
 
 
 def verify_runtime(root=RECIPE_ROOT, *, training=False):
-    """Check configs, shared example modules and the model before reuse."""
+    """Check configs, vehicle training helpers and the model before reuse."""
     runtime = root / "runtime"
     record = json.loads((runtime / "recipe.json").read_text(encoding="utf-8"))
     if record["yaml_sha256"] != _hashes(root / "config", "*.yaml"):
@@ -263,7 +262,7 @@ def verify_runtime(root=RECIPE_ROOT, *, training=False):
         "example_sha256" in record
         and record["example_sha256"] != shared_source_hashes()
     ):
-        raise ValueError("Shared example code changed since the start of training")
+        raise ValueError("Training helpers changed since the start of training")
     # Inference is portable. Training resumes must retain the original layout.
     world = record.get("num_gpus", record["configs"]["geometry"]["objective"]["world"])
     if training and world != configured_world():

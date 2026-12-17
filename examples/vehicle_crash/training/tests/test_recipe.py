@@ -325,7 +325,7 @@ class RecipeTest(unittest.TestCase):
                             recipe.verify_runtime(self.root)
                         file.write_bytes(modules[name])
 
-    def test_shared_example_sources(self):
+    def test_training_helper_sources(self):
         """Check the resolved helpers and reject edits after a run was archived."""
         sources = recipe.shared_source_hashes()
         self.assertIn("mezsolver_training/spatial_objective.py", sources)
@@ -336,7 +336,7 @@ class RecipeTest(unittest.TestCase):
             self.assertEqual(sources, recipe.shared_source_hashes())
             recipe.archive_runtime(self.root)
             (copy / "data.py").write_bytes(b"# altered\n")
-            with self.assertRaisesRegex(ValueError, "Shared example code"):
+            with self.assertRaisesRegex(ValueError, "Training helpers changed"):
                 recipe.verify_runtime(self.root)
 
     def test_legacy_model_source_scope(self):

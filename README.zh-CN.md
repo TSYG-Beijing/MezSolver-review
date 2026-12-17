@@ -6,16 +6,15 @@
 
 | 入口 | 用途 |
 | --- | --- |
-| [模型 API 与实际调用位置](docs/api/models/MezSolver.rst) | [可运行的 CPU 示例](docs/api/predict_partitioned_mesh.py) · 从编码、时序预测到节点解码的调用路径 |
-| [有限元网格分区 API](docs/api/models/MezSolver.rst#partition-a-finite-element-mesh) | [CPU 运行示例](docs/api/partition_mesh.py) · [可选的工程分区调整](docs/api/models/MezSolver.rst#optional-engineering-adjustments) · [重建 5,055 个训练区域](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
-| [有限元网格预处理](docs/api/models/MezSolver.rst#build-a-finite-element-graph-on-cpu) | [CPU 运行示例](docs/api/preprocess_partitioned_mesh.py) · [从本地有限元数据重建整车拓扑图](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
+| [模型 API 与实际调用位置](docs/api/models/MezSolver.rst) | [编码、时序演化和节点解码](docs/api/models/MezSolver.rst#model-interface) · [整车训练调用流程](docs/api/models/MezSolver.rst#trace-the-vehicle-workflow) |
+| [有限元网格分区 API](docs/api/models/MezSolver.rst#partition-a-finite-element-mesh) | [可选的工程分区调整](docs/api/models/MezSolver.rst#optional-engineering-adjustments) · [重建 5,055 个训练区域](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
+| [有限元网格预处理](docs/api/models/MezSolver.rst#build-a-finite-element-graph-on-cpu) | [从本地有限元数据重建整车拓扑图](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
 | [整车训练入口](examples/vehicle_crash/training/run_all.py) | [Python 启动与卡数设置](examples/vehicle_crash/training/README.md) · [下载或校验静态图](examples/vehicle_crash/README.md#static-topology) · [训练代码索引](examples/vehicle_crash/training/README.md#find-the-training-code) · [查看进度](examples/vehicle_crash/training/README.md#monitor-and-verify) |
 | [分阶段训练](examples/vehicle_crash/training/README.md#run-one-stage-at-a-time) | [1. 空间自编码器](examples/vehicle_crash/training/train_stage_1.py) · [2. 时序演化器](examples/vehicle_crash/training/train_stage_2.py) · [3. 残差训练、联合微调和几何修正](examples/vehicle_crash/training/train_stage_3.py) · [三阶段配置](examples/vehicle_crash/training/config) |
 | [单卡与多卡训练](docs/api/models/MezSolver.rst#configure-vehicle-training-on-one-or-more-gpus) | [逐卡预检与 NCCL 通信检查](examples/vehicle_crash/training/README.md#check-your-gpus) · [梯度累积、训练精度和显存配置](examples/vehicle_crash/training/README.md#effective-batch-size) |
 | [下载英文权重与推理包 · v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip) | 1.11 GB，包含共享的 PhysicsNeMo 模型、五个权重文件、网格、拓扑和 46.7 km/h 初始帧样例 · [推理说明](examples/vehicle_crash/README.md#run-the-released-model) |
 | [从仓库运行整车推理](examples/vehicle_crash/README.md#run-the-released-model) | [下载并解压](examples/vehicle_crash/inference/download_assets.py) · [校验发布包与测试结果](examples/vehicle_crash/inference/verify_release.py) · [运行推理](examples/vehicle_crash/inference/inference.py) |
 | [共享模型](physicsnemo/experimental/models/MezSolver/model.py) | 分区自编码器、时序预测器和网格修正网络 |
-| [合成数据示例](examples/structural_mechanics/MezSolver/README.md) | [生成数据](examples/structural_mechanics/MezSolver/generate_data.py) · [CPU 三阶段训练](examples/structural_mechanics/MezSolver/train.py) · [评估](examples/structural_mechanics/MezSolver/evaluate.py) · [导出](examples/structural_mechanics/MezSolver/export.py) |
 | [整车训练](examples/vehicle_crash/README.md) | 准备 5,055 个网格分区、外部响应数据和静态拓扑 |
 | [网格分区原理与可视化](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | [对比自动分区与工程调整后的分区](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#optional-engineering-adjustments)，复核座舱合并，查看整车、座舱和车轮分区 |
 | [基准模型记录](examples/vehicle_crash/MezSolver_carcrash_test.json) | 核对英文版与原版的模型摘要及七项测试指标 |
@@ -140,15 +139,14 @@ GeoTransolver、HMGN 和 GNN + Temporal 三个对比模型均基于 NVIDIA Physi
 
 加权 METIS 分区和 CUDA 融合扫描的安装方法见[可选依赖说明](docs/optional-dependencies.md)。[分区精度与复现记录](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#stretch-precision-and-replay)列出了刚体平移测试和 5,055 区网格的逐字节校验结果。已安装本版模型时，请给 `inference.py` 添加 `--bundled-model`，以使用 v3 发布包内经过校验的模型快照。
 
-训练时请保留两个示例目录。整车启动器会将[共享训练代码](examples/structural_mechanics/MezSolver/mezsolver_training)复制到每次运行的快照中。升级时请使用全新的模型目录，避免旧文件影响源码校验。续训已有任务时，请使用该任务保存的脚本和对应版本的模型。
+整车训练所需的[辅助模块](examples/vehicle_crash/training/mezsolver_training/)和[依赖清单](examples/vehicle_crash/requirements.txt)均位于汽车案例内。启动器会把训练源码和配置保存到每次运行的快照中。续训时请使用该任务保存的脚本和对应版本的模型。训练数据的目录结构、字段和单位见[数据布局](examples/vehicle_crash/training/README.md#vehicle-data-layout)。
 
 ```bash
 git clone https://github.com/NVIDIA/physicsnemo.git ../physicsnemo-mezsolver
 git -C ../physicsnemo-mezsolver checkout f894513090064ca1181f074c5e7a4ce454de4a14
 cp -R physicsnemo/experimental/models/MezSolver ../physicsnemo-mezsolver/physicsnemo/experimental/models/
 python -m pip install -e ../physicsnemo-mezsolver
-GEN=examples/structural_mechanics/MezSolver
-python -m pip install -r "$GEN/requirements.txt"
+python -m pip install -r examples/vehicle_crash/requirements.txt
 python -m pip install pytest
 python -c "from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder, TemporalPredictor"
 python -c "from physicsnemo.experimental.models.MezSolver.training.trajectory import predict_trajectory"
@@ -156,11 +154,10 @@ python -c "from physicsnemo.experimental.models.MezSolver.training.trajectory im
 
 ## 运行检查
 
-前三条命令检查模型、API 调用和训练配置，最后一条从 12 个车速的 360 帧统计复算基准指标。无需车辆原始响应数据或 GPU。
+依次运行模型与汽车案例的回归测试、三阶段训练自检以及基准指标复算。最后一条命令使用 12 个测试车速下的 360 帧记录。这些检查无需原始整车仿真数据或 GPU。
 
 ```bash
-python -m pytest -q test/experimental/models/MezSolver "$GEN/tests" examples/vehicle_crash
-python docs/api/predict_partitioned_mesh.py
+python -m pytest -q test/experimental/models/MezSolver examples/vehicle_crash
 python examples/vehicle_crash/training/run_all.py check
 python examples/vehicle_crash/inference/verify_release.py --benchmark docs/benchmarks/yaris-1214
 ```

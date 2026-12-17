@@ -16,13 +16,18 @@
 
 """Test displacement masks, material weighting and circular assembly edge losses."""
 
+import json
+
 import numpy as np
 import pytest
 import torch
-from generate_data import generate
+from engine.config import parser
+from mezsolver_training import spatial_objective
+from mezsolver_training.circular_assembly_validation import fitted_rotation_error_deg
 from mezsolver_training.data import (
     PartitionedDisplacementDataset,
 )
+from mezsolver_training.prefetch import Stage1GraphPrefetch
 
 from physicsnemo.experimental.models.MezSolver.training.losses import (
     HybridNodeLoss,
@@ -32,63 +37,102 @@ from physicsnemo.experimental.models.MezSolver.training.losses import (
 )
 
 
-def test_masked_materials_and_annular_edges(tmp_path):
-    """Check split isolation, mixed-material weights and invariance to translation."""
-    manifest = generate(tmp_path / "annuli")
-    with PartitionedDisplacementDataset(manifest, "val") as dataset:
-        # The serialized example mesh is part of existing checkpoint identities.
-        for key in ("neighbors", "region_neighbors"):
-            assert dataset.mesh[key].dtype == np.int64
-        assemblies = dataset.enable_circular_assemblies(
-            dataset.manifest.get("circular_assembly_groups")
-            or dataset.manifest["wheel_groups"]
-        )
-        assert dataset.circular_assemblies is assemblies
-        assert len(assemblies) == 4
-        assert all(len(group.patches) == 6 for group in assemblies.values())
-        graph = dataset.graph_batch("val_mid", assemblies["rear_right"].patches)
-        frame = dataset.attach("val_mid", 4, graph)
-        assert "wheel_edge_index" not in frame
-        assert np.isfinite(frame["target"]).all()
-        assert (~frame["valid"]).sum() == 3
-        rows = graph["output_nodes"]
-        np.testing.assert_array_equal(
-            frame["decode_material_weight"], dataset.material_weight_by_node[rows]
-        )
-        # All nodes of the interface ring decode the same token but retain two material factors.
-        assert (
-            len(
-                np.unique(
-                    frame["decode_material_weight"][
-                        dataset.mesh["node_patch"][rows] == 20
-                    ]
-                )
-            )
-            == 2
-        )
+def test_frame_order_masks_and_split_isolation(manifest):
+    """Read displacement only and preserve duplicate rows across the response cache."""
+    with PartitionedDisplacementDataset(manifest, "val", response_cache_mb=1) as data:
+        values, mask = data.frame("val", 2, [2, 3, 2])
+        np.testing.assert_array_equal(values, [[40, 20, 10], [0, 0, 0], [40, 20, 10]])
+        np.testing.assert_array_equal(mask[:, 0], [True, False, True])
+        assert not mask[1].any()
+        assert data.frame("val", 2, [2])[1].all()
+        assert data.cache_hits == data.cache_misses == 1
+        assert data.frame("val", 0, [3])[1].all()
         with pytest.raises(ValueError, match="split"):
-            dataset.frame("test_mid", 0, rows)
-        batch = {
-            k: torch.from_numpy(v)
-            for k, v in frame.items()
-            if isinstance(v, np.ndarray)
-        }
-        # Uniform translation cancels in relative edge displacement, including at material interfaces.
-        target = torch.zeros_like(batch["target"])
-        batch["target"] = target
-        shifted = target + torch.tensor([4.0, -1.0, 2.0])
-        for edge_type in (False, True):
-            assert (
-                batch["circular_assembly_edge_valid"]
-                & (batch["circular_assembly_interface_mask"] == edge_type)
-            ).any()
-        interior, interface = circular_assembly_edge_displacement_mses(shifted, batch)
-        assert interior.item() == 0.0 and interface.item() == 0.0
-        weighted, ordinary = displacement_mses(
-            shifted, batch, region_power=1.0, material_power=1.0
-        )
-        for metric in (weighted, ordinary):
-            torch.testing.assert_close(metric, torch.tensor(7.0))
+            data.frame("test", 0, [0])
+        with pytest.raises(ValueError, match="training-only"):
+            data.training_patches("val")
+
+
+def test_physical_clock_and_archived_case_duration(manifest):
+    """Only training times set the clock unless restoring an earlier checkpoint."""
+    with PartitionedDisplacementDataset(manifest, "val") as data:
+        assert data.trajectory_time_scale("val") == pytest.approx(0.05)
+        with pytest.raises(ValueError, match="temporal_reference_time"):
+            data.restore_trajectory_clock({"temporal_reference_time": 0.10})
+        data.restore_trajectory_clock({})
+        assert data.trajectory_time_scale("val") == pytest.approx(0.10)
+    values = json.loads(manifest.read_text(encoding="utf-8"))
+    values["normalization"]["fit_cases"].append("val")
+    manifest.write_text(json.dumps(values), encoding="utf-8")
+    with pytest.raises(ValueError, match="training split"):
+        PartitionedDisplacementDataset(manifest)
+
+
+def test_prefetch_matches_spatial_loss_and_gradients(manifest, tmp_path):
+    """Prefetching edges must preserve the graph draw, frame draw and gradients."""
+    args = parser().parse_args(
+        [
+            "--manifest",
+            str(manifest),
+            "--output",
+            str(tmp_path),
+            "--hidden-dim",
+            "8",
+            "--coarse-dim",
+            "4",
+            "--fine-dim",
+            "2",
+            "--decoder-hidden-dim",
+            "8",
+            "--decoder-residual-layers",
+            "1",
+            "--message-layers",
+            "1",
+            "--deformation-weight",
+            "0.2",
+        ]
+    )
+    with (
+        PartitionedDisplacementDataset(manifest) as data,
+        torch.random.fork_rng(devices=[]),
+    ):
+        torch.manual_seed(42)
+        ae, step, _ = spatial_objective.build_models(args, data, "cpu")
+        params = [*ae.parameters(), *step.parameters()]
+        candidates = np.arange(data.patch_count)
+
+        def draw(enabled):
+            """Collect a full spatial update and the sampler state after consuming it."""
+            rng = np.random.default_rng(103)
+            with Stage1GraphPrefetch(args, data, candidates, rng) as queue:
+                if enabled:
+                    queue.submit()
+                loss, metrics = spatial_objective.sampled_training_loss(
+                    args,
+                    ae,
+                    step,
+                    data,
+                    candidates,
+                    "cpu",
+                    rng,
+                    prefetch=queue if enabled else None,
+                )
+            grads = torch.autograd.grad(loss, params, allow_unused=True)
+            assert any(g is not None and g.abs().sum() > 0 for g in grads)
+            return metrics, grads, rng.bit_generator.state
+
+        prefetched, synchronous = draw(True), draw(False)
+        assert prefetched[2] == synchronous[2]
+        torch.testing.assert_close(prefetched[:2], synchronous[:2], rtol=0, atol=0)
+
+
+def test_rotation_error_rejects_degenerate_assembly():
+    """Measure a quarter turn independently of an arbitrary displacement offset."""
+    xyz = np.array([[1.0, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0]])
+    predicted = np.roll(xyz, 1, axis=0) - xyz + np.array([2.0, -1, 3])
+    target = np.zeros_like(predicted)
+    assert fitted_rotation_error_deg(xyz, predicted, target) == pytest.approx(90)
+    assert fitted_rotation_error_deg(xyz[:2], predicted[:2], target[:2]) is None
 
 
 def test_edge_losses_mask_before_squaring():

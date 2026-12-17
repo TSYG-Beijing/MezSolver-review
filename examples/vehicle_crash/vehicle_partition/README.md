@@ -8,9 +8,9 @@ their supporting node owners. Each of the four wheels retains six concentric
 rings. The 5,009 physical regions and 46 barrier regions have separate contiguous
 ranges.
 
-Run the [CPU partition example](../../../docs/api/partition_mesh.py) to
-compare automatic and manually adjusted boundaries on a small synthetic
-mesh. The [MezSolver API][api] accepts either set of labels.
+The [MezSolver partition API][api] accepts automatic region labels or
+boundaries adjusted by an engineer. Both paths preserve the solver node
+order when assigning elements to regions.
 
 The vehicle uses an [engineering-adjusted partition](PARTITIONING.md#optional-engineering-adjustments).
 The external archive `regularized.npz` holds the physical labels before

@@ -9,7 +9,7 @@ Start with PhysicsNeMo and the matching PyTorch build installed. From the review
 repository root, enter the example directory and install its base requirements.
 
 ```bash
-cd examples/structural_mechanics/MezSolver
+cd examples/vehicle_crash
 python -m pip install -r requirements.txt
 ```
 
@@ -26,11 +26,12 @@ partition can be loaded without running METIS.
 
 For the fused `mamba` scan, use Linux with CUDA-enabled PyTorch and a matching
 CUDA toolkit. Build [Mamba](https://pypi.org/project/mamba-ssm/2.2.6.post3/)
-against the installed PyTorch, then check the forward and backward passes.
+against the installed PyTorch. Run the vehicle preflight on one GPU to check
+the forward and backward passes and NCCL communication.
 
 ```bash
 python -m pip install --no-build-isolation -r requirements-mamba.txt
-python -m mezsolver_training.scan_check --precision fp32
+python training/run_all.py preflight --num-gpus 1 --precision fp32
 ```
 
 ## PhysicsNeMo integration

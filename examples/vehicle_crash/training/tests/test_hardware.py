@@ -190,7 +190,16 @@ class HardwareTest(unittest.TestCase):
             root.mkdir()
             for name in ("graph.json", "graph.npz", "run_all.py"):
                 (root / name).write_bytes(b"sample")
+            helpers = root / "mezsolver_training"
+            helpers.mkdir()
+            (helpers / "data.py").write_bytes(b"# original reader")
             train.snapshot(root, output, work, base, root, 2, settings)
+            (helpers / "data.py").write_bytes(b"# changed reader")
+            with (
+                patch.object(train, "ROOT", root),
+                self.assertRaisesRegex(ValueError, "Training code changed"),
+            ):
+                train.resume(output, None)
             with (
                 patch.object(train, "ROOT", output),
                 patch.object(train, "workers", return_value=2),

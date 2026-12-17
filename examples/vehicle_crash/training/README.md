@@ -24,10 +24,11 @@ two-worker run. Each individual stage also accepts `--dry-run --num-gpus 2`.
 ## Prepare a training host
 
 - Use one Linux host with CUDA PyTorch, NCCL and the compatible Mamba
-  selective scan extension. Install the shared MezSolver package from this
-  checkout. The [model API](../../../docs/api/models/MezSolver.rst)
-  shows how the training code calls it.
-- Fetch the [vehicle partition](../vehicle_partition/README.md) with Git LFS.
+  selective scan extension. Follow the
+  [installation guide](../../../README.md#install-the-models).
+  The [model API](../../../docs/api/models/MezSolver.rst) shows how the
+  training code calls it.
+- Verify the [vehicle partition](../README.md#prepare-the-example).
   Supply the original HDF5 histories, masks, element activity and dataset
   manifest separately. Keep `manifest.json` in the partition root and link
   its `training_hdf5` directory to the data if needed. Use `--partition`
@@ -38,6 +39,25 @@ two-worker run. Each individual stage also accepts `--dry-run --num-gpus 2`.
   and `graph.json` together in that directory.
 - Allow more than 243 GiB of fast scratch storage, plus host RAM for
   caches. The reference run used eight 80 GB H100 GPUs.
+
+### Vehicle data layout
+
+The [manifest](../vehicle_partition/manifest.json) sets the solver node
+order, case splits and normalization. Its `dataset_dir` points to
+`training_hdf5/` under the selected partition. The
+[HDF5 reader](mezsolver_training/data.py) and
+[field cache](engine/field_cache.py) expect the following arrays.
+
+| File | Required data |
+| --- | --- |
+| `cases/<case_id>.h5` | `node_ids` in mesh order and `time` in seconds. The first three channels of `fields` are U1, U2 and U3 in mm, with shape `[31, 1488757, 3]` after slicing. |
+| `training_masks.h5` | `cases/<case_id>/valid_displacement_training` with shape `[31, 1488757]`. The rollout uses all finite frame-zero values as inputs. |
+| `element_activity.h5` | `cases/<case_id>/shell/deleted_indptr` and `deleted_element_rows` identify the shell rows deleted at each frame. |
+
+The initial frame supplies the observed displacement. The remaining 30
+frames are prediction targets. Training and validation access only their
+respective splits. See [Prepare the example](../README.md#prepare-the-example)
+for the full list of files and external inputs.
 
 ## Check your GPUs
 
@@ -113,19 +133,19 @@ and `geometry` from the same file. Keep `geometry.objective.world` at
 
 ### Find the training code
 
-Keep both example directories in the checkout. The vehicle scripts load
-[shared training helpers](../../structural_mechanics/MezSolver/mezsolver_training)
-from the structural mechanics example. The launcher copies these Python
-files into `<output-dir>/mezsolver_training/` and records their hashes.
-Workers use the local copy. To resume an older run, use its saved scripts
-and the installed model version recorded in `runtime/recipe.json`.
+The [training package](mezsolver_training/) contains the dataset reader,
+configuration loader, spatial loss and GPU checks used by the three stages.
+The launcher copies these files into `<output-dir>/mezsolver_training/`
+and records their hashes. Workers use the saved copy. To resume an older
+run, use its saved scripts and the installed model version recorded in
+`runtime/recipe.json`.
 
 | Operation | Implementation |
 | --- | --- |
-| Shared data and settings | [HDF5 reader](../../structural_mechanics/MezSolver/mezsolver_training/data.py), [CLI and YAML](../../structural_mechanics/MezSolver/mezsolver_training/config.py), [runtime verification](engine/recipe.py) |
-| Stage 1 model and loss | [Grouped decoder and mesh routing](engine/part_decoder.py), [shared spatial objective](../../structural_mechanics/MezSolver/mezsolver_training/spatial_objective.py), [validation](engine/validation.py) |
+| Data and settings | [HDF5 reader](mezsolver_training/data.py), [CLI and YAML](mezsolver_training/config.py), [runtime verification](engine/recipe.py) |
+| Stage 1 model and loss | [Grouped decoder and mesh routing](engine/part_decoder.py), [spatial objective](mezsolver_training/spatial_objective.py), [validation](engine/validation.py) |
 | Stage 2 encoding and optimization | [Frozen encoder](engine/encode_backbone.py), [temporal model construction and training](train_stage_2.py) |
-| Stage 3 prediction | [Initial-frame rollout](residual/cache_rollouts.py), [shared trajectory decoder](../../../physicsnemo/experimental/models/MezSolver/training/trajectory.py), [release evaluation](engine/predict_release.py) |
+| Stage 3 prediction | [Initial-frame rollout](residual/cache_rollouts.py), [trajectory decoder](../../../physicsnemo/experimental/models/MezSolver/training/trajectory.py), [release evaluation](engine/predict_release.py) |
 | Hardware and recovery | [Worker and memory settings](engine/execution.py), [step tracking](engine/pipeline.py), [source archive](engine/recipe.py) |
 
 Stage 2 reads its optimizer settings and model dimensions from

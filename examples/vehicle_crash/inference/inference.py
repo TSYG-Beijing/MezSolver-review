@@ -67,10 +67,13 @@ def run(
         print(f"Using the verified model snapshot at {snapshot.parent}", flush=True)
     # Keep the verified script directory importable for the packaged model.
     # Ignore Python environment overrides, including inherited search paths.
+    # With -E, set UTF-8 explicitly for PyTorch templates on non-UTF-8 hosts.
     command = [
         sys.executable,
         "-E",
         "-B",
+        "-X",
+        "utf8",
         *(["-c", _RUN_SNAPSHOT] if bundled_model else []),
         str(root / "predict.py"),
         "--device",

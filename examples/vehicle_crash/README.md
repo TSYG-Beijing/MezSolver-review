@@ -11,7 +11,7 @@ validation and 12 held-out test trajectories.
 | Predict a sample with the five released checkpoints | [Run the released model](#run-the-released-model) · [Inference commands](inference/) |
 | Verify or rebuild the mesh and graph | [Partition assets](vehicle_partition/README.md) · [Partition algorithm and figures](vehicle_partition/PARTITIONING.md) · [Static topology](#static-topology) |
 | Train a new model from random weights | [Required inputs](#prepare-the-example) · [Launch](#launch) · [Training guide](training/README.md) |
-| Inspect the network or try a small example | [Model API and call sites](../../docs/api/models/MezSolver.rst) · [Synthetic CPU example](../structural_mechanics/MezSolver/README.md) · [Data format](../structural_mechanics/MezSolver/DATA_FORMAT.md) |
+| Trace the model and its training inputs | [Model API](../../docs/api/models/MezSolver.rst) · [Training code](training/README.md#find-the-training-code) · [Dataset layout](training/README.md#vehicle-data-layout) |
 
 Run the commands below from the repository root. Use Python 3.11 or newer.
 
@@ -31,8 +31,9 @@ For offline installation, download the [1.11 GB ZIP][zip] and its
 to the command above. The downloader also recognizes four earlier archives
 when supplied explicitly. Network downloads require the current v3 digest.
 
-Follow `MezSolver_carcrash_test/ENVIRONMENT.md` to install PyTorch,
-PhysicsNeMo and the other inference dependencies. The bundled example uses
+Use a separate environment for the versions in
+`MezSolver_carcrash_test/ENVIRONMENT.md` so that installing the pinned
+release preserves your editable development installation. The bundled example uses
 the initial state at **46.7 km/h**. It runs on CPU without the training data.
 
 ```text
@@ -70,12 +71,13 @@ It rejects different installed sources.
 
 The current checkout adds input checks to `layers.py`, `spatial.py` and
 `temporal.py`. To compare the 11 original source files, extract them from
-the matching revision into a fresh directory in a full Git clone.
+the matching revision in a full clone of MezSolver-review.
 
 ```bash
 M=physicsnemo/experimental/models/MezSolver
+revision=96febf5766b22f467288b834a20a48861cb4a228
 mkdir ./v3-source
-git archive 96febf5766b22f467288b834a20a48861cb4a228 "$M" | tar -xf - -C ./v3-source
+git archive "$revision" "$M" | tar -xf - -C ./v3-source
 python examples/vehicle_crash/inference/verify_release.py \
     --bundle MezSolver_carcrash_test --compare-source "./v3-source/$M"
 python examples/vehicle_crash/inference/verify_release.py --prediction prediction.npz
@@ -120,22 +122,27 @@ python examples/vehicle_crash/inference/verify_release.py --gpu-replay /absolute
 
 ## Prepare the example
 
-For full vehicle training, follow the [installation guide](../../README.md#install-the-models)
+For full vehicle training, follow the [installation guide](../../docs/api/models/MezSolver.rst#install-mezsolver)
 on a Linux host with CUDA GPUs, NCCL and a matching CUDA toolkit. Install
-the training dependencies and Mamba extension for that environment.
+the [training dependencies](requirements.txt) and the
+[Mamba extension](requirements-mamba.txt) in the same environment as PhysicsNeMo.
 
 ```text
-python -m pip install -r examples/structural_mechanics/MezSolver/requirements.txt
-python -m pip install --no-build-isolation -r examples/structural_mechanics/MezSolver/requirements-mamba.txt
+python -m pip install -r examples/vehicle_crash/requirements.txt
+python -m pip install --no-build-isolation -r examples/vehicle_crash/requirements-mamba.txt
 ```
 
-Fetch the 13 [partition assets](vehicle_partition/README.md) with Git LFS
-if the checkout contains pointers. Verify the assets before starting a run.
+This repository includes 13 [partition assets](vehicle_partition/README.md).
+Fetch the two large mesh files with Git LFS if they are still pointers.
+Verify the partition before training.
 
-```text
+```bash
 git lfs pull --include="examples/vehicle_crash/vehicle_partition/assets/*"
 python examples/vehicle_crash/preprocessing/verify_partition.py
 ```
+
+Alternatively, pass `--partition` to the launcher with the path to a
+verified partition containing both the assets and the simulation data.
 
 The [partition manifest](vehicle_partition/manifest.json) fixes the node
 order, normalization and split. Provide the external simulation dataset
@@ -144,7 +151,9 @@ that directory to the dataset. The complete dataset contains
 `dataset_manifest.json`, `Toyota_yaris_116_front_v4.h5`, `training_masks.h5`,
 `element_activity.h5` and `cases/<case_id>.h5` for each of the 116 cases.
 Training and model selection use only the training and validation splits.
-The inference ZIP includes just the sample's initial state and validity mask.
+The [data layout](training/README.md#vehicle-data-layout) lists the required
+arrays and their units. The inference ZIP includes just the sample's
+initial state and validity mask.
 
 ## Static topology
 
@@ -221,7 +230,7 @@ reproduced all 14 graph arrays and both serialized files byte for byte.
 
 ## Launch
 
-[Run the synthetic checks](training/run_all.py) and preview the complete
+[Check the vehicle training setup](training/run_all.py) and preview the complete
 schedule or any individual stage. These commands run on CPU without
 downloading data or writing a training run.
 

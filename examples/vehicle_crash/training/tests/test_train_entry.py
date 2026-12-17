@@ -300,7 +300,17 @@ class TrainEntryTest(unittest.TestCase):
             src.mkdir()
             for name in ("run_all.py", "train_stage_1.py", "graph.json", "graph.npz"):
                 (src / name).write_bytes(b"fixture")
+            with self.assertRaisesRegex(FileNotFoundError, "vehicle training helpers"):
+                train.snapshot(src, run, work, base, src, 3)
+            self.assertFalse(run.exists())
+            helpers = src / "mezsolver_training"
+            helpers.mkdir()
+            (helpers / "data.py").write_bytes(b"# local dataset reader")
             train.snapshot(src, run, work, base, src, 3)
+            self.assertEqual(
+                (run / "mezsolver_training/data.py").read_bytes(),
+                b"# local dataset reader",
+            )
             self.assertEqual(
                 (run / "geometry/topology/graph.npz").read_bytes(), b"fixture"
             )
@@ -336,10 +346,10 @@ class TrainEntryTest(unittest.TestCase):
             )
             self.assertIn("config/part_groups.json", files)
             self.assertIn("mezsolver_training/spatial_objective.py", files)
-            self.assertEqual(
-                (run / "mezsolver_training/data.py").read_bytes(),
-                (train.SHARED / "data.py").read_bytes(),
-            )
+            for source in (ROOT / "mezsolver_training").glob("*.py"):
+                relative = source.relative_to(ROOT)
+                self.assertIn(relative.as_posix(), files)
+                self.assertEqual((run / relative).read_bytes(), source.read_bytes())
             self.assertEqual(
                 {p for p in files if "/" not in p},
                 {

@@ -6,16 +6,15 @@
 
 | Entry point | Purpose |
 | --- | --- |
-| [Model API and call sites](docs/api/models/MezSolver.rst) | [Runnable CPU example](docs/api/predict_partitioned_mesh.py) · Trace encoding, time prediction and nodal decoding |
-| [Mesh partition API](docs/api/models/MezSolver.rst#partition-a-finite-element-mesh) | [CPU example](docs/api/partition_mesh.py) · [Optional engineering adjustments](docs/api/models/MezSolver.rst#optional-engineering-adjustments) · [Reconstruct the 5,055 training regions](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
-| [Finite-element preprocessing](docs/api/models/MezSolver.rst#build-a-finite-element-graph-on-cpu) | [CPU example](docs/api/preprocess_partitioned_mesh.py) · [Rebuild the reference graph](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
+| [Model API and call sites](docs/api/models/MezSolver.rst) | [Encoding, temporal prediction and nodal decoding](docs/api/models/MezSolver.rst#model-interface) · [Vehicle training workflow](docs/api/models/MezSolver.rst#trace-the-vehicle-workflow) |
+| [Mesh partition API](docs/api/models/MezSolver.rst#partition-a-finite-element-mesh) | [Optional engineering adjustments](docs/api/models/MezSolver.rst#optional-engineering-adjustments) · [Reconstruct the 5,055 training regions](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#rebuild-the-training-mesh) |
+| [Finite-element preprocessing](docs/api/models/MezSolver.rst#build-a-finite-element-graph-on-cpu) | [Rebuild the reference graph](examples/vehicle_crash/README.md#regenerate-the-graph-from-local-fe-data) |
 | [Vehicle training entry point](examples/vehicle_crash/training/run_all.py) | [Python launch and GPU selection](examples/vehicle_crash/training/README.md) · [Fetch or verify the static graph](examples/vehicle_crash/README.md#static-topology) · [Training code map](examples/vehicle_crash/training/README.md#find-the-training-code) · [Monitor progress](examples/vehicle_crash/training/README.md#monitor-and-verify) |
 | [Individual training stages](examples/vehicle_crash/training/README.md#run-one-stage-at-a-time) | [1. Spatial autoencoder](examples/vehicle_crash/training/train_stage_1.py) · [2. Temporal predictor](examples/vehicle_crash/training/train_stage_2.py) · [3. Residuals, joint tuning and geometry](examples/vehicle_crash/training/train_stage_3.py) · [YAML files](examples/vehicle_crash/training/config) |
 | [GPU configuration](docs/api/models/MezSolver.rst#configure-vehicle-training-on-one-or-more-gpus) | [Check each GPU and NCCL](examples/vehicle_crash/training/README.md#check-your-gpus) · [Adjust batch size, precision and cache placement](examples/vehicle_crash/training/README.md#effective-batch-size) |
 | [Download weights and inference code · v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip) | 1.11 GB ZIP with the shared PhysicsNeMo model, five checkpoints, mesh, topology and a 46.7 km/h sample · [Run the example](examples/vehicle_crash/README.md#run-the-released-model) |
 | [Inference from the repository](examples/vehicle_crash/README.md#run-the-released-model) | [Download and extract](examples/vehicle_crash/inference/download_assets.py) · [Verify the release](examples/vehicle_crash/inference/verify_release.py) · [Run inference](examples/vehicle_crash/inference/inference.py) |
 | [Shared models](physicsnemo/experimental/models/MezSolver/model.py) | Partitioned autoencoder, trajectory predictor and mesh correction network |
-| [Synthetic example](examples/structural_mechanics/MezSolver/README.md) | [Generate data](examples/structural_mechanics/MezSolver/generate_data.py) · [Train all three stages on CPU](examples/structural_mechanics/MezSolver/train.py) · [Evaluate](examples/structural_mechanics/MezSolver/evaluate.py) · [Export](examples/structural_mechanics/MezSolver/export.py) |
 | [Vehicle example](examples/vehicle_crash/README.md) | Prepare the 5,055-region mesh, external trajectories and topology |
 | [Mesh partitioning](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | [Compare the automatic and adjusted partitions](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#optional-engineering-adjustments), replay the cabin merge and inspect the vehicle and wheel partitions |
 | [Model record](examples/vehicle_crash/MezSolver_carcrash_test.json) | English checkpoint hashes, the original model digest and seven benchmark metrics |
@@ -136,19 +135,19 @@ covers rigid translation and byte-level reproduction of the 5,055-region mesh.
 For inference with the v3 release and the current installation, pass
 `--bundled-model` to `inference.py` to select the verified snapshot.
 
-Keep both example directories for training. The vehicle launcher copies the
-[shared training helpers](examples/structural_mechanics/MezSolver/mezsolver_training)
-into each run. When upgrading, use a fresh model directory so retired modules
-cannot affect source verification. Resume existing runs with their saved
-scripts and the matching model version.
+The vehicle example contains its own [training helpers](examples/vehicle_crash/training/mezsolver_training/)
+and [requirements](examples/vehicle_crash/requirements.txt). The launcher
+saves the training sources and configuration with each run. Resume an
+existing run with its saved scripts and matching model version. See the
+[vehicle data layout](examples/vehicle_crash/training/README.md#vehicle-data-layout)
+for input files, fields and units.
 
 ```bash
 git clone https://github.com/NVIDIA/physicsnemo.git ../physicsnemo-mezsolver
 git -C ../physicsnemo-mezsolver checkout f894513090064ca1181f074c5e7a4ce454de4a14
 cp -R physicsnemo/experimental/models/MezSolver ../physicsnemo-mezsolver/physicsnemo/experimental/models/
 python -m pip install -e ../physicsnemo-mezsolver
-GEN=examples/structural_mechanics/MezSolver
-python -m pip install -r "$GEN/requirements.txt"
+python -m pip install -r examples/vehicle_crash/requirements.txt
 python -m pip install pytest
 python -c "from physicsnemo.experimental.models.MezSolver.model import PartitionAutoencoder, TemporalPredictor"
 python -c "from physicsnemo.experimental.models.MezSolver.training.trajectory import predict_trajectory"
@@ -156,11 +155,10 @@ python -c "from physicsnemo.experimental.models.MezSolver.training.trajectory im
 
 ## Run the checks
 
-The tests and API example use synthetic data. The last command recomputes the reference metrics from 360 frame records across 12 test speeds. These checks work without the vehicle trajectories or a GPU.
+Run the model and vehicle regression tests, check the three training stages and recompute the benchmark metrics from 360 frame records across 12 test speeds. These checks work without the simulation histories or a GPU.
 
 ```bash
-python -m pytest -q test/experimental/models/MezSolver "$GEN/tests" examples/vehicle_crash
-python docs/api/predict_partitioned_mesh.py
+python -m pytest -q test/experimental/models/MezSolver examples/vehicle_crash
 python examples/vehicle_crash/training/run_all.py check
 python examples/vehicle_crash/inference/verify_release.py --benchmark docs/benchmarks/yaris-1214
 ```

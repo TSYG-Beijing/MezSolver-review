@@ -27,7 +27,6 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import mezsolver_training
 from engine.execution import (
     describe_devices,
     global_batch_size,
@@ -53,7 +52,6 @@ EXAMPLE = ROOT.parent
 TASK = "MezSolver_carcrash_test"
 PYTHON = [sys.executable, "-B"]
 DEFAULT_OUTPUT = EXAMPLE / "runs" / TASK
-SHARED = Path(mezsolver_training.__path__[0])
 
 
 def environment(root, work, partition, num_gpus, settings=None):
@@ -153,8 +151,9 @@ def check_inputs(partition, mesh_digest):
 
 def snapshot(root, output, work, partition, topology, num_gpus, settings=None):
     """Copy only source/configuration and the two checked topology files."""
-    if not (SHARED / "data.py").is_file():
-        raise FileNotFoundError(f"Missing shared MezSolver examples at {SHARED}")
+    helpers = root / "mezsolver_training"
+    if not (helpers / "data.py").is_file():
+        raise FileNotFoundError(f"Missing vehicle training helpers at {helpers}")
     output.mkdir(parents=True)
     work.mkdir(parents=True)
     (work / ".r11-run").write_text(str(output) + "\n", encoding="utf-8")
@@ -163,6 +162,7 @@ def snapshot(root, output, work, partition, topology, num_gpus, settings=None):
     for pattern in (
         "*.py",
         "engine/*.py",
+        "mezsolver_training/*.py",
         "config/*.yaml",
         "config/part_groups.json",
         "residual/*.py",
@@ -173,12 +173,6 @@ def snapshot(root, output, work, partition, topology, num_gpus, settings=None):
             dest = output / path.relative_to(root)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, dest)
-    # Freeze a complete copy of the shared recipe. Workers and resumed jobs
-    # must never fall back to the checkout that originally launched the run.
-    shared = output / "mezsolver_training"
-    shared.mkdir()
-    for path in sorted(SHARED.glob("*.py")):
-        shutil.copy2(path, shared / path.name)
     for name in ("graph.json", "graph.npz"):
         shutil.copy2(topology / name, output / "geometry/topology" / name)
     files = {
@@ -338,12 +332,7 @@ def resume(output, requested, stage=None):
     for name, expected in record["files"].items():
         if sha256(output / name) != expected:
             raise ValueError(f"Recorded training input changed: {name}")
-        source = (
-            SHARED / Path(name).name
-            if name.startswith("mezsolver_training/")
-            else ROOT / name
-        )
-        if ROOT != output and name.endswith(".py") and sha256(source) != expected:
+        if ROOT != output and name.endswith(".py") and sha256(ROOT / name) != expected:
             raise ValueError(
                 f"Training code changed. Run the script in {output} instead."
             )
