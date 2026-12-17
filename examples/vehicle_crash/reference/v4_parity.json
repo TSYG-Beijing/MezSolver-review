@@ -1,0 +1,56 @@
+{
+  "sample": "English release, frame zero at 46.7 km/h",
+  "release_tag": "MezSolver_carcrash_test-v4",
+  "release_sha256": "42eb207b2a1403caf290fb6ff216d1827cc7ac474df19627070649a2818a662a",
+  "environment": {
+    "python": "3.14.6",
+    "torch": "2.14.0",
+    "physicsnemo": "2.2.2",
+    "numpy": "2.5.3",
+    "device": "cpu",
+    "threads": 4,
+    "scan_backend": "parallel",
+    "matmul_precision": "highest"
+  },
+  "arrays": {
+    "displacement_mm": {
+      "shape": [
+        30,
+        1488757,
+        3
+      ],
+      "dtype": "float32",
+      "sha256": "9757727d47c1f4be1ea8644748442dc392d8aa57cf1a5660b3b8a2d1a29b16ec"
+    },
+    "node_ids": {
+      "shape": [
+        1488757
+      ],
+      "dtype": "int32",
+      "sha256": "3c55a20e076f77398a4bb0d9e4689a240d19e61e2d268fe18bd4e00aaf16d764"
+    },
+    "times_s": {
+      "shape": [
+        30
+      ],
+      "dtype": "float64",
+      "sha256": "79e3b63600a52e73f63b80f668c1e01c611ff4ec9b43ba89e6826dced67b4448"
+    },
+    "speed_kmh": {
+      "shape": [],
+      "dtype": "float64",
+      "sha256": "b21c84b05ab813e10447a95ece6907828dc5a0c86433655d98e2b2e7c8b64da2"
+    },
+    "release_sha": {
+      "shape": [],
+      "dtype": "<U64",
+      "sha256": "0d46a45b2e2cea96f4a6104fb0ffcc2f022ae7437bd162ea93261b5f1894d20b"
+    }
+  },
+  "cuda": {
+    "torch": "2.13.0+cu130",
+    "mamba": "2.2.6.post3",
+    "device": "H100",
+    "displacement_sha256": "67846000123e6a924f141cf65f6e2740ebde4032866321ba25d5497ffdd9b5de"
+  }
+}

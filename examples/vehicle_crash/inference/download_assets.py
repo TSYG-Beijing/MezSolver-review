@@ -28,13 +28,14 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 BUNDLE = "MezSolver_carcrash_test"
-RELEASE_TAG = f"{BUNDLE}-v3"
+RELEASE_TAG = f"{BUNDLE}-v4"
 URL = (
     "https://github.com/TSYG-Beijing/MezSolver-review/releases/download/"
     f"{RELEASE_TAG}/MezSolver_carcrash.zip"
 )
-SHA256 = "c104c2de98eab2f2c6c2bd763c7104c6a3fb4e34348a86bdec476ff0dee28f3f"
-# Legacy archives are accepted only with an explicit --archive.
+SHA256 = "bb5d5571b9c3f6553d77902482776e95979348cfb420c933f9595d0955f20010"
+# Older releases are available only as explicit offline archives.
+V3_SHA256 = "c104c2de98eab2f2c6c2bd763c7104c6a3fb4e34348a86bdec476ff0dee28f3f"
 V2_SHA256 = "80cdf3ed9139b7789575a8bdb8082eedcdc81d373d8a0d44ac3e0b62deb87b58"
 LEGACY_SHA256 = "c54857dc84d0d5127530fbcc1e6813582de02044ae2bdd40b33b581cfccbf3df"
 CORE_SHA256 = "889b122d019f7262b9454c34737546df9cbd32cc80d9c6a02305307715c4eb7a"
@@ -82,7 +83,7 @@ def _extract(archive: Path, stage: Path, *, offline: bool) -> None:
     """Verify the complete file and inspect every member before writing payloads."""
     with archive.open("rb") as stream:
         allowed = (
-            (SHA256, V2_SHA256, LEGACY_SHA256, PACKAGED_SHA256, CORE_SHA256)
+            (SHA256, V3_SHA256, V2_SHA256, LEGACY_SHA256, PACKAGED_SHA256, CORE_SHA256)
             if offline
             else (SHA256,)
         )

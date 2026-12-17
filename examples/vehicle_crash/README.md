@@ -17,108 +17,130 @@ Run the commands below from the repository root. Use Python 3.11 or newer.
 
 ## Run the released model
 
-[Download and extract](inference/download_assets.py) the [v3 release][release]
-into a new directory. The downloader verifies the ZIP against the
-[recorded SHA-256 digest](reference/MezSolver_carcrash.zip.sha256) before
-extracting any files.
+Use the [v4 eight-GPU reproduction][release] to predict **30 frames at
+46.7 km/h** from the supplied initial state. The ZIP contains the five
+checkpoints, the model source used for inference, the mesh and the topology.
+It does not require training data, Git LFS or an editable MezSolver installation.
 
-```text
-python examples/vehicle_crash/inference/download_assets.py --output MezSolver_carcrash_test
+### Download and verify
+
+Start from the repository root with a fresh Python 3.11+ environment and
+a compatible PyTorch build. Choose a new directory for the 1.11 GB download.
+The [installer](inference/download_assets.py) checks the [pinned SHA-256
+digest](reference/MezSolver_carcrash.zip.sha256) before extracting the ZIP.
+Downloading and checking the archive use only the Python standard library.
+
+```bash
+python examples/vehicle_crash/inference/download_assets.py --output MezSolver-v4
+python examples/vehicle_crash/inference/verify_release.py --bundle MezSolver-v4 --model MezSolver-v4/model --benchmark docs/benchmarks/yaris-1214/metrics-v4
 ```
 
-For offline installation, download the [1.11 GB ZIP][zip] and its
-[checksum][checksum] separately. Add `--archive /path/to/MezSolver_carcrash.zip`
-to the command above. The downloader also recognizes four earlier archives
-when supplied explicitly. Network downloads require the current v3 digest.
+The [verifier](inference/verify_release.py) checks 127 package files,
+including the model inventory and its 103 entries. It checks checkpoint
+identities and the stored validation replay without loading PyTorch objects.
+The benchmark option recomputes seven metrics on each split from the
+[validation](../../docs/benchmarks/yaris-1214/metrics-v4/validation.csv) and
+[test](../../docs/benchmarks/yaris-1214/metrics-v4/test.csv) tables. The
+720 records live in the repository. The ZIP contains one initial state.
 
-Use a separate environment for the versions in
-`MezSolver_carcrash_test/ENVIRONMENT.md` so that installing the pinned
-release preserves your editable development installation. The bundled example uses
-the initial state at **46.7 km/h**. It runs on CPU without the training data.
+For offline use, download the [ZIP][zip] and [checksum][checksum] first.
+Use this alternative to the first command, then run the same verifier.
 
-```text
-python examples/vehicle_crash/inference/verify_release.py \
-    --bundle MezSolver_carcrash_test --model MezSolver_carcrash_test/model \
-    --benchmark MezSolver_carcrash_test/benchmark
-python examples/vehicle_crash/inference/inference.py \
-    --bundle MezSolver_carcrash_test --bundled-model --device cpu --check
-python examples/vehicle_crash/inference/inference.py \
-    --bundle MezSolver_carcrash_test --bundled-model --device cpu --threads 4 --out prediction.npz
+```bash
+python examples/vehicle_crash/inference/download_assets.py --archive MezSolver_carcrash.zip --output MezSolver-v4
 ```
 
-1. [Verify the release](inference/verify_release.py) checks 103 package files,
-   including 69 model files, and recomputes seven metrics from archived
-   frame records.
-2. [Load the model](inference/inference.py) with `--check` to verify the
-   backbone, three residual branches, geometry corrector and mesh bindings.
-3. Use `--out` with a new filename for the forecast. The NPZ takes about
-   542 MB. Its `displacement_mm` array has shape `(30, 1488757, 3)`. The node
-   axis follows `node_ids` in solver order. The `times_s` array gives the
-   prediction times in seconds.
+### Load and run on CPU
 
-Use `--device cuda` with the CUDA and Mamba dependencies listed in
-`ENVIRONMENT.md`. The archive also includes `predict_validation.py` for
-users with the full validation dataset. See the README inside the ZIP for
-that workflow.
+```bash
+python -m pip install nvidia-physicsnemo==2.2.2 numpy h5py jaxtyping packaging omegaconf
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver-v4 --device cpu --check
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver-v4 --device cpu --threads 4 --out prediction.npz
+```
+
+The [runner](inference/inference.py) checks the inventory before starting
+`predict.py` in a fresh process. v4 automatically selects the verified
+snapshot. The installed PhysicsNeMo package stays unchanged. The
+`--check` command loads the networks and verifies their bindings to the
+mesh. Use an unused filename for each prediction. The output needs about
+542 MB and contains five arrays.
+
+| Field | Meaning |
+| --- | --- |
+| `displacement_mm` | Float32 displacements in mm, shape `(30, 1488757, 3)`. |
+| `node_ids` | Solver node ID for each row of the displacement field. |
+| `times_s` | Query times in seconds, 0.005 through 0.150. |
+| `speed_kmh` | Prescribed speed in km/h. |
+| `release_sha` | SHA-256 of the exported `model/model.json`. |
+
+For a standalone installation without this checkout, enter the extracted
+directory and run `python -B predict.py --device cpu --check` or
+`python -B predict.py --device cpu --threads 4 --out prediction.npz`.
+Keep the entire extracted directory together.
+
+### Run on a CUDA GPU
+
+Use Linux with a compatible CUDA toolkit, CUDA-enabled PyTorch and the
+[Mamba extension](requirements-mamba.txt). The reference host used PyTorch
+2.13.0 with CUDA 13.0 and Mamba 2.2.6.post3. After the base installation,
+run the following commands from the repository root.
+
+```bash
+python -m pip install --no-build-isolation -r examples/vehicle_crash/requirements-mamba.txt
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver-v4 --device cuda --check
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver-v4 --device cuda --out prediction-gpu.npz
+```
+
+The repository runner also accepts `--device auto`. It selects CUDA when
+PyTorch detects CUDA and the Mamba package is present. Otherwise it uses
+CPU. Choose `--device cpu` explicitly for the CPU reference.
 
 ### Check the shared model and CPU prediction
 
-With `--bundled-model`, the verified v3 snapshot takes precedence in the
-forecast process only. The installed package remains unchanged. The loader
-still checks all model source files byte for byte. Without this option, v3
-uses a matching installation or its own copy when MezSolver is absent.
-It rejects different installed sources.
-
-The current checkout adds input checks to `layers.py`, `spatial.py` and
-`temporal.py`. To compare the 11 original source files, extract them from
-the matching revision in a full clone of MezSolver-review.
+The first command compares all 30 packaged Python modules with this
+checkout, including preprocessing and training. The next commands are
+optional, strict regression checks for the corresponding CPU and CUDA
+outputs. Run only the checks for files you have generated.
 
 ```bash
-M=physicsnemo/experimental/models/MezSolver
-revision=96febf5766b22f467288b834a20a48861cb4a228
-mkdir ./v3-source
-git archive "$revision" "$M" | tar -xf - -C ./v3-source
-python examples/vehicle_crash/inference/verify_release.py \
-    --bundle MezSolver_carcrash_test --compare-source "./v3-source/$M"
+python examples/vehicle_crash/inference/verify_release.py --bundle MezSolver-v4 --compare-source physicsnemo/experimental/models/MezSolver
 python examples/vehicle_crash/inference/verify_release.py --prediction prediction.npz
+python examples/vehicle_crash/inference/verify_release.py --prediction prediction-gpu.npz --prediction-device cuda
 ```
 
-The last command checks the NPZ against the earlier CPU prediction, including
-node order, times, speed and checkpoint identity. In the
-[v3 CPU regression](reference/v3_parity.json), all 133,988,130 float32
-displacement components matched exactly, with a maximum absolute difference
-of 0 mm. This check covers one trajectory. Use the recorded environment and
-four CPU threads for a bitwise comparison. Hardware, thread count and math
-libraries can affect rounding.
-
-A separate CPU replay loaded the same weights into the updated
-`PartAutoencoder` and `TemporalPredictor` with strict state dictionaries.
-The residual branches and geometry corrector used the original weights.
-All 133,988,130 float32 displacement values matched the v3 baseline byte
-for byte. The solver IDs, time vector, speed and model digest also matched.
-This regression covers the 46.7 km/h sample and uses only its initial frame.
+[Reference hashes](reference/v4_parity.json) cover all 133,988,130
+displacement components, node ordering, time grid, speed and model identity.
+The CPU sample used Python 3.14.6, PyTorch 2.14.0, PhysicsNeMo 2.2.2,
+NumPy 2.5.3 and four threads. Device, library and kernel differences can
+change the last bits. The RMS distance between the CPU and CUDA results
+was 0.002492 mm. A prediction hash compares one execution to a reference
+execution. Measuring prediction error against finite element responses
+requires the corresponding simulation data.
 
 ### Which checkpoint produced the benchmark?
 
-The [reference metrics](MezSolver_carcrash_test.json) come from the
-[original evaluation](reference/original.json) of 12 held-out trajectories
-and 360 frames. Translating the labels of 918 parts across 36 groups changed
-the metadata and dependent hashes. The [conversion record](reference/conversion.json)
-and [paired CPU check](reference/parity.json) document the 3,433 matching
-tensor storage blocks and the original sample comparison.
+The [v4 record](MezSolver_carcrash_test.json) identifies the frozen
+`joint_qs3` ensemble retrained from random initialization on eight H100s.
+The model uses `backbone.pt`, `fullAqs3.pt`, `fullBqs3.pt`, `fullCqs3.pt`
+and `geometry.pt` together. Validation position RMSE was **4.2101 mm** and
+test position RMSE was **3.9380 mm**. See the [reproduction report](../../docs/benchmarks/yaris-1214/reproduction-v4.md)
+for the split, selection criteria, timings and limitations.
 
-The v3 release preserves the five weight files and `model/model.json` from
-the [first English release][legacy]. The `training_source` field in
-`model/runtime.json` preserves the training source hashes. Its `source`
-field identifies the files needed for inference.
+The [historical model comparison](../../docs/benchmarks/yaris-1214/README.en.md)
+uses the [v3 reference](reference/v3.json). Its original [conversion
+record](reference/conversion.json) and [CPU regression](reference/v3_parity.json)
+remain available. For that comparison, select the archived release explicitly.
 
-To verify an independent local replay, run the command below with a directory
-containing `comparison.json`, `frames.csv`, `overall.csv` and `per_speed.csv`.
-It checks both model identities and the totals for all 12 test speeds on CPU.
-
-```text
-python examples/vehicle_crash/inference/verify_release.py --gpu-replay /absolute/path/to/replay
+```bash
+python examples/vehicle_crash/inference/verify_release.py --release v3 --benchmark docs/benchmarks/yaris-1214
 ```
+
+To rerun the old sample, supply the [v3 ZIP](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v3)
+via `--archive`, extract into a separate directory and pass `--bundled-model`
+to `inference.py`. Use `--release v3` when checking the previous bundle,
+model or prediction. The historical `--gpu-replay` check requires
+`--release v3` and a directory containing `comparison.json`, `frames.csv`,
+`overall.csv` and `per_speed.csv`. Network downloads always use v4.
 
 ## Prepare the example
 
@@ -299,9 +321,8 @@ See the [training guide](training/README.md) for checkpoint selection,
 recovery, logs and validation of a newly trained model. Each training run
 records its own source hashes and results.
 
-[zip]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip
-[release]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v3
-[legacy]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test
-[checksum]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip.sha256
+[zip]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v4/MezSolver_carcrash.zip
+[release]: https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v4
+[checksum]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v4/MezSolver_carcrash.zip.sha256
 [npz]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/graph.npz
 [meta]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test/graph.json

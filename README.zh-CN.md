@@ -4,6 +4,42 @@
 
 [`MezSolver_carcrash_test`](examples/vehicle_crash/training/README.md) 根据初始有限元网格、初始状态与车速预测碰撞后 150 ms 内的三维位移，每隔 5 ms 输出一帧。通过分区编码器和时序预测器学习整车运动，再用部件解码器和几何校正网络细化局部变形。
 
+## v4 验证集与测试集结果
+
+[完整复现报告](docs/benchmarks/yaris-1214/reproduction-v4.zh-CN.md) · [English reproduction report](docs/benchmarks/yaris-1214/reproduction-v4.md) · [v4 发布说明](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v4) · [下载权重与推理脚本（1.11 GB）](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v4/MezSolver_carcrash.zip)
+
+本次复训使用预先生成的网格分区和拓扑图，在 **8 张 NVIDIA H100** 上从随机权重开始，完成三阶段训练、导出与验证，共用时 **1 小时 56 分 38 秒**。92 条轨迹用于训练，12 条验证轨迹用于选择模型。冻结权重后，再用另外 12 条测试轨迹评估模型。下表两组结果各覆盖 360 个预测帧。
+
+| 指标 | [验证集](docs/benchmarks/yaris-1214/metrics-v4/validation.csv) | [测试集](docs/benchmarks/yaris-1214/metrics-v4/test.csv) |
+| --- | ---: | ---: |
+| 合位移 RMSE | **2.7948 mm** | **2.6121 mm** |
+| 合位移平均相对 L2 误差 | 0.4820% | 0.4661% |
+| 三维位置 RMSE | **4.2101 mm** | **3.9380 mm** |
+| 位置平均相对 L2 误差 | 0.1644% | 0.1532% |
+| 位移向量平均相对 L2 误差 | 0.7634% | 0.7259% |
+| 位移向量合并相对 L2 误差 | 0.9223% | 0.8662% |
+| 150 ms 三维位置 RMSE | 6.8678 mm | 6.3063 mm |
+
+在同一测试集上，与 [v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v3) 相比，v4 的位置 RMSE 降低 0.0098 mm，合位移 RMSE 增加 0.0071 mm，两项变化均小于 0.3%。测试车速为 40.2–59.8 km/h，结果反映同一车型、同一网格在训练车速范围内的插值预测能力。
+
+## 在 CPU 上运行 v4 样例
+
+请在独立环境中安装 Python 3.11 或更高版本及与之兼容的 PyTorch。然后从仓库根目录执行以下命令，选用新的解压目录和输出文件名。
+
+```bash
+python -m pip install nvidia-physicsnemo==2.2.2 numpy h5py jaxtyping packaging omegaconf
+python examples/vehicle_crash/inference/download_assets.py --output MezSolver-v4
+python examples/vehicle_crash/inference/verify_release.py --bundle MezSolver-v4 --model MezSolver-v4/model --benchmark docs/benchmarks/yaris-1214/metrics-v4
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver-v4 --device cpu --check
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver-v4 --device cpu --threads 4 --out prediction.npz
+```
+
+推理脚本自动加载已校验的 v4 模型快照。**46.7 km/h** 样例输出 1,488,757 个节点的 30 帧三维位移，保存在 `prediction.npz` 中，文件约 542 MB。校验脚本通过逐帧统计量复算验证集与测试集指标。重新对全部 24 条轨迹运行推理和评分仍需外部仿真数据。
+
+[推理指南与 CUDA 使用方法](examples/vehicle_crash/README.md#run-the-released-model) · [ZIP 校验值](examples/vehicle_crash/reference/MezSolver_carcrash.zip.sha256) · [无需下载权重即可复算指标](#运行检查)
+
+## 模型与训练资料
+
 | 入口 | 用途 |
 | --- | --- |
 | [模型 API 与实际调用位置](docs/api/models/MezSolver.rst) | [编码、时序演化和节点解码](docs/api/models/MezSolver.rst#model-interface) · [整车训练调用流程](docs/api/models/MezSolver.rst#trace-the-vehicle-workflow) |
@@ -12,16 +48,15 @@
 | [整车训练入口](examples/vehicle_crash/training/run_all.py) | [Python 启动与卡数设置](examples/vehicle_crash/training/README.md) · [下载或校验静态图](examples/vehicle_crash/README.md#static-topology) · [训练代码索引](examples/vehicle_crash/training/README.md#find-the-training-code) · [查看进度](examples/vehicle_crash/training/README.md#monitor-and-verify) |
 | [分阶段训练](examples/vehicle_crash/training/README.md#run-one-stage-at-a-time) | [1. 空间自编码器](examples/vehicle_crash/training/train_stage_1.py) · [2. 时序演化器](examples/vehicle_crash/training/train_stage_2.py) · [3. 残差训练、联合微调和几何修正](examples/vehicle_crash/training/train_stage_3.py) · [三阶段配置](examples/vehicle_crash/training/config) |
 | [单卡与多卡训练](docs/api/models/MezSolver.rst#configure-vehicle-training-on-one-or-more-gpus) | [逐卡预检与 NCCL 通信检查](examples/vehicle_crash/training/README.md#check-your-gpus) · [梯度累积、训练精度和显存配置](examples/vehicle_crash/training/README.md#effective-batch-size) |
-| [下载英文权重与推理包 · v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip) | 1.11 GB，包含共享的 PhysicsNeMo 模型、五个权重文件、网格、拓扑和 46.7 km/h 初始帧样例 · [推理说明](examples/vehicle_crash/README.md#run-the-released-model) |
 | [从仓库运行整车推理](examples/vehicle_crash/README.md#run-the-released-model) | [下载并解压](examples/vehicle_crash/inference/download_assets.py) · [校验发布包与测试结果](examples/vehicle_crash/inference/verify_release.py) · [运行推理](examples/vehicle_crash/inference/inference.py) |
 | [共享模型](physicsnemo/experimental/models/MezSolver/model.py) | 分区自编码器、时序预测器和网格修正网络 |
 | [整车训练](examples/vehicle_crash/README.md) | 准备 5,055 个网格分区、外部响应数据和静态拓扑 |
 | [网格分区原理与可视化](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | [对比自动分区与工程调整后的分区](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#optional-engineering-adjustments)，复核座舱合并，查看整车、座舱和车轮分区 |
-| [基准模型记录](examples/vehicle_crash/MezSolver_carcrash_test.json) | 核对英文版与原版的模型摘要及七项测试指标 |
-
-下文的 MezSolver 指已冻结的 `MezSolver_carcrash_test` 最佳模型。表格与图像保留了该模型的实测结果。新训练脚本的整车精度需在另一次完整训练后独立评估。
+| [v4 模型记录](examples/vehicle_crash/MezSolver_carcrash_test.json) | 核对模型摘要与评测指标 |
 
 ## MezSolver汽车碰撞案例
+
+以下动图、云图、曲线和多模型对比表均来自 **v3 参考模型的历史评测**。本次八卡复训的结果见 [v4 复现报告](docs/benchmarks/yaris-1214/reproduction-v4.zh-CN.md)。
 
 ![46.0 km/h 下 FE 与 MezSolver 的整车、纵向半剖面和车头变形对比，0–150 ms](docs/benchmarks/yaris-1214/figures/46.0-kmh-crash.gif)
 
@@ -137,7 +172,7 @@ GeoTransolver、HMGN 和 GNN + Temporal 三个对比模型均基于 NVIDIA Physi
 
 使用 Python 3.11 至 3.14 及与硬件匹配的 PyTorch，在独立虚拟环境中从本仓库根目录执行。为避免与其他项目混用模型，以下命令使用新的 PhysicsNeMo 目录。
 
-加权 METIS 分区和 CUDA 融合扫描的安装方法见[可选依赖说明](docs/optional-dependencies.md)。[分区精度与复现记录](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#stretch-precision-and-replay)列出了刚体平移测试和 5,055 区网格的逐字节校验结果。已安装本版模型时，请给 `inference.py` 添加 `--bundled-model`，以使用 v3 发布包内经过校验的模型快照。
+加权 METIS 分区和 CUDA 融合扫描的安装方法见[可选依赖说明](docs/optional-dependencies.md)。[分区精度与复现记录](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#stretch-precision-and-replay)列出了刚体平移测试和 5,055 区网格的逐字节校验结果。
 
 整车训练所需的[辅助模块](examples/vehicle_crash/training/mezsolver_training/)和[依赖清单](examples/vehicle_crash/requirements.txt)均位于汽车案例内。启动器会把训练源码和配置保存到每次运行的快照中。续训时请使用该任务保存的脚本和对应版本的模型。训练数据的目录结构、字段和单位见[数据布局](examples/vehicle_crash/training/README.md#vehicle-data-layout)。
 
@@ -154,14 +189,20 @@ python -c "from physicsnemo.experimental.models.MezSolver.training.trajectory im
 
 ## 运行检查
 
-依次运行模型与汽车案例的回归测试、三阶段训练自检以及基准指标复算。最后一条命令使用 12 个测试车速下的 360 帧记录。这些检查无需原始整车仿真数据或 GPU。
+先运行模型与整车案例的回归测试和三阶段训练自检。如果只需复算 v4 指标，使用 Python 3.11 或更高版本直接运行最后一条命令即可。它读取验证集和测试集各 360 帧的统计记录，无需权重、原始仿真数据或 GPU。
 
 ```bash
 python -m pytest -q test/experimental/models/MezSolver examples/vehicle_crash
 python examples/vehicle_crash/training/run_all.py check
-python examples/vehicle_crash/inference/verify_release.py --benchmark docs/benchmarks/yaris-1214
+python examples/vehicle_crash/inference/verify_release.py --benchmark docs/benchmarks/yaris-1214/metrics-v4
 ```
 
-将 `--model /path/to/MezSolver_carcrash_test/model` 加到最后一条命令，可校验 [v3 英文权重包](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v3)。按[共享模型校验步骤](examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction)可核对源码，并将 46.7 km/h 样例的 30 帧 CPU 预测与 [v2 预测结果](examples/vehicle_crash/reference/v3_parity.json)逐项比较。[标签转换记录](examples/vehicle_crash/reference/parity.json)保留了原版与英文版的对比结果。12 个测试工况的指标沿用原始评测记录。完整仿真时序数据需另行准备。
+要复核上方四种模型对比中 MezSolver 的历史基准，请明确选择 [v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v3)。
+
+```bash
+python examples/vehicle_crash/inference/verify_release.py --release v3 --benchmark docs/benchmarks/yaris-1214
+```
+
+[共享模型及 CPU 预测校验](examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction) · [历史标签转换记录](examples/vehicle_crash/reference/parity.json)
 
 参见[许可证](LICENSE.txt)和[第三方声明](THIRD_PARTY_NOTICES.md)。

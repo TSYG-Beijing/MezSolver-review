@@ -12,3 +12,9 @@ exports/
 .venv/
 **/release_staging/
 **/demo_output/
+# Local outputs from the vehicle inference walkthrough.
+/MezSolver-v4/
+/MezSolver_carcrash_test/
+/MezSolver_carcrash.zip
+/prediction.npz
+/prediction-gpu.npz

@@ -17,6 +17,7 @@
 """Run a verified vehicle forecast in a fresh Python process."""
 
 import argparse
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -60,6 +61,18 @@ def run(
         raise ValueError("Choose an unused .npz output file")
     count = verify_bundle(root)
     print(f"Verified {count} files in the English inference package", flush=True)
+    if device == "auto":
+        import torch
+
+        device = (
+            "cuda"
+            if torch.cuda.is_available()
+            and importlib.util.find_spec("mamba_ssm") is not None
+            else "cpu"
+        )
+    # The v4 entry point always installs its own validated snapshot.
+    # Only the previous release needs an explicit import-path override.
+    use_override = bundled_model and (root / "model/runtime.json").is_file()
     if bundled_model:
         snapshot = root / "model/source/runtime/MezSolver/model.py"
         if not snapshot.is_file():
@@ -74,7 +87,7 @@ def run(
         "-B",
         "-X",
         "utf8",
-        *(["-c", _RUN_SNAPSHOT] if bundled_model else []),
+        *(["-c", _RUN_SNAPSHOT] if use_override else []),
         str(root / "predict.py"),
         "--device",
         device,
@@ -99,7 +112,7 @@ def main() -> None:
     parser.add_argument(
         "--bundled-model",
         action="store_true",
-        help="Use the verified v3 model snapshot even if a newer MezSolver is installed",
+        help="Use the archived model for v3. v4 selects its frozen model automatically.",
     )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(

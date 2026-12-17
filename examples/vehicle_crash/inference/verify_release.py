@@ -41,6 +41,8 @@ def _check(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
+V4_BUNDLE_SHA256 = "7f83dff66d29805de35baea00cab6f158e625bcda5fd0b8dc84010b80c3caa5e"
+V4_MANIFEST_SHA256 = "bb2c43ef92f3ed6cf148210fd356e845eacf4ce96bcc4c49fe41dfbedd0c9938"
 V3_BUNDLE_SHA256 = "a59fffe9b525f476846b775b08d528027701056b45be9dad306fe3d9b5c8521a"
 V3_MANIFEST_SHA256 = "3421b8452a8cd8a94862beb2475ad153578516035a62238e5ade8d5b4abeaedb"
 V2_RUNTIME_SHA256 = "266ec3e392716832036326da3ec869dd6cee058781e931af7aab448d4d21b2bc"
@@ -65,7 +67,15 @@ PACKAGED_MANIFEST_SHA256 = (
 )
 
 
-def verify_bundle(root: Path) -> int:
+def load_record(release: str) -> dict:
+    """Keep the original English checkpoints separate from the retrained ensemble."""
+    path = EXAMPLE / (f"{MODEL_NAME}.json" if release == "v4" else "reference/v3.json")
+    record = json.loads(path.read_bytes())
+    _check(record["name"] == MODEL_NAME, "Wrong model alias")
+    return record
+
+
+def verify_bundle(root: Path, *, release: str | None = None) -> int:
     """Check the full inventory and reject importable files outside the inventory."""
     root = root.resolve(strict=True)
     manifest = root / "SHA256SUMS"
@@ -77,9 +87,15 @@ def verify_bundle(root: Path) -> int:
         CORE_BUNDLE_SHA256: CORE_MANIFEST_SHA256,
     }
     _check(
-        inventory == LEGACY_BUNDLE_SHA256 or inventory in runtime_manifests,
+        inventory in (LEGACY_BUNDLE_SHA256, V4_BUNDLE_SHA256)
+        or inventory in runtime_manifests,
         "Wrong bundle inventory",
     )
+    if release is not None:
+        _check(
+            (inventory == V4_BUNDLE_SHA256) == (release == "v4"),
+            f"Bundle does not match {release}",
+        )
     expected = {}
     for line in manifest.read_text(encoding="utf-8").splitlines():
         digest, name = line.split("  ", maxsplit=1)
@@ -90,7 +106,21 @@ def verify_bundle(root: Path) -> int:
         )
         _check(_digest(file) == digest, f"Package checksum mismatch for {name}")
         expected[name] = digest
-    if inventory in runtime_manifests:
+    if inventory == V4_BUNDLE_SHA256:
+        # v4 binds the whole frozen source tree directly in its inventories.
+        # Its only entry point is predict.py. It does not use runtime.json.
+        record = load_record("v4")
+        _check(
+            expected.get("model/SHA256SUMS") == V4_MANIFEST_SHA256,
+            "Wrong model inventory",
+        )
+        for name, key in (
+            ("model/model.json", "release_sha256"),
+            ("predict.py", "predict_sha256"),
+            ("vehicle_partition/sample.json", "sample_sha256"),
+        ):
+            _check(expected.get(name) == record[key], f"Wrong v4 digest for {name}")
+    elif inventory in runtime_manifests:
         _check(
             expected.get("model/SHA256SUMS") == runtime_manifests[inventory],
             "Wrong model inventory",
@@ -130,6 +160,11 @@ def verify_model(model: Path, record: dict) -> int:
     """Verify every file in the frozen manifest, including the five weights."""
     manifest = model / "SHA256SUMS"
     inventory = _digest(manifest)
+    if record.get("release_tag") == f"{MODEL_NAME}-v4":
+        _check(
+            inventory == V4_MANIFEST_SHA256 == record["manifest_sha256"],
+            "Wrong SHA256SUMS for v4",
+        )
     runtime_manifests = (
         V3_MANIFEST_SHA256,
         V2_MANIFEST_SHA256,
@@ -156,6 +191,23 @@ def verify_model(model: Path, record: dict) -> int:
     _check(hashes["geometry.pt"] == lock["corrector"]["sha256"], "Wrong corrector")
     for branch, digest in lock["weights"].items():
         _check(hashes[f"{branch}.pt"] == digest, f"Wrong weights for {branch}")
+    if inventory == V4_MANIFEST_SHA256:
+        _check(lock["candidate"] == record["candidate"], "Wrong v4 candidate")
+        _check(
+            {k: v for k, v in hashes.items() if k.endswith(".pt")} == record["weights"],
+            "Wrong v4 weights",
+        )
+        _check(hashes["topology/graph.npz"] == lock["graph_sha"], "Wrong v4 graph")
+        replay = json.loads((model / "verification.json").read_bytes())
+        _check(
+            replay["release_sha"] == hashes["model.json"]
+            and replay["verified"]
+            and replay["split"] == "val"
+            and not replay["test_used"]
+            and replay["input_frames"] == [0]
+            and replay["frames"] == record["frame_count"],
+            "Wrong validation replay",
+        )
     if inventory in runtime_manifests:
         _check("runtime.json" in hashes, "Missing runtime metadata")
         if inventory in (V2_MANIFEST_SHA256, V3_MANIFEST_SHA256):
@@ -223,23 +275,15 @@ def _metrics(frames: list[dict], final_ms: int) -> dict:
     }
 
 
-def _verify_totals(benchmark: Path, record: dict) -> tuple[dict, list[dict]]:
-    """Recompute seven metrics from per-frame sums and compare both summaries."""
-
-    def load(name):
-        with (benchmark / name).open(encoding="utf-8-sig", newline="") as stream:
-            return [
-                row for row in csv.DictReader(stream) if row["model"] == "MezSolver"
-            ]
-
-    frames = load("frames.csv")
+def _score_frames(frames: list[dict], record: dict, split: str) -> dict:
+    """Validate one speed-time grid before reducing per-frame statistics."""
     points = {(row["speed_kmh"], int(row["ms"])) for row in frames}
     speeds = {speed for speed, _ in points}
     expected = {(speed, ms) for speed in speeds for ms in record["prediction_ms"]}
-    reference = {f"{speed:.1f}" for speed in record["test_speeds_kmh"]}
+    reference = {f"{speed:.1f}" for speed in record[f"{split}_speeds_kmh"]}
     _check(
-        speeds == reference and len(speeds) == record["test_cases"],
-        "Unexpected test speeds",
+        speeds == reference and len(speeds) == record[f"{split}_cases"],
+        f"Unexpected {split} speeds",
     )
     _check(
         points == expected and len(frames) == len(points) == record["frame_count"],
@@ -255,9 +299,50 @@ def _verify_totals(benchmark: Path, record: dict) -> tuple[dict, list[dict]]:
             "Invalid frame energy",
         )
     n = sum(int(f["valid_nodes"]) for f in frames)
-    _check(n == record["node_frames"], "Wrong valid node count")
+    _check(
+        n == record["node_frames" if split == "test" else "validation_node_frames"],
+        "Wrong valid node count",
+    )
 
-    values = _metrics(frames, max(record["prediction_ms"]))
+    return _metrics(frames, max(record["prediction_ms"]))
+
+
+def verify_splits(directory: Path, record: dict) -> dict:
+    """Recompute v4 validation and test scores from two pinned, anonymous tables."""
+    result = {}
+    for split in ("validation", "test"):
+        path = directory / f"{split}.csv"
+        _check(path.is_file(), f"Missing {path}. Use the metrics-v4 directory for v4.")
+        _check(
+            _digest(path) == record[f"{split}_sha256"], f"Wrong {split} table digest"
+        )
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        scores = _score_frames(rows, record, split)
+        reference = record[f"{split}_metrics"]
+        _check(scores.keys() == reference.keys(), f"Unexpected {split} metrics")
+        for name, value in scores.items():
+            _check(
+                math.isclose(value, reference[name], rel_tol=1e-12),
+                f"{split} {name} differs from the v4 record",
+            )
+        result[f"{split}_metrics"] = scores
+    result["verified_frames"] = 2 * record["frame_count"]
+    return result
+
+
+def _verify_totals(benchmark: Path, record: dict) -> tuple[dict, list[dict]]:
+    """Recompute seven metrics from per-frame sums and compare both summaries."""
+
+    def load(name):
+        with (benchmark / name).open(encoding="utf-8-sig", newline="") as stream:
+            return [
+                row for row in csv.DictReader(stream) if row["model"] == "MezSolver"
+            ]
+
+    frames = load("frames.csv")
+    values = _score_frames(frames, record, "test")
+    n = record["node_frames"]
     (summary,) = load("overall.csv")
     _check(
         int(summary["frames"]) == len(frames)
@@ -329,14 +414,20 @@ def verify_gpu_replay(root: Path, record: dict) -> dict:
 
 
 def compare_shared_source(bundle: Path, source: Path) -> int:
-    """Compare the top-level inference modules with a local model checkout."""
+    """Compare the packaged model modules with a local model checkout."""
     runtime = bundle / "model/source/runtime"
     snapshot = runtime / "MezSolver"
     if not snapshot.is_dir():
         snapshot = runtime / "partitioned_mesh"  # Older pinned bundles
-    expected = {p.name: _digest(p) for p in snapshot.glob("*.py")}
+    # v4 also packages the preprocessing and training subpackages.
+    pattern = "**/*.py" if (snapshot / "preprocessing").is_dir() else "*.py"
+    expected = {
+        p.relative_to(snapshot).as_posix(): _digest(p) for p in snapshot.glob(pattern)
+    }
     _check("model.py" in expected, "Missing shared model snapshot")
-    actual = {p.name: _digest(p) for p in source.glob("*.py")}
+    actual = {
+        p.relative_to(source).as_posix(): _digest(p) for p in source.glob(pattern)
+    }
     differences = sorted(
         name
         for name in expected.keys() | actual.keys()
@@ -347,7 +438,7 @@ def compare_shared_source(bundle: Path, source: Path) -> int:
 
 
 def verify_prediction(path: Path, reference: dict) -> int:
-    """Check a CPU sample NPZ against the original English release, bit for bit."""
+    """Compare all five arrays with a pinned sample from the selected environment."""
     import numpy as np
 
     fields = reference["arrays"]
@@ -363,13 +454,19 @@ def verify_prediction(path: Path, reference: dict) -> int:
             digest = hashlib.sha256(
                 np.ascontiguousarray(array).view(np.uint8)
             ).hexdigest()
-            _check(digest == spec["sha256"], f"CPU reference differs for {name}")
+            _check(digest == spec["sha256"], f"Prediction reference differs for {name}")
     return math.prod(fields["displacement_mm"]["shape"])
 
 
 def main() -> None:
     """Verify the selected local artifacts against the reference identity."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--release",
+        choices=["v4", "v3"],
+        default="v4",
+        help="Use v4 by default. Use v3 for the archived English weights and metrics.",
+    )
     parser.add_argument(
         "--bundle", type=Path, help="Extracted English inference package"
     )
@@ -384,16 +481,24 @@ def main() -> None:
         "--prediction",
         type=Path,
         metavar="NPZ",
-        help="Check the 46.7 km/h CPU output against the v3 reference",
+        help="Compare the 46.7 km/h prediction with the selected release, byte for byte",
     )
     parser.add_argument(
-        "--benchmark", type=Path, help="Directory with frames.csv and overall.csv"
+        "--prediction-device",
+        choices=["cpu", "cuda"],
+        default="cpu",
+        help="Reference for --prediction. The CUDA reference is available for v4 only.",
+    )
+    parser.add_argument(
+        "--benchmark",
+        type=Path,
+        help="v4 metrics-v4 directory or archived v3 benchmark directory",
     )
     parser.add_argument(
         "--gpu-replay",
         type=Path,
         metavar="DIRECTORY",
-        help="Verify local replay totals in comparison.json, frames.csv, overall.csv and per_speed.csv",
+        help="Verify an archived v3 replay with comparison.json, frames.csv, overall.csv and per_speed.csv",
     )
     args = parser.parse_args()
     if args.compare_source and not args.bundle:
@@ -408,25 +513,43 @@ def main() -> None:
         parser.error(
             "Provide --bundle, --model, --benchmark, --gpu-replay or --prediction"
         )
-    record = json.loads((EXAMPLE / f"{MODEL_NAME}.json").read_bytes())
-    _check(record["name"] == MODEL_NAME, "Wrong model alias")
-    results = {"name": MODEL_NAME}
+    if args.gpu_replay and args.release != "v3":
+        parser.error("--gpu-replay uses the v3 conversion record. Select --release v3.")
+    if args.prediction_device == "cuda" and (
+        not args.prediction or args.release != "v4"
+    ):
+        parser.error("--prediction-device cuda requires a v4 --prediction file")
+    record = load_record(args.release)
+    results = {"name": MODEL_NAME, "release": args.release}
     if args.bundle:
-        results["bundle_files"] = verify_bundle(args.bundle)
+        results["bundle_files"] = verify_bundle(args.bundle, release=args.release)
         if args.compare_source:
             results["matching_modules"] = compare_shared_source(
                 args.bundle, args.compare_source
             )
     if args.prediction:
-        reference = EXAMPLE / "reference/v3_parity.json"
-        results["matching_components"] = verify_prediction(
-            args.prediction, json.loads(reference.read_bytes())
+        reference = json.loads(
+            (EXAMPLE / "reference" / f"{args.release}_parity.json").read_bytes()
         )
+        if args.release == "v4":
+            _check(
+                reference["release_sha256"] == record["release_sha256"],
+                "Wrong prediction reference",
+            )
+        if args.prediction_device == "cuda":
+            reference["arrays"]["displacement_mm"]["sha256"] = reference["cuda"][
+                "displacement_sha256"
+            ]
+        results["matching_components"] = verify_prediction(args.prediction, reference)
+        results["prediction_device"] = args.prediction_device
     if args.model:
         results["verified_files"] = verify_model(args.model, record)
     if args.benchmark:
-        results["test_metrics"] = verify_benchmark(args.benchmark, record)
-        results["verified_frames"] = record["frame_count"]
+        if args.release == "v4":
+            results.update(verify_splits(args.benchmark, record))
+        else:
+            results["test_metrics"] = verify_benchmark(args.benchmark, record)
+            results["verified_frames"] = record["frame_count"]
     if args.gpu_replay:
         results["gpu_replay"] = verify_gpu_replay(args.gpu_replay, record)
     print(json.dumps(results, indent=2, allow_nan=False))

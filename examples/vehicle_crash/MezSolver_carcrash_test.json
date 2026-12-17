@@ -1,8 +1,7 @@
 {
   "name": "MezSolver_carcrash_test",
-  "release_sha256": "d12b21e1208c66da96c4606b1ea3c66087ca054c5627a68bea2f219d1008cdf7",
-  "manifest_sha256": "3421b8452a8cd8a94862beb2475ad153578516035a62238e5ade8d5b4abeaedb",
-  "runtime_sha256": "15aa14b0c4998b201b537d4084d1f42344c12add505a77dffa20d4cdc6ec9484",
+  "release_sha256": "42eb207b2a1403caf290fb6ff216d1827cc7ac474df19627070649a2818a662a",
+  "manifest_sha256": "bb2c43ef92f3ed6cf148210fd356e845eacf4ce96bcc4c49fe41dfbedd0c9938",
   "dataset": "Toyota Yaris frontal impact",
   "input_frames": [
     0
@@ -40,19 +39,71 @@
     150
   ],
   "test_cases": 12,
-  "test_speeds_kmh": [40.2, 42.9, 44.8, 46.0, 47.8, 50.2, 50.5, 52.9, 53.5, 54.9, 57.6, 59.8],
+  "test_speeds_kmh": [
+    40.2,
+    42.9,
+    44.8,
+    46.0,
+    47.8,
+    50.2,
+    50.5,
+    52.9,
+    53.5,
+    54.9,
+    57.6,
+    59.8
+  ],
   "node_frames": 535915751,
   "frame_count": 360,
   "test_metrics": {
-    "mag_rmse_mm": 2.60498234955,
-    "mag_mean_rel_pct": 0.464910871852,
-    "pos_rmse_mm": 3.947784172,
-    "pos_mean_rel_pct": 0.153566441187,
-    "u_mean_rel_pct": 0.727769252164,
-    "u_pooled_rel_pct": 0.868342240843,
-    "last_pos_rmse_mm": 6.33504675537
+    "mag_rmse_mm": 2.61206091218357,
+    "mag_mean_rel_pct": 0.4661228716212474,
+    "pos_rmse_mm": 3.9379775516256537,
+    "pos_mean_rel_pct": 0.15318098595268093,
+    "u_mean_rel_pct": 0.7259388398129869,
+    "u_pooled_rel_pct": 0.8661852073416052,
+    "last_pos_rmse_mm": 6.306303981652202
   },
-  "reference_release_sha256": "0cfe3c29d13676bd21bb7e093b4c475a92645d8d53f4460bc88d5c14d54a8bc8",
-  "test_metrics_source": "Archived predictions before the metadata conversion",
-  "sample_sha256": "79e6724fc9872ea9e5f0031aad8ba81de9f89ff58b0f3563a3c292f09cdf3b27"
+  "sample_sha256": "79e6724fc9872ea9e5f0031aad8ba81de9f89ff58b0f3563a3c292f09cdf3b27",
+  "test_sha256": "aec09916b2baffefba6e296bf91a94e0dcecaef1aaffb52ede1ed941896351ad",
+  "validation_metrics": {
+    "mag_rmse_mm": 2.7947875481255897,
+    "mag_mean_rel_pct": 0.4819972010766,
+    "pos_rmse_mm": 4.210085565741719,
+    "pos_mean_rel_pct": 0.16442829918102672,
+    "u_mean_rel_pct": 0.763365469792123,
+    "u_pooled_rel_pct": 0.9223047963656157,
+    "last_pos_rmse_mm": 6.867840018719078
+  },
+  "validation_sha256": "67e87a282b568150ea89acf682ebe2e81946b58707c443918c9762fb7ba47942",
+  "validation_speeds_kmh": [
+    41.3,
+    42.7,
+    44.9,
+    46.7,
+    47.9,
+    48.9,
+    51.6,
+    52.4,
+    54.1,
+    55.7,
+    57.1,
+    59.7
+  ],
+  "validation_node_frames": 535913281,
+  "validation_cases": 12,
+  "release_tag": "MezSolver_carcrash_test-v4",
+  "training_commit": "08b4db30553e503a8c8c2db022bad7ac87ad1b9b",
+  "bundle_sha256": "7f83dff66d29805de35baea00cab6f158e625bcda5fd0b8dc84010b80c3caa5e",
+  "archive_sha256": "bb5d5571b9c3f6553d77902482776e95979348cfb420c933f9595d0955f20010",
+  "predict_sha256": "b519c625127c1e6bd0d452a9d46e39398c169281bccbded8e93c60d96d06007c",
+  "candidate": "joint_qs3",
+  "weights": {
+    "backbone.pt": "e63f89913b18a688e83437668eea8cf7b7431917e051084e0e26abcd10b36987",
+    "fullAqs3.pt": "fe0b026bc700542cadb20c1f6703b4d594d449492b874986110d20651499806d",
+    "fullBqs3.pt": "ac93aa950c18156630ec3a8d6d82581eef9dba3b21a9bd8cc5625476210a7750",
+    "fullCqs3.pt": "52f3950f48225fe76508a224a42f31cab97de49e4d5f3ea39ae32973b9e1635f",
+    "geometry.pt": "776ea8dc21d702f4611ece7b55ab310112fa4e96e0334993e2ccb634b214ba27"
+  },
+  "metrics_source": "The same frozen v4 ensemble scored on validation and test after checkpoint selection."
 }

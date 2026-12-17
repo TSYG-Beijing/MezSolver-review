@@ -1,5 +1,7 @@
 # MezSolver Vehicle Crash Case Study
 
+The comparisons, contours and curves on this page use the archived v3 weights. See the [v4 reproduction report](reproduction-v4.md) for the validation and test results from the eight-GPU run.
+
 **MezSolver achieved a full-vehicle RMSE of 2.605 mm for displacement magnitude and 3.948 mm for 3D position.** Compared with GeoTransolver, these errors were **66.67%** and **56.33%** lower, respectively. MezSolver recorded the lowest errors on both metrics at all 12 test speeds.
 
 [Repository home](../../../README.md) · [Data split](../../../examples/vehicle_crash/vehicle_partition/manifest.json) · [Overall CSV](overall.csv) · [By speed CSV](cases.csv) · [By frame CSV](frames.csv)

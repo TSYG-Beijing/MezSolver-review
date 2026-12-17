@@ -1,5 +1,7 @@
 # MezSolver汽车碰撞案例
 
+本页的多模型对比、云图与曲线使用 v3 参考权重。最新八卡复训的验证集和测试集结果见 [v4 复现报告](reproduction-v4.zh-CN.md)。
+
 **MezSolver 的整车合位移 RMSE 为 2.605 mm，三维位置 RMSE 为 3.948 mm。** 与 GeoTransolver 相比，两项误差分别降低 **66.67%** 和 **56.33%**。分车速比较，MezSolver 在 12 个测试工况中均取得这两项指标的最低值。
 
 [返回中文主页](../../../README.zh-CN.md) · [数据划分](../../../examples/vehicle_crash/vehicle_partition/manifest.json) · [总表 CSV](overall.csv) · [逐工况 CSV](cases.csv) · [逐帧 CSV](frames.csv)

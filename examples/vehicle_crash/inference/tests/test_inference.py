@@ -226,7 +226,57 @@ def test_core_inventory_cannot_use_another_model_pin(tmp_path, monkeypatch, edit
 
 
 def test_v3_requires_validation_entry(tmp_path, monkeypatch):
-    """Require the validation command in the current Python-only release."""
+    """Require the validation command in the archived v3 release."""
     _sample(tmp_path, monkeypatch, edition="V3", omit_validation=True)
     with pytest.raises(ValueError, match="Wrong runtime entry points"):
+        verify_release.verify_bundle(tmp_path)
+
+
+def test_v4_snapshot_without_legacy_runtime(tmp_path, monkeypatch):
+    """The public v4 script selects its own frozen model and rejects 'auto'."""
+    files = {
+        "predict.py": (
+            b"from pathlib import Path\nimport sys\n"
+            b"device = sys.argv[sys.argv.index('--device') + 1]\n"
+            b"assert device in ('cpu', 'cuda')\n"
+            b"Path(sys.argv[-1]).write_text(device, encoding='utf-8')\n"
+        ),
+        "model/SHA256SUMS": b"inventory",
+        "model/model.json": b"{}",
+        "model/source/runtime/MezSolver/model.py": b"",
+        "vehicle_partition/sample.json": b"sample",
+    }
+    digests = {}
+    for key, content in files.items():
+        path = tmp_path / key
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_bytes(content)
+        digests[key] = hashlib.sha256(content).hexdigest()
+    payload = "".join(f"{digest}  {key}\n" for key, digest in digests.items()).encode()
+    (tmp_path / "SHA256SUMS").write_bytes(payload)
+    monkeypatch.setattr(
+        verify_release, "V4_BUNDLE_SHA256", hashlib.sha256(payload).hexdigest()
+    )
+    monkeypatch.setattr(
+        verify_release, "V4_MANIFEST_SHA256", digests["model/SHA256SUMS"]
+    )
+    metadata = {
+        "release_sha256": digests["model/model.json"],
+        "predict_sha256": digests["predict.py"],
+        "sample_sha256": digests["vehicle_partition/sample.json"],
+    }
+    monkeypatch.setattr(verify_release, "load_record", lambda _: metadata)
+    assert verify_release.verify_bundle(tmp_path, release="v4") == len(files) + 1
+    with pytest.raises(ValueError, match="does not match"):
+        verify_release.verify_bundle(tmp_path, release="v3")
+    for device in ("cpu", "auto", "cuda"):
+        out = tmp_path / f"{device}.npz"
+        inference.run(tmp_path, device, 4, out, bundled_model=device == "cpu")
+        expected = {"cpu", "cuda"} if device == "auto" else {device}
+        assert out.read_text(encoding="utf-8") in expected
+    metadata["sample_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="Wrong v4 digest"):
+        verify_release.verify_bundle(tmp_path)
+    monkeypatch.setattr(verify_release, "V4_MANIFEST_SHA256", "0" * 64)
+    with pytest.raises(ValueError, match="Wrong model inventory"):
         verify_release.verify_bundle(tmp_path)

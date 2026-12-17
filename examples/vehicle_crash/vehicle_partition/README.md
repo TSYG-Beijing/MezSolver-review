@@ -29,7 +29,7 @@ original construction, verified merge algorithm and shell renderings.
 Fetch the Git LFS objects in this checkout or extract the
 [English inference bundle][bundle]. Run the following commands from the
 repository root with Python 3.11 or newer and NumPy. For the extracted
-bundle, set `DATA` to its `MezSolver_carcrash_test/vehicle_partition`
+bundle, set `DATA` to its `MezSolver-v4/vehicle_partition`
 directory instead.
 
 ```bash
@@ -70,4 +70,4 @@ python "$P/build_barrier_contacts.py" --mesh "$DATA/assets/mesh_5055.npz" \
 These checks read only the partition. Follow the [vehicle example](../README.md)
 to connect your simulation data and launch training.
 
-[bundle]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip
+[bundle]: https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v4/MezSolver_carcrash.zip

@@ -45,7 +45,7 @@ def test_reference_identity(tmp_path):
     """Reject a changed release before opening any checkpoint."""
     record = json.loads((EXAMPLE / f"{MODEL_NAME}.json").read_bytes())
     assert record["name"] == "MezSolver_carcrash_test"
-    assert record["manifest_sha256"] == verify_release.V3_MANIFEST_SHA256
+    assert record["manifest_sha256"] == verify_release.V4_MANIFEST_SHA256
     assert record["frame_count"] == record["test_cases"] * len(record["prediction_ms"])
     manifest = json.loads((EXAMPLE / "vehicle_partition/manifest.json").read_bytes())
     speeds = dict(zip(manifest["case_ids"], manifest["speed_kmh"], strict=True))
@@ -170,7 +170,7 @@ def test_runtime_identity(tmp_path, monkeypatch, change, pin):
         "source": {"runner.py": "historical"},
     }
     if pin == "V3_MANIFEST_SHA256" or change == "training":
-        # Only v3 can omit training-only files from the runtime snapshot.
+        # The v3 snapshot can omit training-only files.
         lock["source"]["training_only.py"] = "archived"
     (tmp_path / "model.json").write_bytes(json.dumps(lock).encode())
     release = hashlib.sha256((tmp_path / "model.json").read_bytes()).hexdigest()
@@ -345,3 +345,132 @@ def test_replay_rejects_inconsistent_rows(
     _csv(directory / file, rows)
     with pytest.raises(ValueError, match=error):
         verify_gpu_replay(directory, record)
+
+
+def test_v4_release_metadata():
+    """Keep the ZIP, inventories, ensemble and independent CPU/CUDA references in sync."""
+    from examples.vehicle_crash.inference import download_assets
+
+    record = verify_release.load_record("v4")
+    assert record["release_tag"] == download_assets.RELEASE_TAG
+    assert record["bundle_sha256"] == verify_release.V4_BUNDLE_SHA256
+    assert record["archive_sha256"] == download_assets.SHA256
+    assert record["candidate"] == "joint_qs3"
+    assert set(record["weights"]) == {
+        "backbone.pt",
+        "fullAqs3.pt",
+        "fullBqs3.pt",
+        "fullCqs3.pt",
+        "geometry.pt",
+    }
+    previous = verify_release.load_record("v3")
+    assert previous["manifest_sha256"] == verify_release.V3_MANIFEST_SHA256
+    assert previous["release_sha256"] != record["release_sha256"]
+    parity = json.loads((EXAMPLE / "reference/v4_parity.json").read_bytes())
+    assert parity["release_sha256"] == record["release_sha256"]
+    assert (
+        parity["arrays"]["displacement_mm"]["sha256"]
+        != parity["cuda"]["displacement_sha256"]
+    )
+    assert record["validation_cases"] == record["test_cases"] == 12
+    assert record["frame_count"] == 360
+    manifest = json.loads((EXAMPLE / "vehicle_partition/manifest.json").read_bytes())
+    speeds = dict(zip(manifest["case_ids"], manifest["speed_kmh"], strict=True))
+    assert record["validation_speeds_kmh"] == sorted(
+        round(speeds[c], 1) for c in manifest["splits"]["val"]
+    )
+
+
+def test_v4_split_statistics(tmp_path):
+    """Recompute both public tables and reject changed bytes and swapped splits."""
+    record = verify_release.load_record("v4")
+    published = EXAMPLE.parents[1] / "docs/benchmarks/yaris-1214/metrics-v4"
+    result = verify_release.verify_splits(published, record)
+    assert result["verified_frames"] == 720
+    for split in ("validation", "test"):
+        key = f"{split}_metrics"
+        assert len(result[key]) == 7
+        assert result[key] == pytest.approx(record[key], rel=1e-12)
+    with pytest.raises(ValueError, match="Missing"):
+        verify_release.verify_splits(tmp_path, record)
+    wrong = (published / "test.csv").read_bytes()
+    (tmp_path / "validation.csv").write_bytes(wrong)
+    with pytest.raises(ValueError, match="Wrong validation table digest"):
+        verify_release.verify_splits(tmp_path, record)
+    record["validation_sha256"] = hashlib.sha256(wrong).hexdigest()
+    with pytest.raises(ValueError, match="Unexpected validation speeds"):
+        verify_release.verify_splits(tmp_path, record)
+
+
+def test_v4_metrics_are_independently_pinned():
+    """A correct frame table cannot validate an unrelated model's summary."""
+    record = verify_release.load_record("v4")
+    record["test_metrics"] = verify_release.load_record("v3")["test_metrics"]
+    published = EXAMPLE.parents[1] / "docs/benchmarks/yaris-1214/metrics-v4"
+    with pytest.raises(ValueError, match="differs from the v4 record"):
+        verify_release.verify_splits(published, record)
+
+
+def test_v4_model_frozen_sources(tmp_path, monkeypatch):
+    """Validate the direct source lock without a separate runtime.json."""
+    weights = {
+        name: hashlib.sha256(b"").hexdigest()
+        for name in (
+            "backbone.pt",
+            "geometry.pt",
+            "fullAqs3.pt",
+            "fullBqs3.pt",
+            "fullCqs3.pt",
+        )
+    }
+    empty = weights["backbone.pt"]
+    for name in [*weights, "source/runner.py", "topology/graph.npz"]:
+        file = tmp_path / name
+        file.parent.mkdir(exist_ok=True)
+        file.touch()
+    lock = {
+        "candidate": "joint_qs3",
+        "test_used": False,
+        "split": "val",
+        "input_frames": [0],
+        "parent_sha": empty,
+        "corrector": {"sha256": empty},
+        "weights": {name[:-3]: empty for name in weights if name.startswith("full")},
+        "graph_sha": empty,
+        "source": {"runner.py": empty},
+    }
+    path = tmp_path / "model.json"
+    path.write_bytes(json.dumps(lock).encode())
+    release = hashlib.sha256(path.read_bytes()).hexdigest()
+    replay = {
+        "release_sha": release,
+        "verified": True,
+        "split": "val",
+        "test_used": False,
+        "input_frames": [0],
+        "frames": 360,
+    }
+    (tmp_path / "verification.json").write_bytes(json.dumps(replay).encode())
+    manifest = tmp_path / "SHA256SUMS"
+    lines = [
+        f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.relative_to(tmp_path).as_posix()}\n"
+        for f in tmp_path.rglob("*")
+        if f.is_file()
+    ]
+    manifest.write_bytes("".join(lines).encode())
+    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    monkeypatch.setattr(verify_release, "V4_MANIFEST_SHA256", digest)
+    record = {
+        **verify_release.load_record("v4"),
+        "manifest_sha256": digest,
+        "release_sha256": release,
+        "weights": weights,
+    }
+    assert verify_model(tmp_path, record) == len(lines)
+    with pytest.raises(ValueError, match="Wrong v4 weights"):
+        verify_model(tmp_path, {**record, "weights": {}})
+    with pytest.raises(ValueError, match="Wrong SHA256SUMS"):
+        verify_model(tmp_path, verify_release.load_record("v3"))
+    (tmp_path / "fullAqs3.pt").write_bytes(b"replaced")
+    with pytest.raises(ValueError, match="Checksum mismatch"):
+        verify_model(tmp_path, record)

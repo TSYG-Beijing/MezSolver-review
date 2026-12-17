@@ -4,6 +4,42 @@
 
 [`MezSolver_carcrash_test`](examples/vehicle_crash/training/README.md) predicts the three displacement components at 5 ms intervals through 150 ms. A partitioned mesh encoder and a temporal model predict motion from the initial mesh, initial state and prescribed speed. Part decoders and a geometry correction network refine local deformation.
 
+## v4 validation and test results
+
+[Full reproduction report](docs/benchmarks/yaris-1214/reproduction-v4.md) · [中文复现报告](docs/benchmarks/yaris-1214/reproduction-v4.zh-CN.md) · [v4 release](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v4) · [Download weights and inference code (1.11 GB)](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v4/MezSolver_carcrash.zip)
+
+We trained MezSolver from random initialization on **8 NVIDIA H100 GPUs** using a precomputed mesh partition and graph. The three stages, export and validation took **1 h 56 min 38 s**. We trained on 92 trajectories, selected checkpoints on 12 validation trajectories and scored the frozen model on 12 separate test trajectories. Each split below covers 360 predicted frames.
+
+| Metric | [Validation](docs/benchmarks/yaris-1214/metrics-v4/validation.csv) | [Test](docs/benchmarks/yaris-1214/metrics-v4/test.csv) |
+| --- | ---: | ---: |
+| Displacement magnitude RMSE | **2.7948 mm** | **2.6121 mm** |
+| Mean relative L2, displacement magnitude | 0.4820% | 0.4661% |
+| 3D position RMSE | **4.2101 mm** | **3.9380 mm** |
+| Mean relative L2, position | 0.1644% | 0.1532% |
+| Mean relative L2, displacement vector | 0.7634% | 0.7259% |
+| Pooled relative L2, displacement vector | 0.9223% | 0.8662% |
+| 3D position RMSE at 150 ms | 6.8678 mm | 6.3063 mm |
+
+On the same test set, v4 reduced position RMSE by 0.0098 mm and increased displacement magnitude RMSE by 0.0071 mm relative to [v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v3). Both changes were below 0.3%. The test speeds span 40.2–59.8 km/h on a single vehicle mesh, so these results measure interpolation within the training range.
+
+## Run the v4 sample on CPU
+
+From the repository root, use a fresh environment with Python 3.11 or later and a compatible PyTorch installation. Choose a new extraction directory and an unused output filename.
+
+```bash
+python -m pip install nvidia-physicsnemo==2.2.2 numpy h5py jaxtyping packaging omegaconf
+python examples/vehicle_crash/inference/download_assets.py --output MezSolver-v4
+python examples/vehicle_crash/inference/verify_release.py --bundle MezSolver-v4 --model MezSolver-v4/model --benchmark docs/benchmarks/yaris-1214/metrics-v4
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver-v4 --device cpu --check
+python examples/vehicle_crash/inference/inference.py --bundle MezSolver-v4 --device cpu --threads 4 --out prediction.npz
+```
+
+The runner automatically loads the verified v4 model snapshot. The **46.7 km/h** sample produces 30 displacement fields over 1,488,757 nodes in `prediction.npz` (about 542 MB). The verifier recomputes both sets of metrics from the archived frame statistics. Repeating inference on all 24 trajectories requires the external simulation data.
+
+[Inference guide and CUDA instructions](examples/vehicle_crash/README.md#run-the-released-model) · [ZIP checksum](examples/vehicle_crash/reference/MezSolver_carcrash.zip.sha256) · [Check the metrics without downloading weights](#run-the-checks)
+
+## Model and training resources
+
 | Entry point | Purpose |
 | --- | --- |
 | [Model API and call sites](docs/api/models/MezSolver.rst) | [Encoding, temporal prediction and nodal decoding](docs/api/models/MezSolver.rst#model-interface) · [Vehicle training workflow](docs/api/models/MezSolver.rst#trace-the-vehicle-workflow) |
@@ -12,16 +48,15 @@
 | [Vehicle training entry point](examples/vehicle_crash/training/run_all.py) | [Python launch and GPU selection](examples/vehicle_crash/training/README.md) · [Fetch or verify the static graph](examples/vehicle_crash/README.md#static-topology) · [Training code map](examples/vehicle_crash/training/README.md#find-the-training-code) · [Monitor progress](examples/vehicle_crash/training/README.md#monitor-and-verify) |
 | [Individual training stages](examples/vehicle_crash/training/README.md#run-one-stage-at-a-time) | [1. Spatial autoencoder](examples/vehicle_crash/training/train_stage_1.py) · [2. Temporal predictor](examples/vehicle_crash/training/train_stage_2.py) · [3. Residuals, joint tuning and geometry](examples/vehicle_crash/training/train_stage_3.py) · [YAML files](examples/vehicle_crash/training/config) |
 | [GPU configuration](docs/api/models/MezSolver.rst#configure-vehicle-training-on-one-or-more-gpus) | [Check each GPU and NCCL](examples/vehicle_crash/training/README.md#check-your-gpus) · [Adjust batch size, precision and cache placement](examples/vehicle_crash/training/README.md#effective-batch-size) |
-| [Download weights and inference code · v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/download/MezSolver_carcrash_test-v3/MezSolver_carcrash.zip) | 1.11 GB ZIP with the shared PhysicsNeMo model, five checkpoints, mesh, topology and a 46.7 km/h sample · [Run the example](examples/vehicle_crash/README.md#run-the-released-model) |
 | [Inference from the repository](examples/vehicle_crash/README.md#run-the-released-model) | [Download and extract](examples/vehicle_crash/inference/download_assets.py) · [Verify the release](examples/vehicle_crash/inference/verify_release.py) · [Run inference](examples/vehicle_crash/inference/inference.py) |
 | [Shared models](physicsnemo/experimental/models/MezSolver/model.py) | Partitioned autoencoder, trajectory predictor and mesh correction network |
 | [Vehicle example](examples/vehicle_crash/README.md) | Prepare the 5,055-region mesh, external trajectories and topology |
 | [Mesh partitioning](examples/vehicle_crash/vehicle_partition/PARTITIONING.md) | [Compare the automatic and adjusted partitions](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#optional-engineering-adjustments), replay the cabin merge and inspect the vehicle and wheel partitions |
-| [Model record](examples/vehicle_crash/MezSolver_carcrash_test.json) | English checkpoint hashes, the original model digest and seven benchmark metrics |
-
-MezSolver in the figures and tables refers to the frozen `MezSolver_carcrash_test` reference. A full vehicle run is still needed to measure the accuracy of the revised training recipe.
+| [v4 model record](examples/vehicle_crash/MezSolver_carcrash_test.json) | Model digests and evaluation metrics |
 
 ## MezSolver Vehicle Crash Case Study
+
+The animation, contour maps, curves and model comparisons below use the **archived v3 reference results**. The [v4 reproduction report](docs/benchmarks/yaris-1214/reproduction-v4.md) covers the new eight-GPU run.
 
 ![FE and MezSolver side by side at 46.0 km/h from 0 to 150 ms, with the full vehicle, longitudinal half-section and front end](docs/benchmarks/yaris-1214/figures/46.0-kmh-crash.gif)
 
@@ -132,8 +167,6 @@ Use a clean environment with Python 3.11–3.14 and a compatible PyTorch build. 
 See [optional dependencies](docs/optional-dependencies.md) for weighted
 METIS cuts and fused CUDA scans. The [partition verification](examples/vehicle_crash/vehicle_partition/PARTITIONING.md#stretch-precision-and-replay)
 covers rigid translation and byte-level reproduction of the 5,055-region mesh.
-For inference with the v3 release and the current installation, pass
-`--bundled-model` to `inference.py` to select the verified snapshot.
 
 The vehicle example contains its own [training helpers](examples/vehicle_crash/training/mezsolver_training/)
 and [requirements](examples/vehicle_crash/requirements.txt). The launcher
@@ -155,14 +188,20 @@ python -c "from physicsnemo.experimental.models.MezSolver.training.trajectory im
 
 ## Run the checks
 
-Run the model and vehicle regression tests, check the three training stages and recompute the benchmark metrics from 360 frame records across 12 test speeds. These checks work without the simulation histories or a GPU.
+Run the model and vehicle regression tests and check the three training stages. To recompute only the v4 metrics, run the last command with Python 3.11 or later. It reads 360 validation and 360 test frame records. No weights, simulation histories or GPU are required for this calculation.
 
 ```bash
 python -m pytest -q test/experimental/models/MezSolver examples/vehicle_crash
 python examples/vehicle_crash/training/run_all.py check
-python examples/vehicle_crash/inference/verify_release.py --benchmark docs/benchmarks/yaris-1214
+python examples/vehicle_crash/inference/verify_release.py --benchmark docs/benchmarks/yaris-1214/metrics-v4
 ```
 
-To verify the [v3 release](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v3), add `--model /path/to/MezSolver_carcrash_test/model` to the last command. The [shared model checks](examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction) compare the source files and the 30-frame CPU forecast with [the v2 CPU forecast](examples/vehicle_crash/reference/v3_parity.json). The [label conversion check](examples/vehicle_crash/reference/parity.json) covers the original weights. The 12-test benchmark comes from the original evaluation. Full simulation histories are supplied separately.
+To check the archived MezSolver results in the four-model comparison above, select [v3](https://github.com/TSYG-Beijing/MezSolver-review/releases/tag/MezSolver_carcrash_test-v3) explicitly.
+
+```bash
+python examples/vehicle_crash/inference/verify_release.py --release v3 --benchmark docs/benchmarks/yaris-1214
+```
+
+[Shared model and CPU prediction checks](examples/vehicle_crash/README.md#check-the-shared-model-and-cpu-prediction) · [Historical label conversion check](examples/vehicle_crash/reference/parity.json)
 
 See [LICENSE.txt](LICENSE.txt) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

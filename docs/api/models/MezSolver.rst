@@ -135,34 +135,34 @@ Further API details
 Run the released vehicle forecast
 ---------------------------------
 
-From the repository root, choose a new extraction directory and
-an unused output file. `download_assets.py`_ fetches the archive from
-``MezSolver_carcrash_test-v3`` and verifies its checksum before extraction.
-Use a separate environment for the pinned dependencies in the extracted
-``ENVIRONMENT.md`` to preserve your editable development installation.
+Use Python 3.11 or newer and a compatible PyTorch installation. From the
+repository root, select a new directory and an unused output file.
+`download_assets.py`_ pins the v4 archive and checks SHA-256 before
+extraction. For offline use, pass the downloaded ZIP with ``--archive``.
 
 .. code-block:: bash
 
     V=examples/vehicle_crash/inference
-    BUNDLE="$PWD/MezSolver_carcrash_test"
+    BUNDLE="$PWD/MezSolver-v4"
     python "$V/download_assets.py" --output "$BUNDLE"
-    python "$V/verify_release.py" --bundle "$BUNDLE"
-    python "$V/inference.py" --bundle "$BUNDLE" --bundled-model --device cpu --check
-    python "$V/inference.py" --bundle "$BUNDLE" --bundled-model \
-        --device cpu --out prediction.npz
+    python "$V/verify_release.py" --bundle "$BUNDLE" --model "$BUNDLE/model"
+    python "$V/verify_release.py" --benchmark docs/benchmarks/yaris-1214/metrics-v4
+    python -m pip install nvidia-physicsnemo==2.2.2 numpy h5py jaxtyping packaging omegaconf
+    python "$V/inference.py" --bundle "$BUNDLE" --device cpu --check
+    python "$V/inference.py" --bundle "$BUNDLE" --device cpu --threads 4 --out prediction.npz
 
-`inference.py`_ verifies the package and starts its ``predict.py`` in a
-fresh process. ``--check`` loads the networks and checks node assignments
-without forecasting. Inspect the printed module paths for
-``PartAutoencoder`` and ``TemporalPredictor``. The ``--bundled-model``
-option selects the verified v3 snapshot in that process only. Use it when
-the installed model includes the newer shape checks. Without this flag the
-v3 runtime requires the installed model files to match the archive, or uses
-the bundled copy if the experimental model is absent.
+The `vehicle example`_ uses the eight-GPU reproduction
+``MezSolver_carcrash_test-v4``. `inference.py`_ verifies the package
+before launching the bundled predictor. It loads the matching model
+snapshot automatically. The installed PhysicsNeMo package remains
+unchanged. The ``--check`` option loads the backbone, three residual
+branches and geometry corrector and checks their mesh bindings.
+For Linux GPU inference, install a compatible CUDA build of PyTorch
+and `requirements-mamba.txt`_, then select ``--device cuda``.
 
-The `vehicle example`_ adds three residual branches and a geometry
-corrector to the shared predictors. Its input is a single initial state
-at 46.7 km/h. Read the output from the repository root.
+The sample at 46.7 km/h contains only the initial state. The forecast
+covers 30 query times from 5 to 150 ms over 1,488,757 nodes.
+Read the arrays from the repository root.
 
 .. code-block:: python
 
@@ -174,19 +174,28 @@ at 46.7 km/h. Read the output from the repository root.
         times = forecast["times_s"]
         print(displacement.shape)  # (30, 1488757, 3)
         print(times[-1], node_ids[0], displacement[-1, 0])
+        print(forecast["speed_kmh"], forecast["release_sha"])
 
-Row ``j`` of each frame corresponds to the solver ID ``node_ids[j]``.
-The 30 output frames cover 5 to 150 ms. ``times_s`` stores seconds.
-
-For the four-thread CPU reference environment, run the following
-optional regression check. `verify_release.py`_ compares all five arrays,
-including the solver node order, with the original English release.
-Other platforms and GPU kernels may round differently and fail this
-bitwise check.
+Row ``j`` corresponds to solver ID ``node_ids[j]``. Times are in seconds,
+displacements in millimetres and speed in km/h. The release digest
+identifies the frozen model. The following optional checks compare the
+packaged Python modules with this checkout and the five output arrays
+with the four-thread CPU reference.
 
 .. code-block:: bash
 
+    python "$V/verify_release.py" --bundle "$BUNDLE" \
+        --compare-source physicsnemo/experimental/models/MezSolver
     python "$V/verify_release.py" --prediction prediction.npz
+
+For CUDA output, add ``--prediction-device cuda`` to the prediction check.
+The comparison is bitwise. Library versions, hardware and execution
+settings may affect the result. The separate benchmark command uses
+`verify_release.py`_ to recompute seven metrics per split from the archived
+validation and test statistics for 720 frames. The
+`v4 reproduction report`_ explains these results. Repeating the full
+evaluation requires the external finite element data.
+Use ``--release v3`` with the historical comparison records.
 
 Restore an earlier checkpoint
 -----------------------------
@@ -564,6 +573,7 @@ group definitions and scales.
 .. _vehicle example: ../../../examples/vehicle_crash/README.md#run-the-released-model
 .. _download_assets.py: ../../../examples/vehicle_crash/inference/download_assets.py
 .. _inference.py: ../../../examples/vehicle_crash/inference/inference.py
+.. _v4 reproduction report: ../../benchmarks/yaris-1214/reproduction-v4.md
 .. _verify_release.py: ../../../examples/vehicle_crash/inference/verify_release.py
 .. _adaptive.py: ../../../physicsnemo/experimental/models/MezSolver/preprocessing/adaptive.py
 .. _vehicle replay: ../../../examples/vehicle_crash/vehicle_partition/PARTITIONING.md#stretch-precision-and-replay
